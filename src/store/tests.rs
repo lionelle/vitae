@@ -375,3 +375,14 @@ fn test_write_text_keeps_permissions_and_follows_symlinks() {
         0o644
     );
 }
+
+#[test]
+fn test_unreadable_bib_and_sections_are_problems() {
+    let (_dir, store) = folder();
+    fs::create_dir(store.path(bib::FILE)).unwrap();
+    put(&store, custom::DIR, "not a folder");
+    let text = problems(&store);
+    assert_eq!(text.len(), 2, "{text:?}");
+    assert!(text[0].starts_with("publications.bib: "), "{text:?}");
+    assert!(text[1].starts_with("sections: "), "{text:?}");
+}

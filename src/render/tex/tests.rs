@@ -102,3 +102,12 @@ fn test_every_built_in_template_parses() {
         env.get_template(name).unwrap();
     }
 }
+
+#[test]
+fn test_unreadable_override_is_an_error_not_a_fallback() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("long.tex.j2")).unwrap();
+    let env = environment(Some(dir.path().to_path_buf())).unwrap();
+    let err = env.get_template("long.tex.j2").unwrap_err().to_string();
+    assert!(err.contains("long.tex.j2"), "{err}");
+}

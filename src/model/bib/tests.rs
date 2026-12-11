@@ -329,3 +329,11 @@ fn test_line_of() {
     assert_eq!(line_of("a\nb\nc", 2), 2);
     assert_eq!(line_of("a\nb\nc", 99), 3);
 }
+
+#[test]
+fn test_flags_accept_false_and_no() {
+    let src = "@article{a, title={T}, author={A B}, year={2020}, cvshort={false}, cvreview={no}}";
+    let publication = &parse_clean(src)[0];
+    assert_eq!(publication.short, Some(false));
+    assert!(!publication.review);
+}

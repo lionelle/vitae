@@ -450,4 +450,12 @@ mod tests {
         assert_eq!(days_in_month(2026, 4), 30);
         assert_eq!(days_in_month(2026, 12), 31);
     }
+
+    #[test]
+    fn test_winter_sorts_first_and_negative_numbers_are_rejected() {
+        let winter = Date::parse("Winter 2024").unwrap();
+        let spring = Date::parse("Spring 2024").unwrap();
+        assert!(winter.sort_key() < spring.sort_key());
+        assert!(serde_norway::from_str::<Date>("-2024").is_err());
+    }
 }

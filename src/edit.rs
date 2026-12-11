@@ -167,4 +167,18 @@ mod tests {
         };
         assert!(new_section(&store, bad_after).is_err());
     }
+
+    #[test]
+    fn test_new_section_keeps_given_forms() {
+        let (_dir, store) = folder();
+        let both = NewSection {
+            forms: vec![Form::Short, Form::Resume],
+            ..request("skills")
+        };
+        new_section(&store, both).unwrap();
+        assert_eq!(
+            store.load().unwrap().cv.custom[0].forms,
+            [Form::Short, Form::Resume]
+        );
+    }
 }

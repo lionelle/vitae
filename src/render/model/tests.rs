@@ -371,3 +371,73 @@ fn test_helpers() {
     assert!(keep(Form::Short, None, true));
     assert_eq!(years(crate::date::Date::Year(2018), None), "2018 – Current");
 }
+
+#[test]
+fn test_resume_never_builds_academic_only_sections() {
+    let cv = cv();
+    let settings = Settings::default();
+    let inputs = Inputs {
+        cv: &cv,
+        settings: &settings,
+        form: Form::Resume,
+        year: YEAR,
+        private: None,
+    };
+    for name in [
+        "teaching",
+        "publications",
+        "presentations",
+        "advising",
+        "grants",
+        "service",
+    ] {
+        assert_eq!(super::block(&inputs, name), None, "{name}");
+    }
+    let short = Inputs {
+        form: Form::Short,
+        ..inputs
+    };
+    assert_eq!(super::block(&short, "advising"), None);
+    assert_eq!(super::block(&short, "grants"), None);
+}
+
+#[test]
+fn test_schools_group_courses_and_fall_back_to_title() {
+    let mut cv = cv();
+    let mut second = cv.teaching[0].clone();
+    second.cv_code = None;
+    second.title = "Seminar".into();
+    cv.teaching.insert(1, second);
+    let schools = schools(&cv.teaching, false);
+    let titles: Vec<&str> = schools[0]
+        .courses
+        .iter()
+        .map(|c| c.title.as_str())
+        .collect();
+    assert_eq!(
+        titles,
+        ["CS 5001/5003 – Intensive Foundations of CS", "Seminar"]
+    );
+    assert_eq!(schools.len(), 2);
+}
+
+#[test]
+fn test_self_names_from_settings_are_bolded() {
+    let cv = cv();
+    let mut settings = Settings::default();
+    settings.cv.self_names = vec!["Lee Coauthor".into()];
+    let doc = doc_with(&cv, &settings, Form::Long, None);
+    let Block::Publications { items, .. } = block(&doc, "publications") else {
+        panic!()
+    };
+    let strong: Vec<&str> = items
+        .iter()
+        .flat_map(|n| &n.citation.0)
+        .filter(|s| s.style == crate::rich::Style::Strong)
+        .map(|s| s.text.as_str())
+        .collect();
+    assert!(
+        strong.contains(&"Lee Coauthor") && !strong.contains(&"Ada Example"),
+        "{strong:?}"
+    );
+}
