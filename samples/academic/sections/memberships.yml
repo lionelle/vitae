@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=../.schema/section.json
+# Written by vitae: comments here are not kept. Fields: `vitae schema section`.
+title: Professional Memberships
+layout: dated
+after: service
+entries:
+- id: member-2008
+  title: Member
+  org: Association for Computing Education
+  start: 2008
+- id: member-2014
+  title: Member
+  org: Society for Learning Analytics
+  start: 2014

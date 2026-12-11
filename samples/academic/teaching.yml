@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=.schema/teaching.json
+# Written by vitae: comments here are not kept. Fields: `vitae schema teaching`.
+- id: cs-101
+  title: Introduction to Programming
+  cv_code: CS 101
+  school: Riverside State University
+  courses:
+  - code: CS101
+    name: Introduction to Programming
+    description: Problem solving with Python; functions, data, and testing.
+  bullets:
+  - Mastery-graded, with weekly low-stakes quizzes
+  - Flipped lectures with in-class pair programming
+  offerings:
+  - term: Fall 2025
+    note: 310 students
+  - term: Spring 2025
+    note: 280 students
+  - term: Fall 2024
+    note: 295 students
+- id: cs-201
+  title: Data Structures
+  cv_code: CS 201
+  school: Riverside State University
+  courses:
+  - code: CS201
+    name: Data Structures
+  offerings:
+  - term: Spring 2024
+  - term: Spring 2023
+- id: cs-690
+  title: Seminar in Computing Education Research
+  cv_code: CS 690
+  school: Riverside State University
+  courses:
+  - code: CS690
+    name: Seminar in Computing Education Research
+  bullets:
+  - Graduate seminar on research methods and reading the literature
+  offerings:
+  - term: Fall 2023
+    note: 12 students
+- id: cs-330
+  title: Programming Languages
+  cv_code: CS 330
+  school: Lakeshore Institute of Technology
+  courses:
+  - code: CS330
+    name: Programming Languages
+  offerings:
+  - term: Summer 2011

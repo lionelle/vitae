@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=.schema/grants.json
+# Written by vitae: comments here are not kept. Fields: `vitae schema grants`.
+items:
+- id: scaling-feedback-introductory-programming-2022
+  title: Scaling Feedback in Introductory Programming
+  year: 2022
+  bullets:
+  - PI; $450,000 over three years, Example Science Foundation
+  - Automated feedback for 2,000+ students across three universities
+- id: early-career-teaching-award-2018
+  title: Early Career Teaching Award
+  year: 2018
+  bullets:
+  - Riverside State University College of Engineering

@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=.schema/employment.json
+# Written by vitae: comments here are not kept. Fields: `vitae schema employment`.
+- id: senior-software-engineer-2021
+  title: Senior Software Engineer
+  org: Northwind Analytics
+  location: Portland, ZZ (hybrid)
+  start: 2021
+  bullets:
+  - Led the move of the event pipeline to a streaming design, cutting report latency from hours to under a minute
+  - Designed the internal service template now used by 30+ services, with tracing and health checks built in
+  - Mentored four engineers; ran the team's design review and on-call rotation
+  - Reduced cloud spend 22% by right-sizing storage and batch jobs
+- id: software-engineer-2018
+  title: Software Engineer
+  org: Bluefin Systems
+  location: Seattle, ZZ
+  start: 2018
+  end: 2021
+  bullets:
+  - Built the billing reconciliation service handling 4 million invoices a month
+  - Wrote the integration test harness that caught most regressions before release
+  - Moved deployments from hand-run scripts to a reviewed pipeline
+- id: junior-developer-2016
+  title: Junior Developer
+  org: Cedar Labs
+  location: Seattle, ZZ
+  start: 2016
+  end: 2018
+  bullets:
+  - Maintained the customer dashboard and its reporting API
+  - Added automated database migrations and backups

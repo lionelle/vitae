@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=.schema/profile.json
+# Written by vitae: comments here are not kept. Fields: `vitae schema profile`.
+name: Jordan Rivera
+headline: Senior Software Engineer
+summary: Backend engineer with nine years of experience building reliable data platforms and developer tools. I like small, well-tested services, clear APIs, and teams that write things down.
+location: Portland, ZZ
+website: https://jordanrivera.example.dev
+education:
+- id: bs-2016
+  degree: BS
+  field: Computer Science
+  school: Cascade State University
+  date: May 2016
+certifications:
+- id: certified-cloud-architect-associate
+  name: Certified Cloud Architect, Associate
+  issuer: Example Cloud Academy
+  date: Mar 2023

@@ -1,0 +1,27 @@
+# Samples
+
+Two complete data folders for made-up people. All names, institutions, venues,
+DOIs and contact details are fictional. Use them to try vitae, or as a starting
+point for your own folder.
+
+| Folder | Who | Shows |
+|---|---|---|
+| `academic/` | Maya Okafor, a computer science professor | Every built-in section, publications in `publications.bib` (conference, journal, chapter, abstract, workshop), awards, a `dated` user-defined section (`sections/memberships.yml`) |
+| `resume/` | Jordan Rivera, a backend engineer | A one-page résumé: `headline`, `summary` and `location` in the profile, `categories` and `dated` user-defined sections marked `forms: [resume]` |
+
+## Build them
+
+```bash
+vitae --data samples/academic render long --contact   # 3 pages
+vitae --data samples/academic render short            # 2 pages, no contact details
+vitae --data samples/resume render resume --contact   # 1 page
+```
+
+The PDFs land in each folder's `out/` (not committed). `vitae --data samples/academic check`
+validates a folder, and `vitae --data samples/academic list talks` shows its entries.
+
+The LaTeX test suite renders both samples, so they stay in step with the templates:
+
+```bash
+memcap cargo test --all-features --test latex -- --ignored
+```

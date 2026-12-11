@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=.schema/service.json
+# Written by vitae: comments here are not kept. Fields: `vitae schema service`.
+- group: Riverside State University
+  roles:
+  - id: undergraduate-curriculum-committee-2021
+    name: Undergraduate Curriculum Committee
+    level: Department
+    role: Chair
+    start: 2021
+    notes:
+    - Led the redesign of the first-year sequence
+  - id: faculty-senate-2022
+    name: Faculty Senate
+    level: University
+    start: 2022
+  - id: graduate-admissions-committee-2015
+    name: Graduate Admissions Committee
+    level: Department
+    start: 2015
+    end: 2020
+- group: Profession
+  roles:
+  - id: symposium-computing-education-2020
+    name: Symposium on Computing Education
+    level: International
+    role: Program Committee
+    start: 2020
+  - id: journal-learning-systems-2023
+    name: Journal of Learning Systems
+    level: International
+    role: Associate Editor
+    start: 2023

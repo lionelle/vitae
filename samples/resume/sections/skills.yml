@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../.schema/section.json
+# Written by vitae: comments here are not kept. Fields: `vitae schema section`.
+title: Skills
+layout: categories
+forms:
+- resume
+entries:
+- id: languages
+  label: Languages
+  items:
+  - Go
+  - Python
+  - Rust
+  - SQL
+  - TypeScript
+- id: systems
+  label: Systems
+  items:
+  - PostgreSQL
+  - Kafka
+  - Redis
+  - Kubernetes
+  - Terraform
+- id: practices
+  label: Practices
+  items:
+  - Service design
+  - Observability
+  - Code review
+  - Incident response

@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=.schema/advising.json
+# Written by vitae: comments here are not kept. Fields: `vitae schema advising`.
+committees:
+- id: ravi-menon
+  student: Ravi Menon
+  degree: PhD (CS)
+  status: in progress
+  role: advisor
+- id: lucia-ferreira
+  student: Lucia Ferreira
+  degree: PhD (CS)
+  status: in progress
+  role: advisor
+- id: tomas-ruiz
+  student: Tomás Ruiz
+  degree: PhD (CS)
+  status: completed Spring 2024
+  role: advisor
+- id: grace-liu
+  student: Grace Liu
+  degree: MS (CS)
+  status: completed Fall 2022
+  role: committee member
+other:
+- Mentor for 6–8 undergraduate researchers each year.

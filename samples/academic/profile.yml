@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=.schema/profile.json
+# Written by vitae: comments here are not kept. Fields: `vitae schema profile`.
+name: Maya Okafor
+suffix: Ph.D.
+orcid: 0000-0000-0000-0001
+website: https://maya-okafor.example.org
+interests:
+- Computing Education
+- Learning Analytics
+- Programming Language Design for Novices
+teaching_summary: Fifteen years of undergraduate and graduate teaching, from first-year programming to graduate seminars.
+teaching_topics: Introductory programming, data structures, programming languages, and computing education research methods.
+education:
+- id: phd-2012
+  degree: PhD
+  field: Computer Science
+  school: Lakeshore Institute of Technology
+  date: May 2012
+  thesis_label: Dissertation
+  thesis: Feedback Timing and Error Recovery in Novice Programmers
+  focus: Computing Education, Human Factors
+  committee: Harriet Vance (advisor), Samuel Ortiz, Priya Raman
+- id: ms-2008
+  degree: MS
+  field: Computer Science
+  school: Lakeshore Institute of Technology
+  date: Dec 2008
+- id: bs-2006
+  degree: BS
+  field: Mathematics and Computer Science
+  school: Brookfield College
+  date: May 2006
+certifications:
+- id: certificate-university-teaching
+  name: Certificate in University Teaching
+  issuer: Lakeshore Institute of Technology Teaching Center
+  date: May 2011

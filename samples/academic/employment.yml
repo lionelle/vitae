@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=.schema/employment.json
+# Written by vitae: comments here are not kept. Fields: `vitae schema employment`.
+- id: associate-professor-computer-science-2019
+  title: Associate Professor of Computer Science
+  org: Riverside State University
+  unit: Department of Computer Science
+  location: Riverside, ZZ
+  start: 2019
+  site:
+    title: Associate Professor
+    org: Riverside State University
+    url: https://cs.riverside-state.example.edu/
+  bullets:
+  - Leads the introductory programming sequence (about 900 students a year)
+  - Directs the Computing Education Research Lab (4 PhD students)
+  - Redesigned CS1 around frequent low-stakes practice and mastery grading
+  - Coordinates the undergraduate teaching assistant program
+- id: assistant-professor-computer-science-2013
+  title: Assistant Professor of Computer Science
+  org: Riverside State University
+  unit: Department of Computer Science
+  location: Riverside, ZZ
+  start: 2013
+  end: 2019
+  bullets:
+  - Built the department's first computing education research group
+  - Introduced pair programming labs in CS1 and CS2
+- id: postdoctoral-researcher-2012
+  title: Postdoctoral Researcher
+  org: Lakeshore Institute of Technology
+  unit: Learning Sciences Center
+  start: 2012
+  end: 2013
+  bullets:
+  - Studied hint timing in automated programming tutors
