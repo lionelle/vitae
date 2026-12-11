@@ -207,28 +207,3 @@ fn test_verify_reports_lost_fields() {
     .to_string();
     assert!(err.contains("lost:"), "{err}");
 }
-
-#[test]
-fn test_push_date_forms() {
-    let cases = [
-        (
-            Date::parse("2020-05-04").unwrap(),
-            vec![("date", "2020-05-04")],
-        ),
-        (
-            Date::parse("2020-05").unwrap(),
-            vec![("year", "2020"), ("month", "5")],
-        ),
-        (Date::Year(2020), vec![("year", "2020")]),
-    ];
-    for (date, expected) in cases {
-        let mut entry = BibEntry::new("misc", "k");
-        push_date(&mut entry, date);
-        let fields: Vec<(&str, &str)> = entry
-            .fields
-            .iter()
-            .map(|(n, v)| (n.as_str(), v.as_str()))
-            .collect();
-        assert_eq!(fields, expected);
-    }
-}

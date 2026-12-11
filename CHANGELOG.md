@@ -13,6 +13,9 @@ All notable changes to this project are documented here. The format follows
   `vitae edit <section> <id> --set/--unset/--push`, and `vitae end`. Section
   names also take singulars (`talk`, `paper`, `position`). Each change is
   validated before it is written and rewrites only its own file.
+- Publications can be added and edited too (`vitae add paper`, `vitae edit
+  papers KEY`), by BibTeX field name plus `kind` and `date`; the change
+  replaces only that entry's text in `publications.bib`.
 - Project scaffold: lint policy, pinned toolchain, pre-commit hooks, CI, and an
   empty `vitae` CLI with the global `--data` and `--no-hooks` flags.
 - The data model: `profile.yml`, `employment.yml`, `teaching.yml`,

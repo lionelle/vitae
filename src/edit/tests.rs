@@ -176,3 +176,39 @@ fn test_add_semester_pushes_an_offering() {
     assert_eq!(course.offerings.len(), 1);
     assert_eq!(course.offerings[0].note.as_deref(), Some("online"));
 }
+
+#[test]
+fn test_add_and_update_publications_in_the_bib() {
+    let (_dir, store) = folder();
+    let paper = serde_json::json!({
+        "kind": "conference", "title": "Testing Things", "author": "Example, Ada",
+        "date": "2025-06", "booktitle": "Proc. Testing"
+    });
+    let changed = add(&store, "paper", object(paper)).unwrap();
+    assert_eq!(changed.ids, ["example2025testing"]);
+    assert_eq!(changed.files, ["publications.bib"]);
+    let award = [Op::Set("award".into(), serde_json::json!("Best Paper"))];
+    update(&store, "pubs", "example2025testing", &award).unwrap();
+    let cv = store.load().unwrap().cv;
+    assert_eq!(cv.publications[0].award.as_deref(), Some("Best Paper"));
+    let err = end(&store, "papers", "example2025testing", Date::Year(2026)).unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "publications: entries have no end date to set"
+    );
+}
+
+#[test]
+fn test_add_publication_refuses_duplicate_key_and_leaves_file() {
+    let (_dir, store) = folder();
+    let paper = |key: &str| {
+        object(serde_json::json!({
+            "key": key, "title": "T", "author": "Ada Example", "date": "2020"
+        }))
+    };
+    add(&store, "papers", paper("dup")).unwrap();
+    let before = read(&store, "publications.bib");
+    let err = add(&store, "papers", paper("dup")).unwrap_err().to_string();
+    assert!(err.contains("dup"), "{err}");
+    assert_eq!(read(&store, "publications.bib"), before);
+}

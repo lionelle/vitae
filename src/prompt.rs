@@ -8,8 +8,10 @@ use serde_json::Value;
 use crate::date::Date;
 use crate::edit::entries::{self, GROUP};
 use crate::edit::fields::Fields;
+use crate::edit::papers::KIND;
 use crate::edit::{COURSE, SEMESTER};
 use crate::error::{Error, Result};
+use crate::model::bib::PubKind;
 use crate::model::teaching::Offering;
 use crate::model::{Cv, Entry, Section};
 
@@ -205,12 +207,59 @@ pub fn ask_entry(
             .map_err(|err| Error::Usage(err.to_string()))?
     } else {
         let section = Section::parse(section, cv)?;
+        if section == Section::Publications {
+            return interview(ask, &paper_questions(), fields, required_only);
+        }
         if section == Section::Service {
             pick_group(ask, cv, fields)?;
         }
         entries::schema(cv, &section)?
     };
     interview(ask, &questions(&schema), fields, required_only)
+}
+
+/// The BibTeX fields a new publication is asked for after its kind: name,
+/// help, whether it is required, and how it is asked.
+const PAPER_FIELDS: [(&str, &str, bool, Kind); 9] = [
+    ("title", "The title", true, Kind::Text),
+    (
+        "author",
+        "Family, Given and Family, Given",
+        true,
+        Kind::Text,
+    ),
+    ("date", "When it was published", true, Kind::Date),
+    ("booktitle", "The proceedings or book", false, Kind::Text),
+    ("journal", "The journal", false, Kind::Text),
+    (
+        "venueshort",
+        "The venue's short name (SIGCSE 2026)",
+        false,
+        Kind::Text,
+    ),
+    ("pages", "The page range", false, Kind::Text),
+    ("doi", "The DOI", false, Kind::Text),
+    ("award", "An award (Best Paper)", false, Kind::Text),
+];
+
+/// The questions for a new publication: its kind, then [`PAPER_FIELDS`].
+fn paper_questions() -> Vec<Question> {
+    let kinds: Vec<&str> = PubKind::ALL.iter().map(|k| k.name()).collect();
+    let kind = Question {
+        field: KIND.into(),
+        help: kinds.join(", "),
+        required: true,
+        kind: Kind::Text,
+    };
+    let fields = PAPER_FIELDS
+        .iter()
+        .map(|&(field, help, required, kind)| Question {
+            field: field.into(),
+            help: help.into(),
+            required,
+            kind,
+        });
+    std::iter::once(kind).chain(fields).collect()
 }
 
 /// Asks which course a semester is for, unless `fields` names one.

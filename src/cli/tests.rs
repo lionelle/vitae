@@ -382,3 +382,21 @@ fn test_add_and_edit_report_bad_input() {
     let date = Cli::try_parse_from(["vitae", "end", "service", "x", "--date", "someday"]);
     assert!(date.is_err());
 }
+
+#[test]
+fn test_add_and_edit_a_paper() {
+    let dir = imported();
+    let add = "add;paper;--no-prompt;--set;kind=journal;--set;title=On Fixtures;\
+               --set;author=[Ada Example];--set;date=2026;--set;journal=J. Tests";
+    assert_eq!(
+        ok(dir.path(), add),
+        "Added example2026fixtures to publications.bib\n"
+    );
+    let edit = "edit;papers;example2026fixtures;--set;venueshort=JT;--unset;journal";
+    let out = ok(dir.path(), edit);
+    assert_eq!(out, "Changed example2026fixtures in publications.bib\n");
+    let out = ok(dir.path(), "list;papers;--text;Fixtures;--json");
+    let views: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(views[0]["entry"]["venue_short"], "JT");
+    assert_eq!(views[0]["entry"]["venue"], serde_json::Value::Null);
+}

@@ -159,12 +159,9 @@ fn verify(publication: &LegacyPublication, date: Date, key: &str, written: &str)
 impl LegacyPublication {
     /// The entry type, and `cvtype` when the type alone does not say.
     fn entry_type(&self) -> (&'static str, Option<&str>) {
-        match self.kind.as_str() {
-            "conference" => ("inproceedings", None),
-            "abstract" | "workshop" => ("inproceedings", Some(self.kind.as_str())),
-            "journal" => ("article", None),
-            "chapter" => ("incollection", None),
-            _ => ("misc", Some(self.kind.as_str())),
+        match PubKind::from_name(&self.kind) {
+            Some(kind) => kind.entry_type(),
+            None => ("misc", Some(self.kind.as_str())),
         }
     }
 
@@ -207,7 +204,7 @@ impl LegacyPublication {
         entry.push("author", self.authors.join(" and "));
         self.push_venue(&mut entry);
         self.push_details(&mut entry);
-        push_date(&mut entry, date);
+        entry.push_date(date);
         entry.push_opt("doi", self.doi.as_deref());
         entry.push_opt("award", self.award.as_deref());
         entry.push_opt("cvtype", cvtype);
@@ -288,18 +285,6 @@ impl LegacyPublication {
             ("location", read.location == self.location),
             ("event_dates", read.event_dates == self.event_dates),
         ]
-    }
-}
-
-/// Writes `date` as BibTeX: `year` (and `month`), or `date` for a full day.
-fn push_date(entry: &mut BibEntry, date: Date) {
-    match date {
-        Date::Day { .. } => entry.push("date", date.to_string()),
-        Date::Month { year, month } | Date::Named { year, month, .. } => {
-            entry.push("year", year.to_string());
-            entry.push("month", month.to_string());
-        }
-        other => entry.push("year", other.year().to_string()),
     }
 }
 

@@ -11,7 +11,6 @@
 //! `cvtype` (`abstract`, `workshop`, …), `cvshort` and `cvreview`.
 
 use std::collections::HashSet;
-use std::fmt::Write as _;
 use std::hash::BuildHasher;
 
 use biblatex::{Bibliography, ChunksExt, ParseErrorKind, RawBibliography};
@@ -26,8 +25,9 @@ use crate::problem::{Checker, Problem};
 /// The file this module maps.
 pub const FILE: &str = "publications.bib";
 
-/// Fields BibTeX keeps verbatim: written unescaped, and read back as is.
-const VERBATIM: [&str; 7] = ["doi", "eprint", "file", "pdf", "uri", "url", "urlraw"];
+pub mod entry;
+
+pub use entry::{BibEntry, escape};
 
 /// Name suffixes a citation key skips (`Jr.`).
 const NAME_SUFFIXES: [&str; 5] = ["ii", "iii", "iv", "jr", "sr"];
@@ -56,8 +56,8 @@ pub enum PubKind {
 }
 
 impl PubKind {
-    /// Every kind, for parsing `cvtype`.
-    const ALL: [Self; 6] = [
+    /// Every kind.
+    pub const ALL: [Self; 6] = [
         Self::Conference,
         Self::Abstract,
         Self::Workshop,
@@ -76,6 +76,19 @@ impl PubKind {
             Self::Journal => "journal",
             Self::Chapter => "chapter",
             Self::Other => "other",
+        }
+    }
+
+    /// The entry type a new entry of this kind gets, and the `cvtype` it
+    /// needs (for kinds the entry type alone does not say).
+    #[must_use]
+    pub fn entry_type(self) -> (&'static str, Option<&'static str>) {
+        match self {
+            Self::Conference => ("inproceedings", None),
+            Self::Abstract | Self::Workshop => ("inproceedings", Some(self.name())),
+            Self::Journal => ("article", None),
+            Self::Chapter => ("incollection", None),
+            Self::Other => ("misc", None),
         }
     }
 
@@ -494,101 +507,6 @@ pub fn new_key<S: BuildHasher>(
     taken: &mut HashSet<String, S>,
 ) -> String {
     id::unique(&key_base(authors, year, title), taken)
-}
-
-/// One `.bib` entry to write.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BibEntry {
-    /// The entry type, without `@` (`inproceedings`).
-    pub entry_type: String,
-    /// The citation key.
-    pub key: String,
-    /// Fields in the order to write them, as plain text; escaping is done here.
-    pub fields: Vec<(String, String)>,
-}
-
-impl BibEntry {
-    /// An entry with no fields yet.
-    #[must_use]
-    pub fn new(entry_type: &str, key: &str) -> Self {
-        Self {
-            entry_type: entry_type.to_owned(),
-            key: key.to_owned(),
-            fields: Vec::new(),
-        }
-    }
-
-    /// Adds a field, unless `value` is empty.
-    pub fn push(&mut self, name: &str, value: impl Into<String>) {
-        let value = value.into();
-        if !value.trim().is_empty() {
-            self.fields.push((name.to_owned(), value));
-        }
-    }
-
-    /// Adds a field when there is a value.
-    pub fn push_opt(&mut self, name: &str, value: Option<impl Into<String>>) {
-        if let Some(value) = value {
-            self.push(name, value);
-        }
-    }
-
-    /// The entry as BibTeX text, fields aligned, ending in a newline.
-    #[must_use]
-    pub fn to_bibtex(&self) -> String {
-        let width = self
-            .fields
-            .iter()
-            .map(|(name, _)| name.len())
-            .max()
-            .unwrap_or(0);
-        let mut out = format!("@{}{{{},\n", self.entry_type, self.key);
-        for (name, value) in &self.fields {
-            let value = if VERBATIM.contains(&name.as_str()) {
-                escape_verbatim(value)
-            } else {
-                escape(value)
-            };
-            let _ = writeln!(out, "  {name:<width$} = {{{value}}},");
-        }
-        out.push_str("}\n");
-        out
-    }
-}
-
-/// Escapes plain text for a BibTeX field so it reads back unchanged.
-/// Dashes are written as TeX ligatures (`–` is `--`), with `{}` between
-/// runs so two typed hyphens stay two hyphens.
-#[must_use]
-pub fn escape(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
-            '-' | '–' | '—' => push_dash(&mut out, c),
-            _ if crate::latex::push_special(&mut out, c) => {}
-            _ => out.push(c),
-        }
-    }
-    out
-}
-
-/// Writes a hyphen or dash as its TeX ligature, separated from a dash
-/// before it so the two do not merge.
-fn push_dash(out: &mut String, dash: char) {
-    if out.ends_with('-') {
-        out.push_str("{}");
-    }
-    out.push_str(match dash {
-        '–' => "--",
-        '—' => "---",
-        _ => "-",
-    });
-}
-
-/// Escapes a verbatim field (URL, DOI): only braces, which would otherwise
-/// unbalance the entry.
-fn escape_verbatim(text: &str) -> String {
-    text.replace('{', r"\{").replace('}', r"\}")
 }
 
 #[cfg(test)]

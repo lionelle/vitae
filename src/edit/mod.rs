@@ -4,6 +4,9 @@
 
 pub mod entries;
 pub mod fields;
+pub mod papers;
+
+use std::collections::HashSet;
 
 use serde::Serialize;
 use serde_json::Value;
@@ -11,8 +14,9 @@ use serde_json::Value;
 use crate::date::Date;
 use crate::error::{Error, Result};
 use crate::model::custom::{CustomSection, Form, Layout, check_name, long_only};
-use crate::model::{Cv, Section};
-use crate::store::Store;
+use crate::model::{Cv, Section, bib};
+use crate::problem::Problem;
+use crate::store::{Loaded, Lock, Store};
 use fields::{Fields, Op};
 
 /// The pseudo-section `vitae add` takes for a term taught: it adds an
@@ -53,21 +57,18 @@ pub fn add(store: &Store, section: &str, mut fields: Fields) -> Result<Changed> 
         };
         return add_semester(store, &course, fields);
     }
-    change(store, section, |cv, section| {
-        entries::add(cv, section, fields)
-    })
+    change(store, section, Edit::Add(fields))
 }
 
-/// Applies `ops` to the entry `id` in `section`.
+/// Applies `ops` to the entry `id` in `section`. A publication's fields
+/// are its BibTeX fields (see [`papers`]).
 ///
 /// # Errors
 ///
 /// [`Error::NotFound`] when there is no such entry, and otherwise as
 /// [`add`].
 pub fn update(store: &Store, section: &str, id: &str, ops: &[Op]) -> Result<Changed> {
-    change(store, section, |cv, section| {
-        entries::update(cv, section, id, ops)
-    })
+    change(store, section, Edit::Update(id, ops))
 }
 
 /// Ends the entry `id` in `section`: sets its `end` to `date`.
@@ -77,17 +78,8 @@ pub fn update(store: &Store, section: &str, id: &str, ops: &[Op]) -> Result<Chan
 /// [`Error::Usage`] when the section's entries have no end, and otherwise
 /// as [`update`].
 pub fn end(store: &Store, section: &str, id: &str, date: Date) -> Result<Changed> {
-    change(store, section, |cv, section| {
-        if !entries::field_names(cv, section)?
-            .iter()
-            .any(|f| f == "end")
-        {
-            let message = format!("{section}: entries have no end date to set");
-            return Err(Error::Usage(message));
-        }
-        let value = serde_json::to_value(date).map_err(|err| Error::Usage(err.to_string()))?;
-        entries::update(cv, section, id, &[Op::Set("end".into(), value)])
-    })
+    let value = serde_json::to_value(date).map_err(|err| Error::Usage(err.to_string()))?;
+    change(store, section, Edit::End(id, value))
 }
 
 /// Adds a term (`term`, and an optional `note`) to the offerings of the
@@ -101,25 +93,86 @@ pub fn add_semester(store: &Store, course: &str, offering: Fields) -> Result<Cha
     update(store, Section::Teaching.name(), course, &[push])
 }
 
-/// Takes the lock, reads the folder, runs `edit` on `section`, checks the
-/// result, and writes the section's file.
-fn change(
-    store: &Store,
-    section: &str,
-    edit: impl FnOnce(&mut Cv, &Section) -> Result<String>,
-) -> Result<Changed> {
+/// A change to one entry.
+enum Edit<'a> {
+    /// A new entry from these fields.
+    Add(Fields),
+    /// These changes to the entry with this id.
+    Update(&'a str, &'a [Op]),
+    /// Setting this entry's `end` to this date.
+    End(&'a str, Value),
+}
+
+/// Takes the lock, reads the folder, makes the change, checks the result,
+/// and writes the one file it changed.
+fn change(store: &Store, section: &str, edit: Edit<'_>) -> Result<Changed> {
     let lock = store.lock()?;
     let mut loaded = store.load()?;
     let section = Section::parse(section, &loaded.cv)?;
-    let id = edit(&mut loaded.cv, &section)?;
-    loaded.validate()?;
-    let file = section.file();
-    store.save_file(&lock, &loaded.cv, &file)?;
+    let id = if section == Section::Publications {
+        change_bib(store, &lock, &mut loaded, edit)?
+    } else {
+        let id = apply(&mut loaded.cv, &section, edit)?;
+        loaded.validate()?;
+        store.save_file(&lock, &loaded.cv, &section.file())?;
+        id
+    };
     Ok(Changed {
         section: section.name().to_owned(),
         ids: vec![id],
-        files: vec![file],
+        files: vec![section.file()],
     })
+}
+
+/// Makes the change to a YAML section in memory, and returns the entry's
+/// id.
+fn apply(cv: &mut Cv, section: &Section, edit: Edit<'_>) -> Result<String> {
+    match edit {
+        Edit::Add(fields) => entries::add(cv, section, fields),
+        Edit::Update(id, ops) => entries::update(cv, section, id, ops),
+        Edit::End(id, date) => {
+            if !entries::field_names(cv, section)?
+                .iter()
+                .any(|f| f == "end")
+            {
+                return Err(no_end(section));
+            }
+            entries::update(cv, section, id, &[Op::Set("end".into(), date)])
+        }
+    }
+}
+
+/// The error for ending an entry that has no end.
+fn no_end(section: &Section) -> Error {
+    Error::Usage(format!("{section}: entries have no end date to set"))
+}
+
+/// Makes the change to `publications.bib`, checks the whole folder with
+/// it, writes it, and returns the entry's key.
+fn change_bib(store: &Store, lock: &Lock, loaded: &mut Loaded, edit: Edit<'_>) -> Result<String> {
+    let path = store.path(bib::FILE);
+    let src = crate::fsutil::read_optional(&path)?.unwrap_or_default();
+    let (text, key) = match edit {
+        Edit::Add(fields) => {
+            let keys = loaded.cv.publications.iter().map(|p| p.key.clone());
+            papers::add(&src, &fields, &keys.collect::<HashSet<_>>())?
+        }
+        Edit::Update(key, ops) => (papers::update(&src, key, ops)?, key.to_owned()),
+        Edit::End(..) => return Err(no_end(&Section::Publications)),
+    };
+    let parsed = bib::parse(&text);
+    let errors: Vec<Problem> = parsed
+        .problems
+        .into_iter()
+        .filter(Problem::is_error)
+        .collect();
+    if !errors.is_empty() {
+        return Err(Error::Invalid(errors));
+    }
+    loaded.cv.publications = parsed.publications;
+    loaded.validate()?;
+    store.write_text(lock, bib::FILE, &text)?;
+    Ok(key)
 }
 
 /// Rewrites every YAML file in canonical form, writing ids for entries that

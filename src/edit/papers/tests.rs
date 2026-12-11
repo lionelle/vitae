@@ -1,0 +1,114 @@
+use serde_json::json;
+
+use super::*;
+use crate::edit::fields::object;
+
+/// A `.bib` with a comment and one hand-formatted entry.
+const SRC: &str = "% Kept as is\n@inproceedings{example2020tests,\n  title = {On Tests},\n  author = {Example, Ada},\n  year = 2020,\n  month = may,\n  booktitle = {Proc. of Things},\n}\n";
+
+/// Fields for a journal article.
+fn article() -> Fields {
+    object(json!({
+        "kind": "journal", "title": "Testing at Scale", "author": ["Ada Example", "Bo Sample"],
+        "date": "2024-03", "journal": "J. Tests", "pages": "1–9"
+    }))
+}
+
+#[test]
+fn test_add_appends_entry_with_scheme_key() {
+    let taken = HashSet::from(["example2024testing".to_owned()]);
+    let (text, key) = add(SRC, &article(), &taken).unwrap();
+    assert_eq!(key, "example2024testing-2");
+    assert!(text.starts_with(SRC.trim_end()), "{text}");
+    let parsed = bib::parse(&text);
+    assert_eq!(parsed.problems, []);
+    let paper = &parsed.publications[1];
+    assert_eq!(paper.kind, PubKind::Journal);
+    assert_eq!(paper.authors, ["Ada Example", "Bo Sample"]);
+    assert_eq!(
+        (paper.date, paper.pages.as_deref()),
+        (Date::parse("2024-03").unwrap(), Some("1–9"))
+    );
+}
+
+#[test]
+fn test_add_kinds_given_key_and_defaults() {
+    let mut fields = article();
+    fields.insert(KIND.into(), json!("workshop"));
+    fields.insert(KEY.into(), json!("mine"));
+    let (text, key) = add("", &fields, &HashSet::new()).unwrap();
+    assert_eq!(key, "mine");
+    assert!(text.starts_with("@inproceedings{mine,"), "{text}");
+    assert_eq!(bib::parse(&text).publications[0].kind, PubKind::Workshop);
+    fields.remove(KIND);
+    let (text, _) = add("", &fields, &HashSet::new()).unwrap();
+    assert!(text.starts_with("@misc{mine,"), "{text}");
+}
+
+#[test]
+fn test_add_refuses_bad_kind_values_and_incomplete_entries() {
+    let mut bad_kind = article();
+    bad_kind.insert(KIND.into(), json!("poem"));
+    let err = add("", &bad_kind, &HashSet::new()).unwrap_err().to_string();
+    assert!(
+        err.contains("no kind `poem`; kinds are: conference,"),
+        "{err}"
+    );
+    let mut object_value = article();
+    object_value.insert("note".into(), json!({"a": 1}));
+    assert!(add("", &object_value, &HashSet::new()).is_err());
+    let mut bad_date = article();
+    bad_date.insert("date".into(), json!("someday"));
+    assert!(add("", &bad_date, &HashSet::new()).is_err());
+    let untitled = object(json!({"author": "A B", "date": "2020"}));
+    let err = add("", &untitled, &HashSet::new()).unwrap_err().to_string();
+    assert_eq!(err, "publications: `title` is missing");
+}
+
+#[test]
+fn test_update_changes_one_entry_and_keeps_the_rest() {
+    let ops = [
+        Op::Set("award".into(), json!("Best Paper")),
+        Op::Set("date".into(), json!("2021")),
+        Op::Set(KIND.into(), json!("abstract")),
+        Op::Unset("booktitle".into()),
+        Op::Set("note".into(), Value::Null),
+    ];
+    let text = update(SRC, "example2020tests", &ops).unwrap();
+    assert!(text.starts_with("% Kept as is\n@inproceedings{example2020tests,\n"));
+    assert!(text.contains("  title  = {On Tests},\n"), "{text}");
+    assert!(
+        !text.contains("may") && !text.contains("booktitle"),
+        "{text}"
+    );
+    let paper = &bib::parse(&text).publications[0];
+    assert_eq!(paper.award.as_deref(), Some("Best Paper"));
+    assert_eq!(
+        (paper.date, paper.kind),
+        (Date::Year(2021), PubKind::Abstract)
+    );
+}
+
+#[test]
+fn test_update_refuses_missing_entries_pushes_and_bad_files() {
+    let missing = update(SRC, "nope", &[]).unwrap_err();
+    assert_eq!(
+        missing.to_string(),
+        "no entry with id `nope` in publications"
+    );
+    let push = [Op::Push("author".into(), json!("X"))];
+    let err = update(SRC, "example2020tests", &push).unwrap_err();
+    assert_eq!(err.to_string(), "publications: `author` is not a list");
+    let err = update("@misc{x, title={", "x", &[]).unwrap_err();
+    assert!(err.to_string().starts_with("publications.bib:"), "{err}");
+}
+
+#[test]
+fn test_text_of_values() {
+    assert_eq!(text_of(&json!("a")).unwrap(), "a");
+    assert_eq!(text_of(&json!(12)).unwrap(), "12");
+    assert_eq!(text_of(&json!(true)).unwrap(), "true");
+    assert_eq!(text_of(&json!(["A", "B"])).unwrap(), "A and B");
+    assert!(text_of(&json!({"a": 1})).is_err());
+    assert!(text_of(&json!([{"a": 1}])).is_err());
+}

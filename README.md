@@ -64,7 +64,11 @@ Sections take their names, aliases or singulars: `talk`, `paper`, `position`,
 `role`, `skill`. Values are text as typed, except `true`/`false` and YAML
 starting with `[`, `{` or a quote: `--set 'bullets=[Leads the lab, Hires]'`.
 A service role names its group with `--set group=…`, and changing it moves the
-role. Each change is checked like `vitae check` before anything is written,
+role. Publications take their BibTeX field names (`booktitle`, `venueshort`,
+`award`, `cvshort`), plus `kind` (`conference`, `journal`, `abstract`, …),
+which sets the entry type, and `date`, written as `year`/`month`:
+`vitae add paper --set kind=journal --set title=… --set 'author=[Ada Example]'
+--set date=2026`. Only that entry's text in `publications.bib` changes. Each change is checked like `vitae check` before anything is written,
 and only the section's own file is rewritten.
 
 ## Rendering

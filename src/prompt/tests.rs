@@ -196,3 +196,27 @@ fn test_ask_entry_skips_known_course_and_group_and_unknown_section_fails() {
     );
     assert!(err.is_err());
 }
+
+#[test]
+fn test_ask_entry_paper_asks_bibtex_fields() {
+    let answers = [
+        "journal",
+        "On Tests",
+        "Example, Ada",
+        "2024",
+        "",
+        "J. Tests",
+        "",
+        "",
+        "",
+        "",
+    ];
+    let mut script = Script::new(&answers);
+    let mut fields = Fields::new();
+    ask_entry(&mut script, &cv(), "paper", &mut fields, false).unwrap();
+    assert_eq!(
+        Value::Object(fields),
+        json!({"kind": "journal", "title": "On Tests", "author": "Example, Ada", "date": "2024", "journal": "J. Tests"})
+    );
+    assert!(script.asked[0].starts_with("kind (conference, abstract,"));
+}

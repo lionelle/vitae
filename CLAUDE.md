@@ -101,7 +101,8 @@ goes through the same validation and fires the same hooks.
 - `src/edit/` — changes: `mod.rs` (lock, load, change, validate, write one
   file), `fields.rs` (`--set`/`--unset`/`--push` applied through an entry's
   JSON form), `entries.rs` (add/update/end for every YAML section through one
-  generic `dispatch`). `src/prompt.rs` asks for fields, driven by each entry
+  generic `dispatch`), `papers.rs` (the same for `.bib` entries, spliced in
+  as text through `model/bib/entry.rs`). `src/prompt.rs` asks for fields, driven by each entry
   type's JSON Schema; `fetch.rs` comes later in step 4.
 - `src/rich.rs`, `src/cite.rs` — styled text; citations and talks for the
   CVs and the export.
