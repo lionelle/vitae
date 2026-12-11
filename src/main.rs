@@ -12,7 +12,7 @@ fn main() -> ExitCode {
     match cli::run(&args, &mut stdout) {
         Ok(code) => code,
         Err(err) => {
-            eprintln!("error: {err:#}");
+            eprintln!("error: {err}");
             exit_code(&err)
         }
     }

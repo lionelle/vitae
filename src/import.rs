@@ -13,6 +13,7 @@ use serde::Deserialize;
 
 use crate::date::Date;
 use crate::error::{Error, Result};
+use crate::fsutil::read_optional;
 use crate::model::bib::{self, BibEntry, PubKind, Publication};
 use crate::model::{Cv, Private};
 use crate::store::Store;
@@ -82,12 +83,24 @@ struct LegacyPublication {
 ///
 /// # Errors
 ///
-/// [`Error::Invalid`] when any file has problems, [`Error::Format`] when
+/// [`Error::Invalid`] when any file has problems, [`Error::Usage`] when it
+/// holds YAML files vitae has no place for, [`Error::Format`] when
 /// `publications.yml` cannot be read, and an error naming the entry when a
 /// publication does not survive the trip to BibTeX.
 pub fn from_website(src: &Path) -> Result<Imported> {
     let source = Store::new(src);
     let loaded = source.load()?;
+    let unclaimed: Vec<String> = source
+        .unclaimed()
+        .into_iter()
+        .filter(|file| file != PUBLICATIONS_YAML)
+        .collect();
+    if !unclaimed.is_empty() {
+        let files = unclaimed.join(", ");
+        return Err(Error::Usage(format!(
+            "{files}: vitae has no place for these, so they would be lost"
+        )));
+    }
     let private = source.load_private()?;
     let legacy = read_legacy(&src.join(PUBLICATIONS_YAML))?;
     let bib = to_bib(&legacy)?;
@@ -100,11 +113,10 @@ pub fn from_website(src: &Path) -> Result<Imported> {
 
 /// The entries of the website's `publications.yml`; none when it is missing.
 fn read_legacy(path: &Path) -> Result<Vec<LegacyPublication>> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => serde_norway::from_str(&text).map_err(|err| Error::format(path, err)),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(err) => Err(Error::io(path, err)),
-    }
+    let Some(text) = read_optional(path)? else {
+        return Ok(Vec::new());
+    };
+    serde_norway::from_str(&text).map_err(|err| Error::format(path, err))
 }
 
 /// The publications as one `.bib` file, each checked by reading it back.
@@ -112,9 +124,16 @@ fn to_bib(legacy: &[LegacyPublication]) -> Result<String> {
     let mut taken = HashSet::new();
     let mut text = String::new();
     for publication in legacy {
-        let entry = publication.to_entry(&mut taken);
+        let fail = |message: String| {
+            Error::format(
+                Path::new(PUBLICATIONS_YAML),
+                format!("`{}`: {message}", publication.title),
+            )
+        };
+        let date = publication.when().map_err(fail)?;
+        let entry = publication.to_entry(date, &mut taken).map_err(fail)?;
         let written = entry.to_bibtex();
-        verify(publication, &entry.key, &written)?;
+        verify(publication, date, &entry.key, &written)?;
         if !text.is_empty() {
             text.push('\n');
         }
@@ -123,12 +142,12 @@ fn to_bib(legacy: &[LegacyPublication]) -> Result<String> {
     Ok(text)
 }
 
-/// Checks that `written` reads back as `publication`.
-fn verify(publication: &LegacyPublication, key: &str, written: &str) -> Result<()> {
+/// Checks that `written` reads back as `publication`, published on `date`.
+fn verify(publication: &LegacyPublication, date: Date, key: &str, written: &str) -> Result<()> {
     let parsed = bib::parse(written);
     let lost = match parsed.publications.first() {
-        Some(read) if parsed.problems.is_empty() => publication.lost_in(read),
-        _ => vec![format!("{:?}", parsed.problems)],
+        Some(read) if parsed.problems.is_empty() => publication.lost_in(read, date),
+        _ => parsed.problems.iter().map(ToString::to_string).collect(),
     };
     if lost.is_empty() {
         return Ok(());
@@ -149,16 +168,38 @@ impl LegacyPublication {
         }
     }
 
-    /// The publication date: `date` when it agrees with `year`, else `year`.
-    fn when(&self) -> Date {
-        Date::parse(&self.date)
-            .ok()
-            .filter(|d| d.year() == self.year)
-            .unwrap_or(Date::Year(self.year))
+    /// The publication date.
+    ///
+    /// # Errors
+    ///
+    /// A message when `date` is not a date, or disagrees with `year`: the
+    /// import must not quietly drop the month or day.
+    fn when(&self) -> std::result::Result<Date, String> {
+        let date = Date::parse(&self.date)?;
+        if date.year() == self.year {
+            Ok(date)
+        } else {
+            Err(format!(
+                "date `{}` disagrees with year {}",
+                self.date, self.year
+            ))
+        }
     }
 
-    /// The BibTeX entry, with a key not in `taken` (which it joins).
-    fn to_entry(&self, taken: &mut HashSet<String>) -> BibEntry {
+    /// The BibTeX entry, published on `date`, with a key not in `taken`
+    /// (which it joins).
+    ///
+    /// # Errors
+    ///
+    /// A message when `book` is set on anything but a chapter.
+    fn to_entry(
+        &self,
+        date: Date,
+        taken: &mut HashSet<String>,
+    ) -> std::result::Result<BibEntry, String> {
+        if self.book.is_some() && self.kind != "chapter" {
+            return Err(format!("`book` is only for chapters, not a {}", self.kind));
+        }
         let (entry_type, cvtype) = self.entry_type();
         let key = bib::new_key(&self.authors, self.year, &self.title, taken);
         let mut entry = BibEntry::new(entry_type, &key);
@@ -166,7 +207,7 @@ impl LegacyPublication {
         entry.push("author", self.authors.join(" and "));
         self.push_venue(&mut entry);
         self.push_details(&mut entry);
-        push_date(&mut entry, self.when());
+        push_date(&mut entry, date);
         entry.push_opt("doi", self.doi.as_deref());
         entry.push_opt("award", self.award.as_deref());
         entry.push_opt("cvtype", cvtype);
@@ -175,7 +216,7 @@ impl LegacyPublication {
             "cvreview",
             self.review.filter(|r| *r).map(|r| r.to_string()),
         );
-        entry
+        Ok(entry)
     }
 
     /// The venue fields: `journal` or `booktitle`, plus `cvvenue` when a
@@ -206,40 +247,47 @@ impl LegacyPublication {
         entry.push_opt("eventdates", self.event_dates.as_deref());
     }
 
-    /// The fields of this entry that `read` does not reproduce.
-    fn lost_in(&self, read: &Publication) -> Vec<String> {
-        let expected_kind = PubKind::from_name(&self.kind).unwrap_or(PubKind::Other);
-        let checks: [(&str, bool); 12] = [
+    /// The fields of this entry that `read` does not reproduce. Dates are
+    /// compared by when they fall, since `May 2020` reads back as `2020-05`.
+    fn lost_in(&self, read: &Publication, date: Date) -> Vec<String> {
+        let kind = PubKind::from_name(&self.kind).unwrap_or(PubKind::Other);
+        let core = [
             ("title", read.title == self.title),
             ("authors", read.authors == self.authors),
-            ("type", read.kind == expected_kind),
-            ("date", read.date == self.when()),
+            ("type", read.kind == kind),
+            ("date", read.date.sort_key() == date.sort_key()),
             ("venue", read.venue.as_deref() == Some(self.venue.as_str())),
             ("venue_short", read.venue_short == self.venue_short),
             ("doi", read.doi == self.doi.as_deref().map(bib::bare_doi)),
             ("award", read.award == self.award),
             ("short", read.short == self.short),
             ("review", read.review == self.review.unwrap_or(false)),
-            ("pages", read.pages == self.pages),
-            ("details", self.details_match(read)),
         ];
+        let checks = core.into_iter().chain(self.detail_checks(read));
         checks
-            .into_iter()
             .filter(|(_, ok)| !ok)
             .map(|(name, _)| name.to_owned())
             .collect()
     }
 
-    /// Whether the less common fields survived.
-    fn details_match(&self, read: &Publication) -> bool {
-        read.page_count == self.page_count
-            && read.editors == self.editors
-            && read.book == self.book.clone().filter(|_| self.kind == "chapter")
-            && read.chapter == self.chapter.map(|c| c.to_string())
-            && read.volume == self.volume
-            && read.publisher == self.publisher
-            && read.location == self.location
-            && read.event_dates == self.event_dates
+    /// Whether each less common field survived, by name.
+    fn detail_checks(&self, read: &Publication) -> [(&'static str, bool); 9] {
+        let book = (self.kind == "chapter")
+            .then(|| self.book.clone().unwrap_or_else(|| self.venue.clone()));
+        [
+            ("pages", read.pages == self.pages),
+            ("page_count", read.page_count == self.page_count),
+            ("editors", read.editors == self.editors),
+            ("book", read.book == book),
+            (
+                "chapter",
+                read.chapter == self.chapter.map(|c| c.to_string()),
+            ),
+            ("volume", read.volume == self.volume),
+            ("publisher", read.publisher == self.publisher),
+            ("location", read.location == self.location),
+            ("event_dates", read.event_dates == self.event_dates),
+        ]
     }
 }
 

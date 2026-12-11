@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{Entry, check_ids, check_range};
+use super::{Entry, check_range, entry_id, span_date};
 use crate::date::Date;
 use crate::id;
 use crate::problem::{Checker, Problem};
@@ -74,24 +74,19 @@ pub fn roles_mut(groups: &mut [ServiceGroup]) -> impl Iterator<Item = &mut Role>
 /// across all groups.
 pub fn check(groups: &[ServiceGroup], found: &mut Vec<Problem>) {
     let mut check = Checker::new(FILE, found);
-    for group in groups {
-        check.non_empty("", "group", &group.group);
+    for (i, group) in groups.iter().enumerate() {
+        check.non_empty("", &format!("[{i}].group"), &group.group);
         for role in &group.roles {
             check.non_empty(&role.id, "name", &role.name);
             check.non_empty(&role.id, "level", &role.level);
             check_range(&mut check, &role.id, role.start, role.end);
         }
     }
-    check_ids(FILE, roles(groups), found);
+    check.unique_ids("id", roles(groups).map(Entry::id));
 }
 
 impl Entry for Role {
-    fn id(&self) -> &str {
-        &self.id
-    }
-    fn set_id(&mut self, id: String) {
-        self.id = id;
-    }
+    entry_id!(id);
     fn id_base(&self) -> String {
         id::base(&self.name, Some(self.start.year()))
     }
@@ -100,7 +95,10 @@ impl Entry for Role {
         format!("({}) {}{role}", self.level, self.name)
     }
     fn date(&self) -> Option<Date> {
-        Some(self.end.unwrap_or(self.start))
+        Some(span_date(self.start, self.end))
+    }
+    fn ongoing(&self) -> bool {
+        self.is_current()
     }
 }
 

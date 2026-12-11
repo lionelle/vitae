@@ -264,10 +264,11 @@ fn order(inputs: &Inputs<'_>) -> Vec<String> {
         .iter()
         .filter(|s| s.forms.contains(&inputs.form))
     {
-        let anchor = section
+        let after = section
             .after
-            .as_ref()
-            .and_then(|after| names.iter().position(|n| n == after));
+            .as_deref()
+            .and_then(|a| Section::parse(a, inputs.cv).ok());
+        let anchor = after.and_then(|a| names.iter().position(|n| n == a.name()));
         let at = match (anchor, inputs.form) {
             (Some(i), _) => i + 1,
             (None, Form::Resume) => names.len().saturating_sub(1),

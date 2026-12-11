@@ -3,7 +3,7 @@
 
 use crate::error::{Error, Result};
 use crate::model::Section;
-use crate::model::custom::{CustomSection, Form, Layout};
+use crate::model::custom::{CustomSection, Form, Layout, check_name};
 use crate::store::Store;
 
 /// Rewrites every YAML file in canonical form, writing ids for entries that
@@ -13,9 +13,9 @@ use crate::store::Store;
 ///
 /// Fails when the folder has errors, or a file cannot be written.
 pub fn format(store: &Store) -> Result<Vec<String>> {
-    let _lock = store.lock()?;
+    let lock = store.lock()?;
     let loaded = store.load()?;
-    store.save(&loaded.cv)
+    store.save(&lock, &loaded.cv)
 }
 
 /// What `vitae section new` creates.
@@ -29,19 +29,20 @@ pub struct NewSection {
     pub layout: Layout,
     /// Which CVs show it; empty means the long CV only.
     pub forms: Vec<Form>,
-    /// The section it follows.
+    /// The section it follows, by name or alias.
     pub after: Option<String>,
 }
 
-/// Creates a user-defined section and returns its file.
+/// Creates a user-defined section and returns its file. `after` is stored
+/// under the section's canonical name (`talks` becomes `presentations`).
 ///
 /// # Errors
 ///
 /// [`Error::Usage`] when the name is not a lowercase slug, is taken, or
 /// `after` names no section; and any read or write error.
 pub fn new_section(store: &Store, new: NewSection) -> Result<String> {
-    check_name(&new.name)?;
-    let _lock = store.lock()?;
+    check_name(&new.name).map_err(Error::Usage)?;
+    let lock = store.lock()?;
     let loaded = store.load()?;
     if Section::parse(&new.name, &loaded.cv).is_ok() {
         return Err(Error::Usage(format!(
@@ -49,9 +50,11 @@ pub fn new_section(store: &Store, new: NewSection) -> Result<String> {
             new.name
         )));
     }
-    if let Some(after) = &new.after {
-        Section::parse(after, &loaded.cv)?;
-    }
+    let after = new
+        .after
+        .as_deref()
+        .map(|a| Section::parse(a, &loaded.cv))
+        .transpose()?;
     let forms = if new.forms.is_empty() {
         vec![Form::Long]
     } else {
@@ -62,32 +65,12 @@ pub fn new_section(store: &Store, new: NewSection) -> Result<String> {
         title: new.title,
         layout: new.layout,
         forms,
-        after: new.after,
+        after: after.map(|section| section.name().to_owned()),
         site: true,
         entries: Vec::new(),
     };
-    store.save_section(&section)?;
+    store.save_section(&lock, &section)?;
     Ok(section.file())
-}
-
-/// Fails unless `name` is a lowercase slug: letters, digits and hyphens,
-/// starting with a letter or digit.
-///
-/// # Errors
-///
-/// [`Error::Usage`] explaining the rule.
-pub fn check_name(name: &str) -> Result<()> {
-    let mut chars = name.chars();
-    let first_ok = chars
-        .next()
-        .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
-    let rest_ok = chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
-    if first_ok && rest_ok {
-        return Ok(());
-    }
-    Err(Error::Usage(format!(
-        "`{name}` is not a section name: use lowercase letters, digits and hyphens (`programming-skills`)"
-    )))
 }
 
 #[cfg(test)]
@@ -99,15 +82,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::new(dir.path());
         std::fs::write(store.path("profile.yml"), "name: Ada Example\n").unwrap();
-        std::fs::write(
-            store.path("employment.yml"),
-            "- title: Engineer\n  org: Acme\n  start: 2020\n",
-        )
-        .unwrap();
+        let employment = "- title: Engineer\n  org: Acme\n  start: 2020\n";
+        std::fs::write(store.path("employment.yml"), employment).unwrap();
         (dir, store)
     }
 
-    /// A request for a list section called `name`.
+    /// A request for a categories section called `name`.
     fn request(name: &str) -> NewSection {
         NewSection {
             name: name.into(),
@@ -138,6 +118,15 @@ mod tests {
     }
 
     #[test]
+    fn test_format_missing_folder_says_init() {
+        let dir = tempfile::tempdir().unwrap();
+        let err = format(&Store::new(dir.path().join("x")))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("vitae init"), "{err}");
+    }
+
+    #[test]
     fn test_new_section_creates_file_with_defaults() {
         let (_dir, store) = folder();
         let file = new_section(&store, request("skills")).unwrap();
@@ -149,31 +138,33 @@ mod tests {
     }
 
     #[test]
-    fn test_new_section_refuses_taken_names_and_bad_after() {
+    fn test_new_section_stores_canonical_after() {
+        let (_dir, store) = folder();
+        let talks = NewSection {
+            after: Some("Talks".into()),
+            ..request("skills")
+        };
+        new_section(&store, talks).unwrap();
+        let after = store.load().unwrap().cv.custom[0].after.clone();
+        assert_eq!(after.as_deref(), Some("presentations"));
+    }
+
+    #[test]
+    fn test_new_section_refuses_taken_names_bad_names_and_bad_after() {
         let (_dir, store) = folder();
         new_section(&store, request("skills")).unwrap();
-        let err = new_section(&store, request("skills"))
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("already a section `skills`"), "{err}");
-        let err = new_section(&store, request("talks"))
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("already a section `talks`"), "{err}");
+        for (name, expected) in [
+            ("skills", "already a section `skills`"),
+            ("talks", "already a section `talks`"),
+            ("Bad Name", "not a section name"),
+        ] {
+            let err = new_section(&store, request(name)).unwrap_err().to_string();
+            assert!(err.contains(expected), "{err}");
+        }
         let bad_after = NewSection {
             after: Some("hobbies".into()),
             ..request("tools")
         };
         assert!(new_section(&store, bad_after).is_err());
-    }
-
-    #[test]
-    fn test_check_name_rules() {
-        for good in ["skills", "programming-skills", "2fa", "a"] {
-            assert!(check_name(good).is_ok(), "{good}");
-        }
-        for bad in ["", "Skills", "-x", "a_b", "a b", "ü"] {
-            assert!(check_name(bad).is_err(), "{bad}");
-        }
     }
 }

@@ -6,7 +6,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{Entry, check_ids};
+use super::{Entry, entry_id};
 use crate::date::Date;
 use crate::id;
 use crate::problem::{Checker, Problem};
@@ -116,18 +116,16 @@ impl Profile {
         for cert in &self.certifications {
             check.non_empty(&cert.id, "name", &cert.name);
         }
-        check_ids(FILE, &self.education, found);
-        check_ids(FILE, &self.certifications, found);
+        check.unique_ids("education.id", self.education.iter().map(Entry::id));
+        check.unique_ids(
+            "certifications.id",
+            self.certifications.iter().map(Entry::id),
+        );
     }
 }
 
 impl Entry for Degree {
-    fn id(&self) -> &str {
-        &self.id
-    }
-    fn set_id(&mut self, id: String) {
-        self.id = id;
-    }
+    entry_id!(id);
     fn id_base(&self) -> String {
         id::base(&self.degree, Some(self.date.year()))
     }
@@ -140,12 +138,7 @@ impl Entry for Degree {
 }
 
 impl Entry for Certification {
-    fn id(&self) -> &str {
-        &self.id
-    }
-    fn set_id(&mut self, id: String) {
-        self.id = id;
-    }
+    entry_id!(id);
     fn id_base(&self) -> String {
         id::base(&self.name, None)
     }
@@ -227,7 +220,7 @@ certifications:
             [
                 "profile.yml name: must not be empty",
                 "profile.yml [x] school: must not be empty",
-                "profile.yml [x] id: is used by more than one entry",
+                "profile.yml [x] education.id: is used by more than one entry",
             ]
         );
     }

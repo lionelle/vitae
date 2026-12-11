@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{Entry, check_ids};
+use super::{Entry, entry_id};
 use crate::date::Date;
 use crate::id;
 use crate::problem::{Checker, Problem};
@@ -47,17 +47,12 @@ impl Grants {
         for grant in &self.items {
             check.non_empty(&grant.id, "title", &grant.title);
         }
-        check_ids(FILE, &self.items, found);
+        check.unique_ids("id", self.items.iter().map(Entry::id));
     }
 }
 
 impl Entry for Grant {
-    fn id(&self) -> &str {
-        &self.id
-    }
-    fn set_id(&mut self, id: String) {
-        self.id = id;
-    }
+    entry_id!(id);
     fn id_base(&self) -> String {
         id::base(&self.title, Some(self.year.year()))
     }

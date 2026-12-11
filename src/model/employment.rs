@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{Entry, check_ids, check_range};
+use super::{Entry, check_range, entry_id, span_date};
 use crate::date::Date;
 use crate::id;
 use crate::problem::{Checker, Problem};
@@ -73,16 +73,11 @@ pub fn check(positions: &[Position], found: &mut Vec<Problem>) {
         check.non_empty(&position.id, "org", &position.org);
         check_range(&mut check, &position.id, position.start, position.end);
     }
-    check_ids(FILE, positions, found);
+    check.unique_ids("id", positions.iter().map(Entry::id));
 }
 
 impl Entry for Position {
-    fn id(&self) -> &str {
-        &self.id
-    }
-    fn set_id(&mut self, id: String) {
-        self.id = id;
-    }
+    entry_id!(id);
     fn id_base(&self) -> String {
         id::base(&self.title, Some(self.start.year()))
     }
@@ -93,7 +88,10 @@ impl Entry for Position {
         format!("{}, {} ({}–{end})", self.title, self.org, self.start)
     }
     fn date(&self) -> Option<Date> {
-        Some(self.end.unwrap_or(self.start))
+        Some(span_date(self.start, self.end))
+    }
+    fn ongoing(&self) -> bool {
+        self.is_current()
     }
 }
 

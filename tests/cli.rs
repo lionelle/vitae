@@ -2,12 +2,30 @@
 
 use std::process::{Command, Output};
 
-/// Runs the built `vitae` binary with `args`, with no `$VITAE_DIR`.
+/// Runs the built `vitae` binary with `args`, with no `$VITAE_DIR` and a
+/// config folder of its own (so a developer's config cannot interfere).
 fn vitae(args: &[&str]) -> std::io::Result<Output> {
+    let home = std::env::temp_dir().join("vitae-cli-test-home");
     Command::new(env!("CARGO_BIN_EXE_vitae"))
         .args(args)
         .env_remove("VITAE_DIR")
+        .env("XDG_CONFIG_HOME", home.join("config"))
+        .env("XDG_DATA_HOME", home.join("data"))
         .output()
+}
+
+#[test]
+fn test_main_io_error_is_printed_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("plain");
+    std::fs::write(&file, "").unwrap();
+    let out = vitae(&["--data", file.to_str().unwrap(), "fmt"]).unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{stderr}");
+    assert!(
+        stderr.matches("does not exist").count() + stderr.matches("os error").count() == 1,
+        "{stderr}"
+    );
 }
 
 #[test]

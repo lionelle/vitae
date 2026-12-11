@@ -18,7 +18,7 @@ use biblatex::{Bibliography, ChunksExt, ParseErrorKind, RawBibliography};
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use super::{Entry, is_false};
+use super::{Entry, entry_id, is_false};
 use crate::date::Date;
 use crate::id;
 use crate::problem::{Checker, Problem};
@@ -28,6 +28,9 @@ pub const FILE: &str = "publications.bib";
 
 /// Fields BibTeX keeps verbatim: written unescaped, and read back as is.
 const VERBATIM: [&str; 7] = ["doi", "eprint", "file", "pdf", "uri", "url", "urlraw"];
+
+/// Name suffixes a citation key skips (`Jr.`).
+const NAME_SUFFIXES: [&str; 5] = ["ii", "iii", "iv", "jr", "sr"];
 
 /// Title words a citation key skips, on top of the id stopwords.
 const KEY_STOPWORDS: [&str; 12] = [
@@ -218,8 +221,8 @@ fn parse_failure(src: &str, err: &biblatex::ParseError, mut parsed: Parsed) -> P
 
 /// The 1-based line that byte `offset` of `src` is on.
 fn line_of(src: &str, offset: usize) -> usize {
-    src.get(..offset)
-        .map_or(1, |before| before.matches('\n').count() + 1)
+    let before = src.get(..offset.min(src.len())).unwrap_or_default();
+    before.matches('\n').count() + 1
 }
 
 /// Reads one resolved entry, recording problems in `check`. `None` when the
@@ -251,7 +254,8 @@ struct Fields<'a> {
 }
 
 impl Fields<'_> {
-    /// The field `name` as plain text, or `None` when absent or blank.
+    /// The field `name` as plain text, or `None` when absent or blank. Runs
+    /// of whitespace (line breaks inside a field) become single spaces.
     fn text(&self, name: &str) -> Option<String> {
         let value = self.entry.get(name)?.format_verbatim();
         let value = value.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -395,31 +399,39 @@ fn year_month(year: &str, month: Option<&str>) -> Result<Date, String> {
     Date::parse(&numeric.unwrap_or_else(|| format!("{month} {year}")))
 }
 
-/// A DOI without any `https://doi.org/` or `doi:` prefix, lowercased (DOIs
-/// are case-insensitive, and lowercase makes them comparable).
+/// Prefixes a DOI may be written with.
+const DOI_PREFIXES: [&str; 8] = [
+    "https://doi.org/",
+    "http://doi.org/",
+    "https://dx.doi.org/",
+    "http://dx.doi.org/",
+    "https://www.doi.org/",
+    "doi.org/",
+    "dx.doi.org/",
+    "doi:",
+];
+
+/// A DOI without any URL or `doi:` prefix, in the case it was written.
 #[must_use]
 pub fn bare_doi(doi: &str) -> String {
     let doi = doi.trim();
     let lower = doi.to_ascii_lowercase();
-    let start = [
-        "https://doi.org/",
-        "http://doi.org/",
-        "https://dx.doi.org/",
-        "doi:",
-    ]
-    .iter()
-    .find(|prefix| lower.starts_with(*prefix))
-    .map_or(0, |prefix| prefix.len());
-    lower.get(start..).unwrap_or_default().trim().to_owned()
+    let start = DOI_PREFIXES
+        .iter()
+        .find(|p| lower.starts_with(*p))
+        .map_or(0, |p| p.len());
+    doi.get(start..).unwrap_or_default().trim().to_owned()
+}
+
+/// A DOI in the form used to compare two: bare and lowercase (DOIs are
+/// case-insensitive).
+#[must_use]
+pub fn doi_key(doi: &str) -> String {
+    bare_doi(doi).to_ascii_lowercase()
 }
 
 impl Entry for Publication {
-    fn id(&self) -> &str {
-        &self.key
-    }
-    fn set_id(&mut self, id: String) {
-        self.key = id;
-    }
+    entry_id!(key);
     fn id_base(&self) -> String {
         key_base(&self.authors, self.date.year(), &self.title)
     }
@@ -438,11 +450,11 @@ impl Entry for Publication {
     }
 }
 
-/// Records repeated citation keys in `found`. (Other problems are found while
-/// parsing.)
+/// Records repeated citation keys, and entries still to review, in `found`.
+/// (Other problems are found while parsing.)
 pub fn check(publications: &[Publication], found: &mut Vec<Problem>) {
-    super::check_ids(FILE, publications, found);
     let mut check = Checker::new(FILE, found);
+    check.unique_ids("key", publications.iter().map(Entry::id));
     for publication in publications.iter().filter(|p| p.review) {
         check.warning(
             &publication.key,
@@ -457,7 +469,12 @@ pub fn check(publications: &[Publication], found: &mut Vec<Problem>) {
 pub fn key_base(authors: &[String], year: i32, title: &str) -> String {
     let family = authors
         .first()
-        .and_then(|a| id::words(a).pop())
+        .and_then(|a| {
+            id::words(a)
+                .into_iter()
+                .rev()
+                .find(|w| !NAME_SUFFIXES.contains(&w.as_str()))
+        })
         .unwrap_or_else(|| "anon".into());
     let word = id::words(title)
         .into_iter()
@@ -525,7 +542,7 @@ impl BibEntry {
         let mut out = format!("@{}{{{},\n", self.entry_type, self.key);
         for (name, value) in &self.fields {
             let value = if VERBATIM.contains(&name.as_str()) {
-                value.clone()
+                escape_verbatim(value)
             } else {
                 escape(value)
             };
@@ -537,21 +554,44 @@ impl BibEntry {
 }
 
 /// Escapes plain text for a BibTeX field so it reads back unchanged.
+/// Dashes are written as TeX ligatures (`–` is `--`), with `{}` between
+/// runs so two typed hyphens stay two hyphens.
 #[must_use]
 pub fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {
+            '\\' => out.push_str(r"\textbackslash{}"),
+            '~' => out.push_str(r"\textasciitilde{}"),
+            '^' => out.push_str(r"\textasciicircum{}"),
             '&' | '%' | '$' | '#' | '_' | '{' | '}' => {
                 out.push('\\');
                 out.push(c);
             }
-            '–' => out.push_str("--"),
-            '—' => out.push_str("---"),
+            '-' | '–' | '—' => push_dash(&mut out, c),
             _ => out.push(c),
         }
     }
     out
+}
+
+/// Writes a hyphen or dash as its TeX ligature, separated from a dash
+/// before it so the two do not merge.
+fn push_dash(out: &mut String, dash: char) {
+    if out.ends_with('-') {
+        out.push_str("{}");
+    }
+    out.push_str(match dash {
+        '–' => "--",
+        '—' => "---",
+        _ => "-",
+    });
+}
+
+/// Escapes a verbatim field (URL, DOI): only braces, which would otherwise
+/// unbalance the entry.
+fn escape_verbatim(text: &str) -> String {
+    text.replace('{', r"\{").replace('}', r"\}")
 }
 
 #[cfg(test)]

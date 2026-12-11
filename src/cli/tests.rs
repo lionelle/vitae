@@ -95,10 +95,26 @@ fn test_cli_section_new_parses_enums_and_rejects_bad_ones() {
 }
 
 #[test]
+fn test_cli_filters_need_a_section() {
+    assert!(Cli::try_parse_from(["vitae", "list", "--since", "2020"]).is_err());
+    assert!(Cli::try_parse_from(["vitae", "list", "--text", "x"]).is_err());
+}
+
+#[test]
 fn test_cli_schema_needs_name_or_write_not_both() {
     assert!(Cli::try_parse_from(["vitae", "schema"]).is_err());
     assert!(Cli::try_parse_from(["vitae", "schema", "profile", "--write"]).is_err());
     parse(&["schema", "--write"]);
+}
+
+/// How many render tools are missing on this machine's `PATH` (each adds a
+/// warning to `vitae check`).
+fn missing_tools() -> usize {
+    crate::tools::missing(
+        &crate::tools::RENDER_TOOLS,
+        std::env::var_os("PATH").as_deref(),
+    )
+    .len()
 }
 
 #[test]
@@ -111,10 +127,10 @@ fn test_check_reports_ok_and_errors() {
         "{out}"
     );
     assert!(
-        out.lines()
-            .last()
-            .unwrap()
-            .starts_with("ok: 19 entries, 1 warning"),
+        out.lines().last().unwrap().starts_with(&format!(
+            "ok: 19 entries, {}",
+            plural(1 + missing_tools(), "warning")
+        )),
         "{out}"
     );
     std::fs::write(dir.path().join("grants.yml"), "items: 3\n").unwrap();
@@ -122,10 +138,10 @@ fn test_check_reports_ok_and_errors() {
     assert_eq!(code, ExitCode::FAILURE);
     assert!(out.contains("grants.yml: "), "{out}");
     assert!(
-        out.lines()
-            .last()
-            .unwrap()
-            .starts_with("1 error, 1 warning"),
+        out.lines().last().unwrap().starts_with(&format!(
+            "1 error, {}",
+            plural(1 + missing_tools(), "warning")
+        )),
         "{out}"
     );
 }
@@ -139,7 +155,7 @@ fn test_list_overview_section_and_json() {
     assert_eq!(out.lines().count(), 1, "{out}");
     assert!(
         out.starts_with(
-            "spacing-practice-2026  2026-08-03   Invited Presentation: Spacing in Practice"
+            "spacing-practice-2026  2026-08-03  Invited Presentation: Spacing in Practice"
         ),
         "{out}"
     );

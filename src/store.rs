@@ -3,29 +3,41 @@
 //! Reading collects every problem instead of stopping at the first, so
 //! `vitae check` can list them all; [`Store::load`] then refuses to hand out
 //! a CV with errors in it, because writing one back would replace a file
-//! that failed to parse with an empty one.
-//!
-//! Writing is atomic (a temporary file renamed into place) and serialised by
-//! a lock file, so the CLI and a running MCP server cannot interleave.
+//! that failed to parse with an empty one. Writing (in `store/write.rs`) is atomic and
+//! needs the folder's [`Lock`], so the CLI and a running MCP server cannot
+//! interleave.
+
+mod write;
 
 use std::collections::HashSet;
-use std::fs::{self, File};
+use std::fs::File;
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::config::{SETTINGS_FILE, Settings};
 use crate::error::{Error, Result};
+use crate::fsutil::{file_name, read_dir_optional, read_optional};
 use crate::model::{
     Cv, advising, bib, custom, custom::CustomSection, employment, grants, presentations, private,
     private::Private, profile, profile::Profile, service, teaching,
 };
 use crate::problem::Problem;
-use crate::schema;
 
 /// The lock file, inside the data folder.
 pub const LOCK_FILE: &str = ".vitae.lock";
+
+/// The YAML files vitae reads at the top of a data folder.
+const YAML_FILES: [&str; 8] = [
+    profile::FILE,
+    employment::FILE,
+    teaching::FILE,
+    presentations::FILE,
+    service::FILE,
+    advising::FILE,
+    grants::FILE,
+    private::FILE,
+];
 
 /// A data folder.
 #[derive(Clone, Debug)]
@@ -45,7 +57,8 @@ pub struct Loaded {
     pub problems: Vec<Problem>,
 }
 
-/// Holds the data folder's lock until dropped.
+/// Holds the data folder's lock until dropped. Every write takes one, so a
+/// write cannot happen without it.
 #[derive(Debug)]
 pub struct Lock {
     /// The locked file; closing it releases the lock.
@@ -70,25 +83,32 @@ impl Store {
         self.dir.join(rel)
     }
 
+    /// The problem reported when the folder does not exist.
+    fn missing(&self) -> Problem {
+        let message = "does not exist; create it with `vitae init`";
+        Problem::error(self.dir.display().to_string(), message)
+    }
+
     /// Reads everything, never failing: whatever cannot be read becomes a
     /// problem, and its part of the CV is left empty.
     #[must_use]
     pub fn diagnose(&self) -> Loaded {
-        let mut found = Vec::new();
         if !self.dir.is_dir() {
-            let message = "does not exist; create it with `vitae init`";
-            found.push(Problem::error(self.dir.display().to_string(), message));
             return Loaded {
-                problems: found,
+                problems: vec![self.missing()],
                 ..Loaded::default()
             };
         }
+        let mut found = Vec::new();
         let mut cv = self.read_cv(&mut found);
         let settings = self.read_settings(&mut found);
         let assigned = cv.assign_ids();
         if assigned > 0 {
             let message = format!("{assigned} entries have no id yet; `vitae fmt` writes them");
             found.push(Problem::warning("data folder", message));
+        }
+        for file in self.unclaimed() {
+            found.push(Problem::warning(file, "is not a vitae file and is ignored"));
         }
         let checked = content_problems(&cv, &settings, &found);
         found.extend(checked);
@@ -136,6 +156,29 @@ impl Store {
         serde_norway::from_str(&text)
             .map(Some)
             .map_err(|err| Error::format(&path, err))
+    }
+
+    /// YAML files in the folder (and in `sections/`) that vitae does not
+    /// read, relative to the folder: their content would be silently missing
+    /// from every CV.
+    #[must_use]
+    pub fn unclaimed(&self) -> Vec<String> {
+        let names = |dir: &Path| -> Vec<String> {
+            let paths = read_dir_optional(dir).unwrap_or_default();
+            paths
+                .iter()
+                .map(|p| file_name(p))
+                .filter(|name| is_yaml(name))
+                .collect()
+        };
+        let top = names(&self.dir)
+            .into_iter()
+            .filter(|name| !YAML_FILES.contains(&name.as_str()));
+        let sections = names(&self.path(custom::DIR))
+            .into_iter()
+            .filter(|name| Path::new(name).extension().is_none_or(|ext| ext != "yml"));
+        top.chain(sections.map(|name| format!("{}/{name}", custom::DIR)))
+            .collect()
     }
 
     /// Every part of the CV, read from its file.
@@ -199,38 +242,38 @@ impl Store {
 
     /// Every `sections/*.yml`, sorted by name.
     fn read_custom(&self, found: &mut Vec<Problem>) -> Vec<CustomSection> {
-        let names = match section_names(&self.path(custom::DIR)) {
-            Ok(names) => names,
+        let paths = match read_dir_optional(&self.path(custom::DIR)) {
+            Ok(paths) => paths,
             Err(err) => {
                 found.push(Problem::error(custom::DIR, without_path(&err)));
                 return Vec::new();
             }
         };
-        let mut sections = Vec::new();
-        for name in names {
-            let file = format!("{}/{name}.yml", custom::DIR);
-            if let Err(err) = crate::edit::check_name(&name) {
-                found.push(Problem::error(file, err.to_string()));
-                continue;
-            }
-            let mut section: CustomSection = match self.read_section(&file, found) {
-                Some(section) => section,
-                None => continue,
-            };
-            section.name = name;
-            sections.push(section);
-        }
-        sections
+        let names: Vec<String> = paths
+            .iter()
+            .filter_map(|p| file_name(p).strip_suffix(".yml").map(str::to_owned))
+            .collect();
+        names
+            .into_iter()
+            .filter_map(|name| self.read_section(name, found))
+            .collect()
     }
 
-    /// One user-defined section file; `None` (recorded in `found`) when it
-    /// cannot be read, or is blank.
-    fn read_section(&self, file: &str, found: &mut Vec<Problem>) -> Option<CustomSection> {
-        let path = self.path(file);
-        let text = read_optional(&path)
-            .ok()
-            .flatten()
-            .filter(|text| !is_blank(text));
+    /// The user-defined section `name`; `None` (recorded in `found`) when
+    /// its name is not allowed, or it cannot be read, or it is blank.
+    fn read_section(&self, name: String, found: &mut Vec<Problem>) -> Option<CustomSection> {
+        let file = format!("{}/{name}.yml", custom::DIR);
+        if let Err(message) = custom::check_name(&name) {
+            found.push(Problem::error(file, message));
+            return None;
+        }
+        let text = match read_optional(&self.path(&file)) {
+            Ok(text) => text.filter(|text| !is_blank(text)),
+            Err(err) => {
+                found.push(Problem::error(file, without_path(&err)));
+                return None;
+            }
+        };
         let Some(text) = text else {
             found.push(Problem::error(
                 file,
@@ -238,9 +281,11 @@ impl Store {
             ));
             return None;
         };
-        serde_norway::from_str(&text)
-            .map_err(|err| found.push(Problem::error(file, err.to_string())))
-            .ok()
+        let parsed = serde_norway::from_str::<CustomSection>(&text);
+        let section = parsed
+            .map_err(|err| found.push(Problem::error(&file, err.to_string())))
+            .ok()?;
+        Some(CustomSection { name, ..section })
     }
 
     /// `vitae.toml`, or the defaults when there is none.
@@ -257,150 +302,27 @@ impl Store {
     }
 }
 
-/// Writing.
-impl Store {
-    /// Takes the data folder's lock, waiting for any other holder.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the lock file cannot be opened or locked.
-    pub fn lock(&self) -> Result<Lock> {
-        let path = self.path(LOCK_FILE);
-        let file = File::options()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(&path);
-        let file = file.map_err(|err| Error::io(&path, err))?;
-        file.lock().map_err(|err| Error::io(&path, err))?;
-        Ok(Lock { _file: file })
-    }
-
-    /// Writes every YAML file of `cv` (not the `.bib`, which is edited in
-    /// place) and the schemas they point to. Returns the files that changed.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when a file cannot be serialised or written.
-    pub fn save(&self, cv: &Cv) -> Result<Vec<String>> {
-        let mut changed = Vec::new();
-        let mut write = |file: &str, schema: &str, yaml: Result<String>| -> Result<()> {
-            if self.write_yaml(file, schema, &yaml?)? {
-                changed.push(file.to_owned());
-            }
-            Ok(())
-        };
-        write(profile::FILE, "profile", to_yaml(&cv.profile))?;
-        write(employment::FILE, "employment", to_yaml(&cv.employment))?;
-        write(teaching::FILE, "teaching", to_yaml(&cv.teaching))?;
-        write(
-            presentations::FILE,
-            "presentations",
-            to_yaml(&cv.presentations),
-        )?;
-        write(service::FILE, "service", to_yaml(&cv.service))?;
-        write(advising::FILE, "advising", to_yaml(&cv.advising))?;
-        write(grants::FILE, "grants", to_yaml(&cv.grants))?;
-        for section in &cv.custom {
-            write(&section.file(), "section", to_yaml(section))?;
-        }
-        Ok(changed)
-    }
-
-    /// Writes one user-defined section's file.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the file cannot be serialised or written.
-    pub fn save_section(&self, section: &CustomSection) -> Result<bool> {
-        self.write_yaml(&section.file(), "section", &to_yaml(section)?)
-    }
-
-    /// Writes `private.yml`.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the file cannot be serialised or written.
-    pub fn save_private(&self, private: &Private) -> Result<bool> {
-        self.write_yaml(private::FILE, "private", &to_yaml(private)?)
-    }
-
-    /// Writes `yaml` to `file` under the generated header that points at
-    /// schema `schema`, and makes sure that schema is on disk. Returns
-    /// whether the file changed.
-    fn write_yaml(&self, file: &str, schema: &str, yaml: &str) -> Result<bool> {
-        self.write_text(&schema::path(schema), &schema::json(schema)?)?;
-        let depth = file.matches('/').count();
-        let to_schema = format!("{}{}", "../".repeat(depth), schema::path(schema));
-        let header = format!(
-            "# yaml-language-server: $schema={to_schema}\n\
-             # Written by vitae: comments here are not kept. Fields: `vitae schema {schema}`.\n"
-        );
-        self.write_text(file, &format!("{header}{yaml}"))
-    }
-
-    /// Writes every schema to `.schema/`.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when a schema cannot be written.
-    pub fn write_schemas(&self) -> Result<()> {
-        for name in schema::NAMES {
-            self.write_text(&schema::path(name), &schema::json(name)?)?;
-        }
-        Ok(())
-    }
-
-    /// Writes `text` to `rel` atomically, creating folders as needed. Does
-    /// nothing when the file already holds `text`. Returns whether it changed.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the file cannot be written.
-    pub fn write_text(&self, rel: &str, text: &str) -> Result<bool> {
-        let path = self.path(rel);
-        if fs::read_to_string(&path).is_ok_and(|old| old == text) {
-            return Ok(false);
-        }
-        let dir = path.parent().unwrap_or(&self.dir);
-        fs::create_dir_all(dir).map_err(|err| Error::io(dir, err))?;
-        let mut temp = tempfile::NamedTempFile::new_in(dir).map_err(|err| Error::io(dir, err))?;
-        std::io::Write::write_all(&mut temp, text.as_bytes())
-            .map_err(|err| Error::io(&path, err))?;
-        temp.persist(&path)
-            .map_err(|err| Error::io(&path, err.error))?;
-        Ok(true)
-    }
-}
-
 /// What is wrong with the content of `cv` and `settings`, leaving out files
-/// that already have a read error in `found`: such a file is empty in `cv`,
-/// and checking that emptiness would only repeat the read error.
+/// that could not be read at all: such a file is empty in `cv`, and checking
+/// that emptiness would only repeat the read error. (A problem in one entry,
+/// which has an id, does not make the whole file unreadable.)
 fn content_problems(cv: &Cv, settings: &Settings, found: &[Problem]) -> Vec<Problem> {
     let mut checked = Vec::new();
     cv.check(&mut checked);
     settings.check(cv, &mut checked);
     let unreadable: HashSet<&str> = found
         .iter()
-        .filter(|p| p.is_error())
+        .filter(|p| p.is_error() && p.id.is_none())
         .map(|p| p.file.as_str())
         .collect();
     checked.retain(|p| !unreadable.contains(p.file.as_str()));
     checked
 }
 
-/// `value` as YAML.
-fn to_yaml<T: Serialize>(value: &T) -> Result<String> {
-    serde_norway::to_string(value).map_err(|err| Error::Usage(format!("cannot write YAML: {err}")))
-}
-
-/// The contents of `path`, or `None` when it does not exist.
-fn read_optional(path: &Path) -> Result<Option<String>> {
-    match fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text)),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(err) => Err(Error::io(path, err)),
-    }
+/// Whether `name` looks like a YAML file (`.yml` or `.yaml`, any case).
+fn is_yaml(name: &str) -> bool {
+    let ext = Path::new(name).extension();
+    ext.is_some_and(|ext| ext.eq_ignore_ascii_case("yml") || ext.eq_ignore_ascii_case("yaml"))
 }
 
 /// Whether `text` holds nothing but whitespace and comments.
@@ -408,26 +330,6 @@ fn is_blank(text: &str) -> bool {
     text.lines()
         .map(str::trim)
         .all(|line| line.is_empty() || line.starts_with('#'))
-}
-
-/// The stems of the `.yml` files in `dir`, sorted; none when it is missing.
-fn section_names(dir: &Path) -> Result<Vec<String>> {
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(err) => return Err(Error::io(dir, err)),
-    };
-    let mut names: Vec<String> = entries
-        .filter_map(std::result::Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "yml"))
-        .filter_map(|path| {
-            path.file_stem()
-                .map(|stem| stem.to_string_lossy().into_owned())
-        })
-        .collect();
-    names.sort();
-    Ok(names)
 }
 
 /// An error's message without the path it names, for a [`Problem`] that

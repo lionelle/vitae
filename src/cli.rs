@@ -13,10 +13,9 @@ use crate::config::{self, DIR_VAR};
 use crate::edit::{self, NewSection};
 use crate::model::custom::{Form, Layout};
 use crate::model::{EntryView, Section};
-use crate::problem::Problem;
 use crate::query::{self, Filter, SectionSummary};
 use crate::store::Store;
-use crate::{init, render, schema, tools};
+use crate::{check, init, render, schema};
 
 /// Keep a CV as data; render it, export it, and serve it over MCP.
 #[derive(Debug, Parser)]
@@ -88,11 +87,11 @@ pub struct InitArgs {
 pub struct ListArgs {
     /// The section (`talks`, `publications`, a user-defined one, …).
     pub section: Option<String>,
-    /// Only entries dated in this year or later.
-    #[arg(long, value_name = "YEAR")]
+    /// Only entries dated in this year or later (ongoing ones are kept).
+    #[arg(long, value_name = "YEAR", requires = "section")]
     pub since: Option<i32>,
     /// Only entries containing this text, in any field.
-    #[arg(long, value_name = "TEXT")]
+    #[arg(long, value_name = "TEXT", requires = "section")]
     pub text: Option<String>,
     /// Print JSON, for scripts.
     #[arg(long)]
@@ -170,26 +169,16 @@ fn run_init(store: &Store, args: &InitArgs, out: &mut dyn Write) -> anyhow::Resu
 
 /// `vitae check`: every problem, then a one-line verdict.
 fn run_check(store: &Store, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
-    let loaded = store.diagnose();
-    let mut problems = loaded.problems;
-    let path = std::env::var_os("PATH");
-    for tool in tools::missing(&tools::RENDER_TOOLS, path.as_deref()) {
-        problems.push(Problem::warning(
-            tool,
-            "is not installed; `vitae render` needs it",
-        ));
-    }
-    for problem in &problems {
+    let report = check::check(store, std::env::var_os("PATH").as_deref());
+    for problem in &report.problems {
         writeln!(out, "{problem}")?;
     }
-    let errors = problems.iter().filter(|p| p.is_error()).count();
-    let warnings = plural(problems.len() - errors, "warning");
-    if errors > 0 {
-        writeln!(out, "{}, {warnings}", plural(errors, "error"))?;
+    let warnings = plural(report.warnings(), "warning");
+    if report.errors() > 0 {
+        writeln!(out, "{}, {warnings}", plural(report.errors(), "error"))?;
         return Ok(ExitCode::FAILURE);
     }
-    let entries: usize = query::overview(&loaded.cv).iter().map(|s| s.entries).sum();
-    writeln!(out, "ok: {}, {warnings}", plural(entries, "entry"))?;
+    writeln!(out, "ok: {}, {warnings}", plural(report.entries, "entry"))?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -243,7 +232,7 @@ fn run_schema(store: &Store, args: &SchemaArgs, out: &mut dyn Write) -> anyhow::
     if let Some(name) = &args.name {
         write!(out, "{}", schema::json(name)?)?;
     } else {
-        store.write_schemas()?;
+        store.write_schemas(&store.lock()?)?;
         writeln!(out, "Wrote {}", store.path(schema::DIR).display())?;
     }
     Ok(ExitCode::SUCCESS)
@@ -276,7 +265,7 @@ fn run_section(
             let loaded = store.load()?;
             let custom: Vec<_> = query::overview(&loaded.cv)
                 .into_iter()
-                .filter(|s| s.title.is_some())
+                .filter(|s| !Section::is_reserved(&s.section))
                 .collect();
             print_overview(&custom, out)?;
         }
@@ -326,12 +315,20 @@ fn print_overview(sections: &[SectionSummary], out: &mut dyn Write) -> std::io::
     Ok(())
 }
 
-/// One line per entry: id, date, summary.
+/// One line per entry: id, date, summary, in aligned columns.
 fn print_views(views: &[EntryView], out: &mut dyn Write) -> std::io::Result<()> {
-    let width = views.iter().map(|v| v.id.len()).max().unwrap_or(0);
-    for view in views {
-        let date = view.date.map_or_default(|d| d.to_string());
-        writeln!(out, "{:<width$}  {date:<11}  {}", view.id, view.summary)?;
+    let dates: Vec<String> = views
+        .iter()
+        .map(|v| v.date.map_or_default(|d| d.to_string()))
+        .collect();
+    let id_width = views.iter().map(|v| v.id.len()).max().unwrap_or(0);
+    let date_width = dates.iter().map(|d| d.chars().count()).max().unwrap_or(0);
+    for (view, date) in views.iter().zip(&dates) {
+        writeln!(
+            out,
+            "{:<id_width$}  {date:<date_width$}  {}",
+            view.id, view.summary
+        )?;
     }
     Ok(())
 }

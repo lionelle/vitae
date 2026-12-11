@@ -55,7 +55,8 @@ impl Problem {
         }
     }
 
-    /// The same problem, placed in the entry with this id.
+    /// The same problem, placed in the entry with this id. An empty id
+    /// leaves the problem without an entry.
     #[must_use]
     pub fn with_id(mut self, id: impl Into<String>) -> Self {
         let id = id.into();
@@ -129,12 +130,13 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Records an error for every id in `ids` that appears more than once.
-    pub fn unique_ids<'i>(&mut self, ids: impl IntoIterator<Item = &'i str>) {
+    /// Records an error, in `field`, for every id in `ids` that appears more
+    /// than once.
+    pub fn unique_ids<'i>(&mut self, field: &str, ids: impl IntoIterator<Item = &'i str>) {
         let mut seen = std::collections::HashSet::new();
         for id in ids {
             if !id.is_empty() && !seen.insert(id) {
-                self.error(id, "id", "is used by more than one entry");
+                self.error(id, field, "is used by more than one entry");
             }
         }
     }
@@ -186,7 +188,7 @@ mod tests {
     #[test]
     fn test_checker_unique_ids_reports_each_repeat_and_skips_empty() {
         let mut found = Vec::new();
-        Checker::new("f.yml", &mut found).unique_ids(["a", "b", "a", "", "", "a"]);
+        Checker::new("f.yml", &mut found).unique_ids("id", ["a", "b", "a", "", "", "a"]);
         assert_eq!(found.len(), 2);
         assert!(found.iter().all(|p| p.id.as_deref() == Some("a")));
     }

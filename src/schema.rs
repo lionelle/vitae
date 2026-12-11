@@ -44,7 +44,8 @@ pub fn json(name: &str) -> Result<String> {
             NAMES.join(", ")
         ))
     })?;
-    let mut text = serde_json::to_string_pretty(&schema).unwrap_or_default();
+    let mut text = serde_json::to_string_pretty(&schema)
+        .map_err(|err| Error::Usage(format!("schema `{name}`: {err}")))?;
     text.push('\n');
     Ok(text)
 }
@@ -64,6 +65,17 @@ fn schema(name: &str) -> Option<Schema> {
         "vitae" => schema_for!(Settings),
         _ => return None,
     })
+}
+
+/// The schema for data file `file` (relative to the data folder): `section`
+/// for user-defined sections, else the file's stem (`employment.yml` →
+/// `employment`).
+#[must_use]
+pub fn for_file(file: &str) -> &str {
+    if file.starts_with("sections/") {
+        return "section";
+    }
+    file.strip_suffix(".yml").unwrap_or(file)
 }
 
 /// The path of schema `name`, relative to the data folder.
@@ -97,6 +109,23 @@ mod tests {
     fn test_unknown_schema_lists_names() {
         let err = json("hobbies").unwrap_err().to_string();
         assert!(err.contains("schemas are: profile, employment"), "{err}");
+    }
+
+    #[test]
+    fn test_for_file_matches_every_yaml_file() {
+        assert_eq!(for_file("sections/skills.yml"), "section");
+        assert_eq!(for_file("employment.yml"), "employment");
+        assert_eq!(for_file("private.yml"), "private");
+        for file in [
+            "profile.yml",
+            "teaching.yml",
+            "presentations.yml",
+            "service.yml",
+            "advising.yml",
+            "grants.yml",
+        ] {
+            assert!(NAMES.contains(&for_file(file)), "{file}");
+        }
     }
 
     #[test]

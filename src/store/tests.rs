@@ -1,7 +1,10 @@
 //! Tests for reading and writing a data folder.
 
+use std::fs;
+
 use super::*;
 use crate::model::Section;
+use crate::schema;
 
 /// A data folder in a fresh temporary directory, with a profile.
 fn folder() -> (tempfile::TempDir, Store) {
@@ -162,7 +165,10 @@ fn test_bad_custom_sections_are_problems() {
         text[2],
         "sections/talks.yml name: `talks` is a built-in section; rename the file"
     );
-    assert_eq!(text[3], "sections/talks.yml after: names no other section");
+    assert_eq!(
+        text[3],
+        "sections/talks.yml after: `hobbies` names no other section"
+    );
 }
 
 #[test]
@@ -179,7 +185,8 @@ fn test_save_then_load_round_trips_and_writes_headers() {
         "title: Skills\nlayout: categories\nentries:\n- label: L\n  items: [Rust]\n",
     );
     let loaded = store.load().unwrap();
-    let changed = store.save(&loaded.cv).unwrap();
+    let lock = store.lock().unwrap();
+    let changed = store.save(&lock, &loaded.cv).unwrap();
     assert!(changed.contains(&employment::FILE.to_owned()));
     let text = fs::read_to_string(store.path(employment::FILE)).unwrap();
     assert!(text.starts_with("# yaml-language-server: $schema=.schema/employment.json\n"));
@@ -190,22 +197,26 @@ fn test_save_then_load_round_trips_and_writes_headers() {
     let reloaded = store.load().unwrap();
     assert_eq!(reloaded.cv, loaded.cv);
     assert_eq!(reloaded.problems, []);
-    assert_eq!(store.save(&reloaded.cv).unwrap(), Vec::<String>::new());
+    assert_eq!(
+        store.save(&lock, &reloaded.cv).unwrap(),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
 fn test_write_text_reports_change_and_creates_folders() {
     let (_dir, store) = folder();
-    assert!(store.write_text("a/b/c.txt", "one").unwrap());
-    assert!(!store.write_text("a/b/c.txt", "one").unwrap());
-    assert!(store.write_text("a/b/c.txt", "two").unwrap());
+    let lock = store.lock().unwrap();
+    assert!(store.write_text(&lock, "a/b/c.txt", "one").unwrap());
+    assert!(!store.write_text(&lock, "a/b/c.txt", "one").unwrap());
+    assert!(store.write_text(&lock, "a/b/c.txt", "two").unwrap());
     assert_eq!(fs::read_to_string(store.path("a/b/c.txt")).unwrap(), "two");
 }
 
 #[test]
 fn test_write_schemas_writes_every_schema() {
     let (_dir, store) = folder();
-    store.write_schemas().unwrap();
+    store.write_schemas(&store.lock().unwrap()).unwrap();
     for name in schema::NAMES {
         assert!(store.path(&schema::path(name)).exists(), "{name}");
     }
@@ -221,7 +232,9 @@ fn test_private_missing_blank_present_and_bad() {
         phone: Some("555-0100".into()),
         ..Private::default()
     };
-    store.save_private(&private).unwrap();
+    store
+        .save_private(&store.lock().unwrap(), &private)
+        .unwrap();
     assert_eq!(store.load_private().unwrap(), Some(private));
     put(&store, private::FILE, "fax: 1\n");
     assert!(
@@ -259,4 +272,106 @@ fn test_is_blank() {
     assert!(is_blank(""));
     assert!(is_blank("  \n# x\n\t# y"));
     assert!(!is_blank("# x\na: 1"));
+}
+
+#[test]
+fn test_lock_excludes_a_second_holder() {
+    let (_dir, store) = folder();
+    let _held = store.lock().unwrap();
+    let other = File::options()
+        .write(true)
+        .open(store.path(LOCK_FILE))
+        .unwrap();
+    assert!(matches!(
+        other.try_lock(),
+        Err(fs::TryLockError::WouldBlock)
+    ));
+}
+
+#[test]
+fn test_lock_on_missing_folder_says_init() {
+    let dir = tempfile::tempdir().unwrap();
+    let err = Store::new(dir.path().join("nope"))
+        .lock()
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("vitae init"), "{err}");
+}
+
+#[test]
+fn test_section_read_error_is_not_called_empty() {
+    let (_dir, store) = folder();
+    fs::create_dir_all(store.path("sections/skills.yml")).unwrap();
+    let text = problems(&store);
+    assert_eq!(text.len(), 1, "{text:?}");
+    assert!(!text[0].contains("is empty"), "{text:?}");
+}
+
+#[test]
+fn test_content_problems_skip_only_unreadable_files() {
+    let (_dir, store) = folder();
+    put(&store, profile::FILE, "name: [\n");
+    put(
+        &store,
+        employment::FILE,
+        "- id: a\n  title: ''\n  org: O\n  start: 2020\n",
+    );
+    put(
+        &store,
+        bib::FILE,
+        "@article{k, title={T}, year={2020}}\n@article{r, title={R}, author={A B}, year={2020}, cvreview={true}}\n",
+    );
+    let text = problems(&store);
+    assert!(text[0].starts_with("profile.yml: "), "{text:?}");
+    assert!(
+        text.contains(&"employment.yml [a] title: must not be empty".to_owned()),
+        "{text:?}"
+    );
+    assert!(
+        text.iter()
+            .any(|t| t.starts_with("warning: publications.bib [r]")),
+        "{text:?}"
+    );
+    assert!(
+        !text.iter().any(|t| t.starts_with("profile.yml name")),
+        "{text:?}"
+    );
+}
+
+#[test]
+fn test_unclaimed_yaml_files_are_warnings() {
+    let (_dir, store) = folder();
+    put(&store, "awards.yml", "- x\n");
+    put(&store, "notes.txt", "fine");
+    put(&store, "sections/skills.yaml", "title: S\nlayout: list\n");
+    assert_eq!(store.unclaimed(), ["awards.yml", "sections/skills.yaml"]);
+    let text = problems(&store);
+    assert!(
+        text.contains(&"warning: awards.yml: is not a vitae file and is ignored".to_owned()),
+        "{text:?}"
+    );
+}
+
+#[test]
+fn test_write_text_keeps_permissions_and_follows_symlinks() {
+    use std::os::unix::fs::PermissionsExt;
+    let (dir, store) = folder();
+    let elsewhere = dir.path().join("real.bib");
+    fs::write(&elsewhere, "old").unwrap();
+    fs::set_permissions(&elsewhere, fs::Permissions::from_mode(0o644)).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, store.path("publications.bib")).unwrap();
+    store
+        .write_text(&store.lock().unwrap(), "publications.bib", "new")
+        .unwrap();
+    assert!(
+        fs::symlink_metadata(store.path("publications.bib"))
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read_to_string(&elsewhere).unwrap(), "new");
+    assert_eq!(
+        fs::metadata(&elsewhere).unwrap().permissions().mode() & 0o777,
+        0o644
+    );
 }

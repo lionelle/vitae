@@ -7,7 +7,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{Entry, check_ids, check_range, is_true, yes};
+use super::{Entry, check_range, entry_id, is_true, yes};
 use crate::date::Date;
 use crate::id;
 use crate::problem::{Checker, Problem};
@@ -51,6 +51,38 @@ pub enum Layout {
     /// A title, organisation, dates and details, like a position. Needs
     /// `title` and `date` or `start`.
     Dated,
+}
+
+impl Layout {
+    /// The layout's name, as files write it.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Categories => "categories",
+            Self::List => "list",
+            Self::Dated => "dated",
+        }
+    }
+}
+
+/// Fails unless `name` is a lowercase slug: letters, digits and hyphens,
+/// starting with a letter or digit. Section names are file names.
+///
+/// # Errors
+///
+/// A message explaining the rule.
+pub fn check_name(name: &str) -> Result<(), String> {
+    let mut chars = name.chars();
+    let first_ok = chars
+        .next()
+        .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
+    let rest_ok = chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    if first_ok && rest_ok {
+        return Ok(());
+    }
+    Err(format!(
+        "`{name}` is not a section name: use lowercase letters, digits and hyphens (`programming-skills`)"
+    ))
 }
 
 /// Which CV a section appears in.
@@ -130,7 +162,7 @@ impl CustomSection {
         for entry in &self.entries {
             entry.check(self.layout, &mut check);
         }
-        check_ids(&file, &self.entries, found);
+        check.unique_ids("id", self.entries.iter().map(Entry::id));
     }
 }
 
@@ -163,19 +195,16 @@ impl CustomEntry {
 /// Records an error when a field `layout` needs is missing or blank.
 fn require(check: &mut Checker<'_>, id: &str, field: &str, value: Option<&str>, layout: Layout) {
     if value.is_none_or(|v| v.trim().is_empty()) {
-        let layout = serde_json::to_value(layout).unwrap_or_default();
-        let layout = layout.as_str().unwrap_or_default();
-        check.error(id, field, format!("a {layout} entry needs `{field}`"));
+        check.error(
+            id,
+            field,
+            format!("a {} entry needs `{field}`", layout.name()),
+        );
     }
 }
 
 impl Entry for CustomEntry {
-    fn id(&self) -> &str {
-        &self.id
-    }
-    fn set_id(&mut self, id: String) {
-        self.id = id;
-    }
+    entry_id!(id);
     fn id_base(&self) -> String {
         let text = self
             .label
@@ -196,6 +225,9 @@ impl Entry for CustomEntry {
     }
     fn date(&self) -> Option<Date> {
         self.date.or(self.end).or(self.start)
+    }
+    fn ongoing(&self) -> bool {
+        self.start.is_some() && self.end.is_none() && self.date.is_none()
     }
 }
 
@@ -322,6 +354,40 @@ entries:
         assert_eq!(dated.summary(), "Member, ACM");
         assert_eq!(dated.date(), Some(Date::Year(2010)));
         assert_eq!(CustomEntry::default().summary(), "");
+    }
+
+    #[test]
+    fn test_layout_names_match_serde() {
+        for layout in [Layout::Categories, Layout::List, Layout::Dated] {
+            assert_eq!(serde_json::to_value(layout).unwrap(), layout.name());
+        }
+    }
+
+    #[test]
+    fn test_check_name_rules() {
+        for good in ["skills", "programming-skills", "2fa", "a"] {
+            assert!(check_name(good).is_ok(), "{good}");
+        }
+        for bad in ["", "Skills", "-x", "a_b", "a b", "ü"] {
+            assert!(check_name(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn test_ongoing_needs_open_start() {
+        let open = CustomEntry {
+            start: Some(Date::Year(2010)),
+            ..CustomEntry::default()
+        };
+        assert!(open.ongoing());
+        assert!(
+            !CustomEntry {
+                end: Some(Date::Year(2012)),
+                ..open.clone()
+            }
+            .ongoing()
+        );
+        assert!(!CustomEntry::default().ongoing());
     }
 
     #[test]

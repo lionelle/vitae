@@ -196,6 +196,11 @@ fn parse_worded(word: &str, year: &str) -> Option<Date> {
         return Some(Date::Term { year, term });
     }
     let word = word.trim_end_matches('.');
+    let word = if word.eq_ignore_ascii_case("sept") {
+        "Sep"
+    } else {
+        word
+    };
     let index = MONTHS.iter().position(|name| {
         name.eq_ignore_ascii_case(word)
             || (word.len() == 3
@@ -211,16 +216,20 @@ fn parse_worded(word: &str, year: &str) -> Option<Date> {
     })
 }
 
+/// Parses exactly `len` ASCII digits.
+fn parse_digits<T: std::str::FromStr>(text: &str, len: usize) -> Option<T> {
+    let digits = text.len() == len && text.bytes().all(|b| b.is_ascii_digit());
+    digits.then(|| text.parse().ok()).flatten()
+}
+
 /// Parses a four-digit year.
 fn parse_year(text: &str) -> Option<i32> {
-    let digits = text.len() == 4 && text.bytes().all(|b| b.is_ascii_digit());
-    digits.then(|| text.parse().ok()).flatten()
+    parse_digits(text, 4)
 }
 
 /// Parses a two-digit month or day (`03`).
 fn parse_two_digits(text: &str) -> Option<u8> {
-    let digits = text.len() == 2 && text.bytes().all(|b| b.is_ascii_digit());
-    digits.then(|| text.parse().ok()).flatten()
+    parse_digits(text, 2)
 }
 
 /// The number of days in `month` of `year`.
@@ -351,6 +360,7 @@ mod tests {
     fn test_parse_normalises_case_and_dots() {
         assert_eq!(Date::parse("fall 2024").unwrap().to_string(), "Fall 2024");
         assert_eq!(Date::parse("dec. 2021").unwrap().to_string(), "Dec 2021");
+        assert_eq!(Date::parse("Sept 2024").unwrap().to_string(), "Sep 2024");
         assert_eq!(Date::parse("  2026-03 ").unwrap().to_string(), "2026-03");
     }
 

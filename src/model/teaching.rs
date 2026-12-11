@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{Entry, check_ids};
+use super::{Entry, entry_id};
 use crate::date::Date;
 use crate::id;
 use crate::problem::{Checker, Problem};
@@ -74,16 +74,11 @@ pub fn check(courses: &[Course], found: &mut Vec<Problem>) {
             check.non_empty(&course.id, "courses.code", &listing.code);
         }
     }
-    check_ids(FILE, courses, found);
+    check.unique_ids("id", courses.iter().map(Entry::id));
 }
 
 impl Entry for Course {
-    fn id(&self) -> &str {
-        &self.id
-    }
-    fn set_id(&mut self, id: String) {
-        self.id = id;
-    }
+    entry_id!(id);
     fn id_base(&self) -> String {
         id::base(self.cv_code.as_deref().unwrap_or(&self.title), None)
     }

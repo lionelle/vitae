@@ -5,11 +5,13 @@ use std::path::Path;
 
 use crate::config::{SETTINGS_FILE, SETTINGS_TEMPLATE};
 use crate::error::{Error, Result};
+use crate::fsutil::{file_name, read_dir_optional};
 use crate::import;
 use crate::model::{Cv, Profile, bib, custom};
 use crate::store::{LOCK_FILE, Store};
 
-/// The data folder's `.gitignore`: build output and the lock file.
+/// The data folder's `.gitignore`: build output and the lock file (whose
+/// name, [`LOCK_FILE`], a test keeps in step).
 pub const GITIGNORE: &str = "# Written by vitae init.\n/out/\n/.vitae.lock\n";
 
 /// The name a new, empty data folder starts with.
@@ -17,7 +19,8 @@ pub const PLACEHOLDER_NAME: &str = "Your Name";
 
 /// Creates a data folder at `store`, importing the website data folder
 /// `from` when given, and returns the CV read back from it. `name` sets the
-/// profile name of an empty folder.
+/// profile name of an empty folder. The source is read in full before
+/// anything is written, so a bad source leaves no folder behind.
 ///
 /// # Errors
 ///
@@ -37,16 +40,18 @@ pub fn init(store: &Store, from: Option<&Path>, name: Option<&str>) -> Result<Cv
         ),
     };
     cv.assign_ids();
-    store.write_text(SETTINGS_FILE, SETTINGS_TEMPLATE)?;
-    store.write_text(".gitignore", GITIGNORE)?;
-    store.write_schemas()?;
-    store.save(&cv)?;
-    store.write_text(bib::FILE, &bib_text)?;
-    if let Some(private) = private {
-        store.save_private(&private)?;
-    }
     let sections = store.path(custom::DIR);
     fs::create_dir_all(&sections).map_err(|err| Error::io(&sections, err))?;
+    let lock = store.lock()?;
+    store.write_text(&lock, SETTINGS_FILE, SETTINGS_TEMPLATE)?;
+    store.write_text(&lock, ".gitignore", GITIGNORE)?;
+    store.write_schemas(&lock)?;
+    store.save(&lock, &cv)?;
+    store.write_text(&lock, bib::FILE, &bib_text)?;
+    if let Some(private) = private {
+        store.save_private(&lock, &private)?;
+    }
+    drop(lock);
     Ok(store.load()?.cv)
 }
 
@@ -64,20 +69,15 @@ fn starter(name: &str) -> Cv {
 /// Fails unless `dir` is missing, empty, or holds only `.git` (and a stale
 /// lock file).
 fn ensure_empty(dir: &Path) -> Result<()> {
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(err) => return Err(Error::io(dir, err)),
-    };
     let allowed = [".git", LOCK_FILE];
+    let entries = read_dir_optional(dir)?;
     let taken = entries
-        .filter_map(std::result::Result::ok)
-        .any(|entry| !allowed.iter().any(|name| entry.file_name() == *name));
+        .iter()
+        .any(|path| !allowed.contains(&file_name(path).as_str()));
     if taken {
         let dir = dir.display();
-        return Err(Error::Usage(format!(
-            "{dir} already has files; init only fills a new or empty folder"
-        )));
+        let message = format!("{dir} already has files; init only fills a new or empty folder");
+        return Err(Error::Usage(message));
     }
     Ok(())
 }
@@ -126,24 +126,38 @@ mod tests {
         init(&store, Some(&fixture()), None).unwrap();
         let loaded = store.load().unwrap();
         let warnings: Vec<String> = loaded.problems.iter().map(ToString::to_string).collect();
-        assert_eq!(
-            warnings,
-            [
-                "warning: publications.bib [example2020tutoring]: imported and not yet reviewed (remove `cvreview`)"
-            ]
-        );
+        let expected = "warning: publications.bib [example2020tutoring]: \
+                        imported and not yet reviewed (remove `cvreview`)";
+        assert_eq!(warnings, [expected]);
         assert_eq!(loaded.cv.views(&Section::Publications).len(), 5);
         assert_eq!(loaded.cv.views(&Section::Service).len(), 3);
         assert!(store.load_private().unwrap().is_some());
     }
 
     #[test]
-    fn test_init_refuses_folder_with_files_but_allows_git() {
+    fn test_init_refuses_folder_with_files_but_allows_git_and_lock() {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir(dir.path().join(".git")).unwrap();
+        fs::write(dir.path().join(LOCK_FILE), "").unwrap();
         let store = Store::new(dir.path());
         init(&store, None, None).unwrap();
         let err = init(&store, None, None).unwrap_err().to_string();
         assert!(err.contains("already has files"), "{err}");
+    }
+
+    #[test]
+    fn test_init_from_bad_source_writes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        fs::create_dir(&src).unwrap();
+        fs::write(src.join("profile.yml"), "nmae: A\n").unwrap();
+        let store = Store::new(dir.path().join("cv"));
+        assert!(init(&store, Some(&src), None).is_err());
+        assert!(!store.dir().exists());
+    }
+
+    #[test]
+    fn test_gitignore_names_the_lock_file() {
+        assert!(GITIGNORE.contains(&format!("/{LOCK_FILE}\n")));
     }
 }

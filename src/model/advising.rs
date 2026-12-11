@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{Entry, check_ids};
+use super::{Entry, entry_id};
 use crate::id;
 use crate::problem::{Checker, Problem};
 
@@ -51,17 +51,12 @@ impl Advising {
             check.non_empty(&committee.id, "student", &committee.student);
             check.non_empty(&committee.id, "role", &committee.role);
         }
-        check_ids(FILE, &self.committees, found);
+        check.unique_ids("id", self.committees.iter().map(Entry::id));
     }
 }
 
 impl Entry for Committee {
-    fn id(&self) -> &str {
-        &self.id
-    }
-    fn set_id(&mut self, id: String) {
-        self.id = id;
-    }
+    entry_id!(id);
     fn id_base(&self) -> String {
         id::base(&self.student, None)
     }

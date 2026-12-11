@@ -7,6 +7,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
+use crate::fsutil::read_optional;
 use crate::model::{Cv, Section};
 use crate::problem::{Checker, Problem};
 
@@ -61,42 +62,44 @@ pub struct UserConfig {
 /// Returns an error when the config file exists but cannot be read or
 /// parsed, or when no home folder can be found for the default.
 pub fn data_dir(flag: Option<&Path>, env: Option<&OsStr>) -> Result<PathBuf> {
-    let user_config = match dirs::config_dir() {
-        Some(dir) => read_user_config(&dir.join("vitae").join("config.toml"))?,
-        None => None,
+    let read_config = || match dirs::config_dir() {
+        Some(dir) => read_user_config(&dir.join("vitae").join("config.toml")),
+        None => Ok(None),
     };
     let default = dirs::data_dir().map(|dir| dir.join("vitae"));
-    resolve(flag, env, user_config, default, dirs::home_dir().as_deref())
+    resolve(flag, env, read_config, default, dirs::home_dir().as_deref())
 }
 
 /// The user config at `path`, or `None` when there is no such file.
 fn read_user_config(path: &Path) -> Result<Option<UserConfig>> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(err) => return Err(Error::io(path, err)),
+    let Some(text) = read_optional(path)? else {
+        return Ok(None);
     };
     toml::from_str(&text)
         .map(Some)
         .map_err(|err| Error::format(path, err))
 }
 
-/// The first data folder given, in priority order, with `~` expanded.
+/// The first data folder given, in priority order, with `~` expanded. The
+/// user config is only read when neither `--data` nor `$VITAE_DIR` is set,
+/// so a broken config cannot get in the way of an explicit folder.
 fn resolve(
     flag: Option<&Path>,
     env: Option<&OsStr>,
-    user_config: Option<UserConfig>,
+    read_config: impl FnOnce() -> Result<Option<UserConfig>>,
     default: Option<PathBuf>,
     home: Option<&Path>,
 ) -> Result<PathBuf> {
     let env = env.filter(|value| !value.is_empty()).map(PathBuf::from);
-    let chosen = flag
-        .map(Path::to_path_buf)
-        .or(env)
-        .or(user_config.and_then(|c| c.data_dir));
-    let chosen = chosen
-        .or(default)
-        .ok_or_else(|| Error::Usage(format!("no data folder: pass --data or set ${DIR_VAR}")))?;
+    let chosen = match flag.map(Path::to_path_buf).or(env) {
+        Some(path) => path,
+        None => read_config()?
+            .and_then(|c| c.data_dir)
+            .or(default)
+            .ok_or_else(|| {
+                Error::Usage(format!("no data folder: pass --data or set ${DIR_VAR}"))
+            })?,
+    };
     Ok(expand_home(&chosen, home))
 }
 
@@ -202,10 +205,14 @@ impl Settings {
                 check.error("", "cv.order", format!("no section `{name}`"));
             }
         }
-        for hook in &self.hooks {
-            check.non_empty("", "hooks.run", &hook.run);
+        for (i, hook) in self.hooks.iter().enumerate() {
+            check.non_empty("", &format!("hooks[{i}].run"), &hook.run);
             if hook.on.is_empty() {
-                check.error("", "hooks.on", "must list at least one event");
+                check.error(
+                    "",
+                    &format!("hooks[{i}].on"),
+                    "must list at least one event",
+                );
             }
         }
     }
@@ -227,7 +234,7 @@ mod tests {
         resolve(
             flag.map(Path::new),
             env.map(OsStr::new),
-            config,
+            || Ok(config),
             default,
             Some(Path::new(HOME)),
         )
@@ -261,8 +268,19 @@ mod tests {
 
     #[test]
     fn test_resolve_without_any_source_is_an_error() {
-        let err = resolve(None, None, None, None, None).unwrap_err();
+        let err = resolve(None, None, || Ok(None), None, None).unwrap_err();
         assert!(err.to_string().contains("--data"));
+    }
+
+    #[test]
+    fn test_resolve_skips_user_config_when_flag_or_env_given() {
+        let broken = || Err(Error::Usage("read".into()));
+        let home = Some(Path::new(HOME));
+        let flag = resolve(Some(Path::new("/flag")), None, broken, None, home).unwrap();
+        assert_eq!(flag, PathBuf::from("/flag"));
+        let env = resolve(None, Some(OsStr::new("/env")), broken, None, home).unwrap();
+        assert_eq!(env, PathBuf::from("/env"));
+        assert!(resolve(None, None, broken, None, home).is_err());
     }
 
     #[test]
@@ -311,8 +329,8 @@ mod tests {
             text,
             [
                 "vitae.toml cv.order: no section `hobbies`",
-                "vitae.toml hooks.run: must not be empty",
-                "vitae.toml hooks.on: must list at least one event",
+                "vitae.toml hooks[0].run: must not be empty",
+                "vitae.toml hooks[0].on: must list at least one event",
             ]
         );
     }

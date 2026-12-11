@@ -90,9 +90,13 @@ impl Cv {
             );
         }
         let after = section.after.as_deref();
-        if after.is_some_and(|after| after == section.name || Section::parse(after, self).is_err())
-        {
-            check.error("", "after", "names no other section");
+        if let Some(after) = after {
+            let found = Section::parse(after, self)
+                .ok()
+                .filter(|s| s.name() != section.name);
+            if found.is_none() {
+                check.error("", "after", format!("`{after}` names no other section"));
+            }
         }
     }
 
@@ -133,7 +137,26 @@ pub trait Entry: Serialize {
     fn date(&self) -> Option<Date> {
         None
     }
+
+    /// Whether the entry is still going (a position or role with no end).
+    /// `--since` keeps ongoing entries whatever their start.
+    fn ongoing(&self) -> bool {
+        false
+    }
 }
+
+/// Implements [`Entry::id`] and [`Entry::set_id`] over the named field.
+macro_rules! entry_id {
+    ($field:ident) => {
+        fn id(&self) -> &str {
+            &self.$field
+        }
+        fn set_id(&mut self, id: String) {
+            self.$field = id;
+        }
+    };
+}
+pub(crate) use entry_id;
 
 /// An entry seen from outside its section, as `vitae query` and the MCP tools
 /// return it.
@@ -146,6 +169,9 @@ pub struct EntryView {
     /// The date it sorts and filters on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub date: Option<Date>,
+    /// Still going: a position or role with no end.
+    #[serde(skip_serializing_if = "is_false")]
+    pub current: bool,
     /// One line describing it.
     pub summary: String,
     /// Every field, as stored.
@@ -159,6 +185,7 @@ impl EntryView {
             section: section.to_owned(),
             id: entry.id().to_owned(),
             date: entry.date(),
+            current: entry.ongoing(),
             summary: entry.summary(),
             entry: serde_json::to_value(entry).unwrap_or_default(),
         }
@@ -183,13 +210,9 @@ pub fn assign_ids<'a, E: Entry + 'a>(entries: impl IntoIterator<Item = &'a mut E
     assigned
 }
 
-/// Checks that `entries` have unique ids, reporting repeats in `file`.
-pub(crate) fn check_ids<'a, E: Entry + 'a>(
-    file: &str,
-    entries: impl IntoIterator<Item = &'a E>,
-    found: &mut Vec<Problem>,
-) {
-    crate::problem::Checker::new(file, found).unique_ids(entries.into_iter().map(Entry::id));
+/// The date a span sorts on: its end, or its start while it is ongoing.
+pub(crate) fn span_date(start: Date, end: Option<Date>) -> Date {
+    end.unwrap_or(start)
 }
 
 /// For `skip_serializing_if`: leaves `false` flags out of written files.
@@ -239,12 +262,7 @@ mod tests {
     }
 
     impl Entry for Item {
-        fn id(&self) -> &str {
-            &self.id
-        }
-        fn set_id(&mut self, id: String) {
-            self.id = id;
-        }
+        entry_id!(id);
         fn id_base(&self) -> String {
             id::base(&self.title, None)
         }
@@ -287,11 +305,41 @@ mod tests {
     }
 
     #[test]
-    fn test_check_ids_reports_duplicates() {
-        let items = [item("a", "x"), item("a", "y")];
-        let mut found = Vec::new();
-        check_ids("f.yml", &items, &mut found);
-        assert_eq!(found.len(), 1);
+    fn test_span_date_and_default_ongoing() {
+        assert_eq!(span_date(Date::Year(2015), None), Date::Year(2015));
+        assert_eq!(
+            span_date(Date::Year(2015), Some(Date::Year(2020))),
+            Date::Year(2020)
+        );
+        assert!(!item("a", "x").ongoing());
+        assert!(!EntryView::of("s", &item("a", "x")).current);
+    }
+
+    #[test]
+    fn test_check_placement_after_itself_or_unknown() {
+        let problems = |after: &str| {
+            let section = custom::CustomSection {
+                name: "skills".into(),
+                title: "Skills".into(),
+                layout: custom::Layout::List,
+                forms: vec![custom::Form::Long],
+                after: Some(after.into()),
+                site: true,
+                entries: vec![],
+            };
+            let mut found = Vec::new();
+            Cv {
+                custom: vec![section],
+                ..Cv::default()
+            }
+            .check(&mut found);
+            found.iter().map(ToString::to_string).collect::<Vec<_>>()
+        };
+        for after in ["skills", "hobbies"] {
+            let expected = format!("sections/skills.yml after: `{after}` names no other section");
+            assert!(problems(after).contains(&expected), "{after}");
+        }
+        assert!(problems("Talks").iter().all(|p| !p.contains(" after: ")));
     }
 
     #[test]

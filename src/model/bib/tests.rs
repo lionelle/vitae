@@ -177,16 +177,21 @@ fn test_written_entries_read_back_unchanged() {
         "Dashes – and — here",
         "Accents: Müller, Šimić, Ångström",
         "Question?",
+        r"path\b and C-- and a––b and x---y",
+        "tilde ~ and caret ^",
     ];
     for value in values {
         let mut entry = BibEntry::new("misc", "k");
         entry.push("title", value);
         entry.push("author", "Ada Example");
         entry.push("year", "2020");
-        entry.push("url", "https://example.com/a_b%20c");
+        entry.push("url", "https://example.com/a_b%20c{x}");
         let pubs = parse_clean(&entry.to_bibtex());
         assert_eq!(pubs[0].title, value, "round trip of {value}");
-        assert_eq!(pubs[0].url.as_deref(), Some("https://example.com/a_b%20c"));
+        assert_eq!(
+            pubs[0].url.as_deref(),
+            Some("https://example.com/a_b%20c{x}")
+        );
     }
 }
 
@@ -228,6 +233,21 @@ fn test_key_base_examples() {
 }
 
 #[test]
+fn test_key_base_skips_name_suffix() {
+    assert_eq!(
+        key_base(&["Martin Luther King Jr.".into()], 1963, "Dream"),
+        "king1963dream"
+    );
+    assert_eq!(key_base(&["Sam Smith III".into()], 2000, "X"), "smith2000x");
+}
+
+#[test]
+fn test_parse_month_macro_from_doi_org() {
+    let src = "@article{k, title={T}, author={A B}, year={2020}, month=jun}";
+    assert_eq!(parse_clean(src)[0].date.sort_key(), (2020, 6, 0));
+}
+
+#[test]
 fn test_new_key_avoids_taken() {
     let mut taken = HashSet::from(["example2025mastery".to_owned()]);
     let key = new_key(&["Ada Example".to_owned()], 2025, "Mastery", &mut taken);
@@ -238,14 +258,18 @@ fn test_new_key_avoids_taken() {
 #[test]
 fn test_bare_doi_strips_prefixes_and_lowercases() {
     let cases = [
-        ("10.1145/ABC", "10.1145/abc"),
+        ("10.1145/ABC", "10.1145/ABC"),
         ("https://doi.org/10.1145/abc", "10.1145/abc"),
         ("HTTPS://DX.DOI.ORG/10.1/x", "10.1/x"),
         ("doi:10.1/x ", "10.1/x"),
         ("http://doi.org/10.1/x", "10.1/x"),
+        ("http://dx.doi.org/10.1/X", "10.1/X"),
+        ("https://www.doi.org/10.1/x", "10.1/x"),
+        ("doi.org/10.1/x", "10.1/x"),
     ];
     for (input, expected) in cases {
         assert_eq!(bare_doi(input), expected);
+        assert_eq!(doi_key(input), expected.to_ascii_lowercase());
     }
 }
 
@@ -303,5 +327,5 @@ fn test_year_month_forms() {
 fn test_line_of() {
     assert_eq!(line_of("a\nb\nc", 0), 1);
     assert_eq!(line_of("a\nb\nc", 2), 2);
-    assert_eq!(line_of("a\nb\nc", 99), 1);
+    assert_eq!(line_of("a\nb\nc", 99), 3);
 }

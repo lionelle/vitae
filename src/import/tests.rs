@@ -135,13 +135,57 @@ fn test_entry_type_for_each_kind() {
 }
 
 #[test]
-fn test_when_falls_back_to_year() {
+fn test_when_rejects_bad_or_disagreeing_dates() {
     let mut publication = legacy("conference");
-    assert_eq!(publication.when().to_string(), "2020-05");
+    assert_eq!(publication.when().unwrap().to_string(), "2020-05");
     publication.date = "2019-05".into();
-    assert_eq!(publication.when(), Date::Year(2020));
-    publication.date = "soon".into();
-    assert_eq!(publication.when(), Date::Year(2020));
+    assert!(
+        publication
+            .when()
+            .unwrap_err()
+            .contains("disagrees with year 2020")
+    );
+    publication.date = "2020-5".into();
+    assert!(publication.when().unwrap_err().contains("is not a date"));
+}
+
+#[test]
+fn test_to_bib_reports_bad_dates_and_misplaced_book() {
+    let mut bad_date = legacy("conference");
+    bad_date.date = "2020-5".into();
+    let err = to_bib(&[bad_date]).unwrap_err().to_string();
+    assert!(err.contains("`T`: `2020-5` is not a date"), "{err}");
+    let mut book = legacy("conference");
+    book.book = Some("B".into());
+    let err = to_bib(&[book]).unwrap_err().to_string();
+    assert!(err.contains("`book` is only for chapters"), "{err}");
+}
+
+#[test]
+fn test_to_bib_named_month_and_bookless_chapter_survive() {
+    let mut named = legacy("conference");
+    named.date = "May 2020".into();
+    assert!(to_bib(&[named]).is_ok());
+    assert!(to_bib(&[legacy("chapter")]).is_ok());
+}
+
+#[test]
+fn test_from_website_refuses_unclaimed_files() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("profile.yml"),
+        "name: A
+",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.path().join("awards.yml"),
+        "- x
+",
+    )
+    .unwrap();
+    let err = from_website(dir.path()).unwrap_err().to_string();
+    assert!(err.contains("awards.yml: vitae has no place"), "{err}");
 }
 
 #[test]
@@ -149,11 +193,18 @@ fn test_verify_reports_lost_fields() {
     let publication = legacy("conference");
     let written =
         "@inproceedings{k, title={Other}, author={A B}, year={2020}, month={5}, booktitle={V}}";
-    let err = verify(&publication, "k", written).unwrap_err().to_string();
-    assert!(err.contains("`k` (T) lost: title"), "{err}");
-    let err = verify(&publication, "k", "@inproceedings{k, title={T}}")
+    let err = verify(&publication, publication.when().unwrap(), "k", written)
         .unwrap_err()
         .to_string();
+    assert!(err.contains("`k` (T) lost: title"), "{err}");
+    let err = verify(
+        &publication,
+        publication.when().unwrap(),
+        "k",
+        "@inproceedings{k, title={T}}",
+    )
+    .unwrap_err()
+    .to_string();
     assert!(err.contains("lost:"), "{err}");
 }
 

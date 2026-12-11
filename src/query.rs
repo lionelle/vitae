@@ -8,7 +8,8 @@ use crate::model::{Cv, EntryView, Section};
 /// Which entries to keep.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Filter {
-    /// Keep entries dated in this year or later (undated entries are dropped).
+    /// Keep entries dated in this year or later, and ongoing ones (undated
+    /// entries are dropped).
     pub since: Option<i32>,
     /// Keep entries with this text, ignoring case, in any field.
     pub text: Option<String>,
@@ -35,7 +36,7 @@ pub fn query(cv: &Cv, section: &Section, filter: &Filter) -> Vec<EntryView> {
         .filter(|view| {
             filter
                 .since
-                .is_none_or(|since| view.date.is_some_and(|d| d.year() >= since))
+                .is_none_or(|since| view.current || view.date.is_some_and(|d| d.year() >= since))
         })
         .filter(|view| {
             needle
@@ -164,6 +165,31 @@ mod tests {
             text: Some("example".into()),
         };
         assert_eq!(ids(&both), ["spacing", "retrieval"]);
+    }
+
+    #[test]
+    fn test_query_since_keeps_ongoing_positions() {
+        let position: crate::model::Position =
+            serde_norway::from_str("id: p\ntitle: T\norg: O\nstart: 2015\n").unwrap();
+        let ended = crate::model::Position {
+            id: "q".into(),
+            end: Some(crate::date::Date::Year(2016)),
+            ..position.clone()
+        };
+        let cv = Cv {
+            employment: vec![position, ended],
+            ..Cv::default()
+        };
+        let found = query(
+            &cv,
+            &Section::Employment,
+            &Filter {
+                since: Some(2024),
+                text: None,
+            },
+        );
+        let ids: Vec<&str> = found.iter().map(|v| v.id.as_str()).collect();
+        assert_eq!(ids, ["p"]);
     }
 
     #[test]

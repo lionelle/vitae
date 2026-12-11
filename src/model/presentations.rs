@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{Entry, check_ids, is_false};
+use super::{Entry, entry_id, is_false};
 use crate::date::Date;
 use crate::id;
 use crate::problem::{Checker, Problem};
@@ -62,17 +62,12 @@ impl Presentations {
             check.non_empty(&talk.id, "title", &talk.title);
             check.non_empty(&talk.id, "event", &talk.event);
         }
-        check_ids(FILE, &self.talks, found);
+        check.unique_ids("id", self.talks.iter().map(Entry::id));
     }
 }
 
 impl Entry for Talk {
-    fn id(&self) -> &str {
-        &self.id
-    }
-    fn set_id(&mut self, id: String) {
-        self.id = id;
-    }
+    entry_id!(id);
     fn id_base(&self) -> String {
         id::base(&self.title, Some(self.date.year()))
     }

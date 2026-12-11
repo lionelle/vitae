@@ -6,12 +6,14 @@
 //! The binary is a thin shell over this library: [`cli`] parses arguments and
 //! dispatches, and everything with logic lives in the modules it calls.
 
+pub mod check;
 pub mod cite;
 pub mod cli;
 pub mod config;
 pub mod date;
 pub mod edit;
 pub mod error;
+mod fsutil;
 pub mod id;
 pub mod import;
 pub mod init;
