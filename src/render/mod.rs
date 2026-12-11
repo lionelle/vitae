@@ -199,7 +199,7 @@ fn not_installed(err: &std::io::Error) -> String {
 fn latex_errors(log: &str, stderr: &str) -> String {
     let marked: Vec<&str> = log
         .lines()
-        .filter(|line| line.starts_with('!') || line.contains(".tex:"))
+        .filter(|line| is_error_line(line))
         .take(LOG_LINES)
         .collect();
     if !marked.is_empty() {
@@ -215,6 +215,19 @@ fn latex_errors(log: &str, stderr: &str) -> String {
     } else {
         tail.join("\n")
     }
+}
+
+/// Whether a LaTeX log line reports an error: `! …`, or, with
+/// `-file-line-error`, `file.ext:LINE: …` in any file (a package's too).
+fn is_error_line(line: &str) -> bool {
+    if line.starts_with('!') {
+        return true;
+    }
+    let mut parts = line.splitn(3, ':');
+    let (Some(file), Some(number), Some(_)) = (parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    file.contains('.') && !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
 }
 
 #[cfg(test)]

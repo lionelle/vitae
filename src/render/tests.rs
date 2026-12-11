@@ -317,3 +317,22 @@ fn test_keep_tex_writes_the_source_for_external_errors_only() {
     );
     assert_eq!(other.to_string(), "u");
 }
+
+#[test]
+fn test_is_error_line_catches_package_errors() {
+    let cases = [
+        ("! Emergency stop.", true),
+        ("./cv.tex:12: Undefined control sequence.", true),
+        (
+            "/usr/share/texlive/fontspec.sty:331: Font \\TU/lmr/m/n/10 not loadable",
+            true,
+        ),
+        ("Package hyperref Warning: Token not allowed", false),
+        ("(./cv.aux)", false),
+        ("Output written on cv.pdf (2 pages).", false),
+        ("time: 12:30: noon", false),
+    ];
+    for (line, expected) in cases {
+        assert_eq!(is_error_line(line), expected, "{line}");
+    }
+}
