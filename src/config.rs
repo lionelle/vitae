@@ -29,8 +29,9 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 # The short CV keeps work from this many recent years.
 # recent_years = 5
 
-# Section order in the CV. Sections left out keep their default place;
-# a user-defined section without a place here goes after its `after:`.
+# Section order in the long and short CVs (the résumé keeps its own).
+# Sections left out follow the listed ones in their default order; a
+# user-defined section not listed goes after its `after:`, else at the end.
 # order = ["education", "employment", "teaching", "publications",
 #          "presentations", "advising", "grants", "service"]
 

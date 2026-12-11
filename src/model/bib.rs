@@ -277,7 +277,7 @@ impl Fields<'_> {
             check.error(
                 self.key,
                 "cvtype",
-                format!("should be one of {}", names.join(", ")),
+                format!("must be one of {}", names.join(", ")),
             );
             PubKind::from_entry_type(entry_type)
         })
@@ -312,7 +312,7 @@ impl Fields<'_> {
             "true" | "yes" => Some(true),
             "false" | "no" => Some(false),
             _ => {
-                check.error(self.key, name, "should be true or false");
+                check.error(self.key, name, "must be true or false");
                 None
             }
         }
@@ -323,7 +323,7 @@ impl Fields<'_> {
         let value = self.text("pagetotal")?;
         value
             .parse()
-            .map_err(|_| check.error(self.key, "pagetotal", "should be a number"))
+            .map_err(|_| check.error(self.key, "pagetotal", "must be a number"))
             .ok()
     }
 
@@ -398,6 +398,9 @@ fn year_month(year: &str, month: Option<&str>) -> Result<Date, String> {
     let numeric = month.parse::<u8>().ok().map(|m| format!("{year}-{m:02}"));
     Date::parse(&numeric.unwrap_or_else(|| format!("{month} {year}")))
 }
+
+/// The base of every DOI link.
+pub const DOI_URL: &str = "https://doi.org/";
 
 /// Prefixes a DOI may be written with.
 const DOI_PREFIXES: [&str; 8] = [
@@ -561,14 +564,8 @@ pub fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {
-            '\\' => out.push_str(r"\textbackslash{}"),
-            '~' => out.push_str(r"\textasciitilde{}"),
-            '^' => out.push_str(r"\textasciicircum{}"),
-            '&' | '%' | '$' | '#' | '_' | '{' | '}' => {
-                out.push('\\');
-                out.push(c);
-            }
             '-' | '–' | '—' => push_dash(&mut out, c),
+            _ if crate::latex::push_special(&mut out, c) => {}
             _ => out.push(c),
         }
     }

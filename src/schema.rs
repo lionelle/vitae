@@ -72,7 +72,7 @@ fn schema(name: &str) -> Option<Schema> {
 /// `employment`).
 #[must_use]
 pub fn for_file(file: &str) -> &str {
-    if file.starts_with("sections/") {
+    if std::path::Path::new(file).starts_with(crate::model::custom::DIR) {
         return "section";
     }
     file.strip_suffix(".yml").unwrap_or(file)

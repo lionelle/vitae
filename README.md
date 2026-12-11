@@ -3,12 +3,14 @@
 Keep the facts of your CV in one folder — YAML for most sections, BibTeX for
 publications — and let `vitae` do the rest:
 
-- render a **long** and a **short** CV to PDF through LaTeX (`latexmk -xelatex`);
+- render a **long** and a **short** academic CV, or a one-page **résumé**, to PDF through LaTeX
+  (`latexmk -xelatex`);
 - **export** a JSON snapshot for a website, without your private contact details;
 - run **hooks** after every change (for example, export to your website's repo and commit);
 - serve an **MCP** server so an assistant can add and query entries.
 
-> Status: early development. See `docs/PLAN.md` for the design and build order.
+> Status: early development: data, `check`, `list`, `render` and the website import work;
+> editing commands, export, hooks and MCP are next. See `docs/PLAN.md`.
 
 ## Install
 
@@ -29,6 +31,47 @@ Rendering needs `latexmk`, `xelatex` and the Libertinus fonts.
 4. `~/.local/share/vitae`
 
 Making the data folder its own private git repository gives you history and backup.
+
+## Try it
+
+`samples/` holds two complete data folders for made-up people (see `samples/README.md`):
+
+```bash
+vitae --data samples/academic check
+vitae --data samples/academic list talks
+vitae --data samples/academic render long --contact
+vitae --data samples/resume render resume --contact
+```
+
+## Commands so far
+
+| Command | Does |
+|---|---|
+| `vitae init [--from DIR] [--name NAME]` | A new data folder, or a one-time import of a website's `data/*.yml` |
+| `vitae check` | Every problem in the folder, and whether LaTeX is installed |
+| `vitae list [SECTION] [--since YEAR] [--text Q] [--json]` | Sections and their entries (`query` is the same) |
+| `vitae fmt` | Rewrite the YAML in canonical form, writing missing ids |
+| `vitae schema NAME` / `vitae schema --write` | JSON Schemas for editor completion |
+| `vitae section new NAME --title T --layout categories\|list\|dated [--forms long,short,resume] [--after S]` | A user-defined section |
+| `vitae render long\|short\|resume\|NAME [--contact] [--out DIR] [--tex-only]` | A CV as PDF (or TeX) |
+
+## Rendering
+
+`render` builds through `latexmk -xelatex` in a temporary folder and writes
+`<data>/out/<your-name>-<template>.pdf`. `--contact` adds phone, email and address
+from `private.yml`; nothing else ever reads that file.
+
+- **long**: everything. **short**: about two pages: current positions, award
+  winners and the last `recent_years` (default 5) of papers and talks.
+  **resume**: one page: summary, experience, sections marked `forms: [resume]`,
+  education.
+- To restyle, copy a template from `templates/` into `<data>/templates/` and edit
+  it: a file with a built-in name replaces it (`cv.tex.j2` restyles both long and
+  short), any other `NAME.tex.j2` becomes `vitae render NAME`.
+- Template syntax uses `((( value )))`, `((* block *))` and `((= comment =))` so it
+  never clashes with TeX. Every value is TeX-escaped for you.
+- `vitae.toml`'s `[cv]` table sets `self_names` (bolded in author lists),
+  `recent_years` and `order` (section order; the résumé keeps its own).
 
 ## License
 

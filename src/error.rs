@@ -83,9 +83,8 @@ struct Problems<'a>(&'a [Problem]);
 
 impl fmt::Display for Problems<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let count = self.0.len();
-        let noun = if count == 1 { "problem" } else { "problems" };
-        write!(f, "{count} {noun} in the data folder (run `vitae check`):")?;
+        let count = crate::problem::plural(self.0.len(), "problem");
+        write!(f, "{count} in the data folder (run `vitae check`):")?;
         for problem in self.0 {
             write!(f, "\n  {problem}")?;
         }

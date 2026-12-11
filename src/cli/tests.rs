@@ -269,3 +269,26 @@ fn test_plural() {
     assert_eq!(plural(2, "warning"), "2 warnings");
     assert_eq!(plural(1, "error"), "1 error");
 }
+
+#[test]
+fn test_render_tex_only_prints_path_and_unknown_template_fails() {
+    let dir = imported();
+    let out = dir.path().join("build");
+    let (code, text) = vitae(
+        dir.path(),
+        &[
+            "render",
+            "short",
+            "--tex-only",
+            "--out",
+            out.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(code, ExitCode::SUCCESS);
+    assert_eq!(
+        text,
+        format!("Wrote {}\n", out.join("ada-example-short.tex").display())
+    );
+    let err = vitae_err(dir.path(), &["render", "fancy", "--tex-only"]);
+    assert!(err.contains("no template `fancy`"), "{err}");
+}

@@ -1,20 +1,26 @@
 //! `vitae render`: a CV as TeX, then PDF through `latexmk -xelatex`.
 //!
-//! The data becomes a [`model::Document`] (every rule about what a form
+//! The data becomes a [`view::Document`] (every rule about what a form
 //! shows), a template turns that into TeX ([`tex`]), and `latexmk` builds it
 //! in a temporary folder. The built-in templates are `long`, `short` and
-//! `resume`; a file with the same name in `<data>/templates/` overrides one.
+//! `resume`; `long` and `short` share the layout in `cv.tex.j2`. A file with
+//! the same name in `<data>/templates/` overrides a built-in one, and any
+//! other `NAME.tex.j2` there is a template of its own, given the long CV's
+//! data.
 
-pub mod model;
 pub mod tex;
+pub mod view;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use minijinja::value::{Serde, Value};
+
 use crate::error::{Error, Result};
 use crate::id;
-use crate::model::custom::Form;
+use crate::model::custom::{Form, check_name};
 use crate::store::{Loaded, Store};
+use crate::tools::LATEXMK;
 
 /// The folder, inside the data folder, for template overrides.
 pub const TEMPLATE_DIR: &str = "templates";
@@ -55,42 +61,55 @@ pub fn form_of(template: &str) -> Form {
 ///
 /// # Errors
 ///
-/// Fails when `private.yml` cannot be read (with `contact`), or the template
-/// is missing or fails.
+/// [`Error::Usage`] when the template name is not a plain name, there is no
+/// such template, or `contact` is asked for without a `private.yml`;
+/// [`Error::Format`] when the template fails.
 pub fn to_tex(store: &Store, loaded: &Loaded, options: &Options) -> Result<String> {
+    check_name(&options.template).map_err(|err| Error::Usage(format!("template {err}")))?;
     let private = if options.contact {
-        store.load_private()?
+        Some(private(store)?)
     } else {
         None
     };
-    let inputs = model::Inputs {
+    let inputs = view::Inputs {
         cv: &loaded.cv,
         settings: &loaded.settings,
         form: form_of(&options.template),
         year: options.year,
         private: private.as_ref(),
     };
-    let document = model::document(&inputs);
-    let env =
-        tex::environment(Some(store.path(TEMPLATE_DIR))).map_err(|err| template_error(&err))?;
-    let name = format!("{}.tex.j2", options.template);
-    let template = env.get_template(&name).map_err(|err| match err.kind() {
+    let document = view::document(&inputs);
+    let file = format!("{}.tex.j2", options.template);
+    let env = tex::environment(Some(store.path(TEMPLATE_DIR)))
+        .map_err(|err| template_error(&file, &err))?;
+    let template = env.get_template(&file).map_err(|err| match err.kind() {
         minijinja::ErrorKind::TemplateNotFound => Error::Usage(format!(
-            "no template `{}`: use long, short, resume, or add {TEMPLATE_DIR}/{name}",
+            "no template `{}`; templates are: long, short, resume, or add {TEMPLATE_DIR}/{file}",
             options.template
         )),
-        _ => template_error(&err),
+        _ => template_error(&file, &err),
     })?;
-    template.render(minijinja::context! { doc => minijinja::Value::from(minijinja::value::Serde(&document)) }).map_err(|err| template_error(&err))
+    let doc = Value::from(Serde(&document));
+    template
+        .render(minijinja::context! { doc })
+        .map_err(|err| template_error(&file, &err))
 }
 
-/// A template error as an [`Error`].
-fn template_error(err: &minijinja::Error) -> Error {
-    Error::Usage(format!("template: {err}"))
+/// `private.yml`, which `--contact` needs.
+fn private(store: &Store) -> Result<crate::model::Private> {
+    store.load_private()?.ok_or_else(|| {
+        Error::Usage("--contact: there is no private.yml with contact details".to_owned())
+    })
+}
+
+/// A template error, naming the template.
+fn template_error(file: &str, err: &minijinja::Error) -> Error {
+    Error::format(Path::new(TEMPLATE_DIR).join(file).as_path(), err)
 }
 
 /// Renders the CV and returns the file written: a PDF, or the `.tex` with
-/// `tex_only`.
+/// `tex_only`. When LaTeX fails, the `.tex` is written anyway so the error
+/// can be looked up.
 ///
 /// # Errors
 ///
@@ -105,7 +124,7 @@ pub fn render(store: &Store, loaded: &Loaded, options: &Options) -> Result<PathB
     std::fs::create_dir_all(&out_dir).map_err(|err| Error::io(&out_dir, err))?;
     let stem = format!(
         "{}-{}",
-        id::base(&loaded.cv.profile.name, None),
+        id::words(&loaded.cv.profile.name).join("-"),
         options.template
     );
     let tex_path = out_dir.join(format!("{stem}.tex"));
@@ -114,17 +133,30 @@ pub fn render(store: &Store, loaded: &Loaded, options: &Options) -> Result<PathB
         return Ok(tex_path);
     }
     let pdf_path = out_dir.join(format!("{stem}.pdf"));
-    let built = build_pdf(&tex)?;
+    let built = build_pdf(LATEXMK, &tex).map_err(|err| keep_tex(err, &tex_path, &tex))?;
     std::fs::write(&pdf_path, built).map_err(|err| Error::io(&pdf_path, err))?;
     Ok(pdf_path)
 }
 
-/// Builds `tex` with latexmk in a temporary folder and returns the PDF.
-fn build_pdf(tex: &str) -> Result<Vec<u8>> {
+/// `err`, after writing `tex` to `path` and pointing the message at it, so
+/// the LaTeX line numbers mean something.
+fn keep_tex(err: Error, path: &Path, tex: &str) -> Error {
+    match err {
+        Error::External { tool, message } if std::fs::write(path, tex).is_ok() => {
+            let message = format!("{message}\n(line numbers refer to {})", path.display());
+            Error::External { tool, message }
+        }
+        other => other,
+    }
+}
+
+/// Builds `tex` with `program` (latexmk) in a temporary folder and returns
+/// the PDF.
+fn build_pdf(program: &str, tex: &str) -> Result<Vec<u8>> {
     let dir = tempfile::tempdir().map_err(|err| Error::io(Path::new("temporary folder"), err))?;
     let source = dir.path().join("cv.tex");
     std::fs::write(&source, tex).map_err(|err| Error::io(&source, err))?;
-    let output = Command::new("latexmk")
+    let output = Command::new(program)
         .args([
             "-xelatex",
             "-interaction=nonstopmode",
@@ -135,38 +167,53 @@ fn build_pdf(tex: &str) -> Result<Vec<u8>> {
         ])
         .current_dir(dir.path())
         .output()
-        .map_err(|err| Error::External {
-            tool: "latexmk".into(),
-            message: err.to_string(),
-        })?;
+        .map_err(|err| external(program, &not_installed(&err)))?;
     let pdf = dir.path().join("cv.pdf");
     if !output.status.success() || !pdf.exists() {
         let log = std::fs::read_to_string(dir.path().join("cv.log")).unwrap_or_default();
-        return Err(Error::External {
-            tool: "latexmk".into(),
-            message: latex_errors(&log),
-        });
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(external(program, &latex_errors(&log, &stderr)));
     }
     std::fs::read(&pdf).map_err(|err| Error::io(&pdf, err))
 }
 
-/// The error lines of a LaTeX log, or its last lines when none are marked.
-fn latex_errors(log: &str) -> String {
-    let lines: Vec<&str> = log.lines().collect();
-    let marked: Vec<&str> = lines
-        .iter()
-        .copied()
+/// An [`Error::External`] for `program`.
+fn external(program: &str, message: &str) -> Error {
+    Error::External {
+        tool: program.to_owned(),
+        message: message.to_owned(),
+    }
+}
+
+/// What to say when `program` could not be started.
+fn not_installed(err: &std::io::Error) -> String {
+    if err.kind() == std::io::ErrorKind::NotFound {
+        "is not installed or not on PATH (`vitae check` lists what is missing)".to_owned()
+    } else {
+        err.to_string()
+    }
+}
+
+/// The error lines of a LaTeX log; else its last lines; else latexmk's own
+/// error output.
+fn latex_errors(log: &str, stderr: &str) -> String {
+    let marked: Vec<&str> = log
+        .lines()
         .filter(|line| line.starts_with('!') || line.contains(".tex:"))
         .take(LOG_LINES)
         .collect();
+    if !marked.is_empty() {
+        return marked.join("\n");
+    }
+    let source = if log.trim().is_empty() { stderr } else { log };
+    let lines: Vec<&str> = source.lines().collect();
     let tail = lines
         .get(lines.len().saturating_sub(LOG_LINES)..)
         .unwrap_or_default();
-    let chosen = if marked.is_empty() { tail } else { &marked[..] };
-    if chosen.is_empty() {
+    if tail.is_empty() {
         "no log was written".to_owned()
     } else {
-        chosen.join("\n")
+        tail.join("\n")
     }
 }
 

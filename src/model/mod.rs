@@ -61,6 +61,12 @@ pub struct Cv {
 }
 
 impl Cv {
+    /// The user-defined section called `name`.
+    #[must_use]
+    pub fn custom_section(&self, name: &str) -> Option<&CustomSection> {
+        self.custom.iter().find(|section| section.name == name)
+    }
+
     /// Records everything wrong across the CV in `found`.
     pub fn check(&self, found: &mut Vec<Problem>) {
         self.profile.check(found);
@@ -91,10 +97,10 @@ impl Cv {
         }
         let after = section.after.as_deref();
         if let Some(after) = after {
-            let found = Section::parse(after, self)
+            let target = Section::parse(after, self)
                 .ok()
                 .filter(|s| s.name() != section.name);
-            if found.is_none() {
+            if target.is_none() {
                 check.error("", "after", format!("`{after}` names no other section"));
             }
         }

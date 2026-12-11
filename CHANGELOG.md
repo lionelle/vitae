@@ -34,4 +34,14 @@ All notable changes to this project are documented here. The format follows
   the short CV), shared with the coming export.
 - Profile fields `headline`, `summary` and `location`, and a `resume` form for
   user-defined sections.
-- Exit code 3 when an external tool fails (LaTeX errors are shown).
+- Exit code 3 when an external tool fails (LaTeX errors are shown, and the
+  `.tex` is kept so their line numbers can be looked up).
+- `[cv]` settings used by render: `self_names`, `recent_years`, `order`.
+- `samples/academic` and `samples/resume`: complete data folders for made-up
+  people, rendered by the LaTeX tests.
+
+### Security
+
+- Templates auto-escape in a TeX mode of their own, so the `e` filter and any
+  user template TeX-escape CV text too; only macro output, `rich` and `url`
+  print as TeX.

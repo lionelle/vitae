@@ -85,13 +85,13 @@ fn test_unknown_template_and_template_errors() {
     let err = to_tex(&store, &loaded, &options("fancy", false))
         .unwrap_err()
         .to_string();
-    assert!(err.contains("no template `fancy`"), "{err}");
+    assert!(err.contains("no template `fancy`; templates are:"), "{err}");
     std::fs::create_dir_all(store.path(TEMPLATE_DIR)).unwrap();
     std::fs::write(store.path("templates/broken.tex.j2"), "((* if *))").unwrap();
     let err = to_tex(&store, &loaded, &options("broken", false))
         .unwrap_err()
         .to_string();
-    assert!(err.starts_with("template:"), "{err}");
+    assert!(err.starts_with("templates/broken.tex.j2:"), "{err}");
 }
 
 #[test]
@@ -132,17 +132,188 @@ fn test_render_tex_only_writes_named_file() {
 fn test_latex_errors_picks_marked_lines_or_the_tail() {
     let log = "This is XeTeX\n./cv.tex:12: Undefined control sequence.\n! Emergency stop.\nmore\n";
     assert_eq!(
-        latex_errors(log),
+        latex_errors(log, ""),
         "./cv.tex:12: Undefined control sequence.\n! Emergency stop."
     );
     let plain = (1..=20)
         .map(|i| format!("line {i}"))
         .collect::<Vec<_>>()
         .join("\n");
-    let tail = latex_errors(&plain);
+    let tail = latex_errors(&plain, "ignored");
     assert!(
         tail.starts_with("line 9\n") && tail.ends_with("line 20"),
         "{tail}"
     );
-    assert_eq!(latex_errors(""), "no log was written");
+    assert_eq!(latex_errors("", ""), "no log was written");
+}
+
+#[test]
+fn test_to_tex_rejects_template_paths() {
+    let (_dir, store, loaded) = folder();
+    for name in ["../x", "/tmp/x", "a/b", "Long"] {
+        let err = to_tex(&store, &loaded, &options(name, false))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("not a section name") || err.contains("template"),
+            "{name}: {err}"
+        );
+    }
+}
+
+#[test]
+fn test_to_tex_unreadable_override_is_not_reported_missing() {
+    let (_dir, store, loaded) = folder();
+    std::fs::create_dir_all(store.path("templates/long.tex.j2")).unwrap();
+    let err = to_tex(&store, &loaded, &options("long", false))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        !err.contains("no template") && err.contains("long.tex.j2"),
+        "{err}"
+    );
+}
+
+#[test]
+fn test_to_tex_contact_without_private_file_is_an_error() {
+    let (_dir, store, loaded) = folder();
+    std::fs::remove_file(store.path("private.yml")).unwrap();
+    let err = to_tex(&store, &loaded, &options("long", true))
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("no private.yml"), "{err}");
+}
+
+#[test]
+fn test_to_tex_bracket_at_item_start_is_not_a_label() {
+    let (_dir, store, mut loaded) = folder();
+    loaded.cv.employment[0].bullets = vec!["[Remote] Led a team".into()];
+    let tex = to_tex(&store, &loaded, &options("long", false)).unwrap();
+    assert!(
+        tex.contains(r"\item {[}Remote{]} Led a team"),
+        "brackets braced"
+    );
+}
+
+#[test]
+fn test_to_tex_teaching_topics_without_summary() {
+    let (_dir, store, mut loaded) = folder();
+    loaded.cv.profile.teaching_summary = None;
+    let tex = to_tex(&store, &loaded, &options("long", false)).unwrap();
+    assert!(tex.contains(r"\textbf{Teaching topics:} Programming"));
+}
+
+#[test]
+fn test_to_tex_header_urls_use_url_escaping() {
+    let (_dir, store, mut loaded) = folder();
+    loaded.cv.profile.website = Some("https://example.edu/~ada_e".into());
+    let tex = to_tex(&store, &loaded, &options("long", false)).unwrap();
+    assert!(
+        tex.contains(r"\href{https://example.edu/~ada_e}{example.edu/\textasciitilde{}ada\_e}"),
+        "url"
+    );
+}
+
+/// One section of each layout, all holding the same entry, for the long CV
+/// and the résumé.
+fn every_layout() -> Vec<crate::model::CustomSection> {
+    use crate::model::custom::{CustomEntry, CustomSection, Layout};
+    let entry = CustomEntry {
+        label: Some("Languages".into()),
+        items: vec!["Rust".into(), "C".into()],
+        title: Some("Mentor & Lead".into()),
+        org: Some("ACM".into()),
+        date: Some(crate::date::Date::Year(2012)),
+        ..CustomEntry::default()
+    };
+    let layouts = [
+        ("a", Layout::Categories),
+        ("b", Layout::List),
+        ("c", Layout::Dated),
+    ];
+    layouts
+        .into_iter()
+        .map(|(name, layout)| CustomSection {
+            name: name.into(),
+            title: name.to_uppercase(),
+            layout,
+            forms: vec![Form::Long, Form::Resume],
+            after: None,
+            site: true,
+            entries: vec![entry.clone()],
+        })
+        .collect()
+}
+
+#[test]
+fn test_to_tex_renders_every_custom_layout() {
+    let (_dir, store, mut loaded) = folder();
+    loaded.cv.custom = every_layout();
+    let long = to_tex(&store, &loaded, &options("long", false)).unwrap();
+    assert!(long.contains(r"\textbf{Languages:} Rust, C"), "categories");
+    assert!(long.contains(r"\entry{Mentor \& Lead, ACM}{2012}"), "list");
+    assert!(
+        long.contains(r"\entry{\textbf{Mentor \& Lead}\newline ACM}{2012}"),
+        "dated"
+    );
+    let resume = to_tex(&store, &loaded, &options("resume", false)).unwrap();
+    assert!(
+        resume.contains(r"\entry{Mentor \& Lead \textemdash{} ACM}{2012}"),
+        "resume list"
+    );
+}
+
+#[test]
+fn test_render_file_name_keeps_the_whole_name() {
+    let (dir, store, mut loaded) = folder();
+    loaded.cv.profile.name = "Mary Anne de la Cruz".into();
+    let out = dir.path().join("build");
+    let written = render(
+        &store,
+        &loaded,
+        &Options {
+            out_dir: Some(out.clone()),
+            ..options("short", false)
+        },
+    )
+    .unwrap();
+    assert_eq!(written, out.join("mary-anne-de-la-cruz-short.tex"));
+}
+
+#[test]
+fn test_build_pdf_missing_program_says_not_installed() {
+    let err = build_pdf("vitae-no-such-latexmk", "")
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("not installed"), "{err}");
+}
+
+#[test]
+fn test_latex_errors_falls_back_to_stderr() {
+    assert_eq!(
+        latex_errors("", "Latexmk: could not find xelatex\n"),
+        "Latexmk: could not find xelatex"
+    );
+}
+
+#[test]
+fn test_keep_tex_writes_the_source_for_external_errors_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cv.tex");
+    let err = keep_tex(
+        Error::External {
+            tool: "latexmk".into(),
+            message: "x".into(),
+        },
+        &path,
+        "TEX",
+    );
+    assert!(err.to_string().contains("line numbers refer to"), "{err}");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "TEX");
+    let other = keep_tex(
+        Error::Usage("u".into()),
+        &dir.path().join("other.tex"),
+        "TEX",
+    );
+    assert_eq!(other.to_string(), "u");
 }

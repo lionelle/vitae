@@ -13,3 +13,8 @@
 # Local render output while experimenting
 /out
 *.pdf
+
+# Sample build output and generated schemas
+/samples/*/out/
+/samples/*/.schema/
+/samples/*/.vitae.lock

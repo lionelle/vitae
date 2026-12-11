@@ -1,0 +1,11 @@
+((= Macros the built-in templates import. Macro output is TeX already, so
+    it prints as is; the values inside it are escaped as always. =))
+((* macro bullets(items) *))
+((* if items *))
+\begin{itemize}
+((* for item in items *))
+  \item ((( item )))
+((* endfor *))
+\end{itemize}
+((* endif *))
+((* endmacro *))

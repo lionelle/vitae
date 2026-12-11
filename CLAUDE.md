@@ -7,7 +7,8 @@ This file is the contract for how work happens in this repo. Follow it exactly.
 A Rust CLI that keeps the facts of one person's CV in a **data folder** outside
 this repo — YAML files per section, publications in a `.bib` file — and:
 
-- renders long and short CVs: minijinja templates → `.tex` → `latexmk -xelatex`;
+- renders long and short academic CVs and a one-page résumé: minijinja
+  templates → `.tex` → `latexmk -xelatex`;
 - exports a public JSON snapshot (never `private.yml`) for a website;
 - runs hooks from `vitae.toml` after every change;
 - serves an MCP server (`vitae mcp`, rmcp over stdio) for adding and querying.
@@ -83,17 +84,34 @@ relaxation.
 The CLI and the MCP server are thin shells over one library, so every write
 goes through the same validation and fires the same hooks.
 
-- `src/main.rs` — the binary: parse, run, print errors.
-- `src/cli.rs` — clap definitions and dispatch; **no logic**.
+- `src/main.rs` — the binary: parse, run, print the error once, exit 1 or 3.
+- `src/cli.rs` — clap definitions, dispatch and printing; **no logic**.
+- `src/error.rs`, `src/problem.rs` — the error type; per-file problems and
+  the `Checker` every section's check uses.
 - `src/config.rs` — data-folder resolution and `vitae.toml`.
-- `src/model/` — one file per section, plus `bib.rs` for publications.
-- `src/store.rs` — load, validate, write (atomic, locked), ids.
-- `src/edit.rs`, `src/prompt.rs`, `src/fetch.rs` — changes, interactive
-  prompts, doi.org/Crossref/OpenAlex.
-- `src/render.rs` + `templates/` — LaTeX CVs.
-- `src/export.rs`, `src/hooks.rs`, `src/mcp/`.
+- `src/date.rs`, `src/id.rs` — the one `Date` type; entry ids and slugs.
+- `src/model/` — one file per section; `custom.rs` (user-defined sections),
+  `section.rs` (names and aliases), `private.rs`, `bib.rs` (reading and
+  writing `publications.bib`).
+- `src/store.rs` + `store/write.rs`, `src/fsutil.rs` — load and validate;
+  atomic, locked writes; optional reads.
+- `src/check.rs`, `src/query.rs`, `src/schema.rs` — check, list/query and
+  schema, shared with the coming MCP tools.
+- `src/init.rs`, `src/import.rs` — `init` and the one-time website import.
+- `src/edit.rs` (+ `prompt.rs`, `fetch.rs` in step 4) — changes.
+- `src/rich.rs`, `src/cite.rs` — styled text; citations and talks for the
+  CVs and the export.
+- `src/latex.rs` — TeX's special characters, shared by templates and BibTeX.
+- `src/render/` + `templates/` — `mod.rs` (render, latexmk), `view.rs` (what
+  each form shows: every rule lives here), `tex.rs` (escaping, the minijinja
+  environment, overrides); templates `macros`, `cv` (the long/short layout),
+  `long`, `short`, `resume`.
+- `src/tools.rs` — external programs on `PATH`.
+- `src/export.rs`, `src/hooks.rs`, `src/mcp/` — steps 5 and 6.
 
-(Modules are added as their build step lands; this list is the target.)
+In templates every printed value is TeX-escaped (auto-escape is on in a TeX
+mode of its own); only macro output, `| rich` and `| url` print as TeX. Keep
+it that way: a template must never mark CV data `| safe`.
 
 In `vitae mcp`, **stdout is the JSON-RPC stream**: nothing else may write to
 it. Hook output, logs and prompts go to stderr.
@@ -104,7 +122,7 @@ it. Hook output, logs and prompts go to stderr.
 cargo build
 cargo run -- --help
 memcap cargo test --all-features
-memcap cargo test --all-features --test latex -- --ignored   # LaTeX builds (step 3+)
+memcap cargo test --all-features --test latex -- --ignored   # real PDFs, samples included
 cargo lint                                       # clippy, -D warnings
 cargo fmt-check
 RUSTDOCFLAGS="-D warnings" cargo doc-private     # rustdoc, private items included

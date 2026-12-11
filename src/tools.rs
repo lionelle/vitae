@@ -2,8 +2,11 @@
 
 use std::ffi::OsStr;
 
+/// The program that builds PDFs.
+pub const LATEXMK: &str = "latexmk";
+
 /// The programs `vitae render` needs.
-pub const RENDER_TOOLS: [&str; 2] = ["latexmk", "xelatex"];
+pub const RENDER_TOOLS: [&str; 2] = [LATEXMK, "xelatex"];
 
 /// The programs in `names` that are not on `path` (a `PATH`-style list).
 #[must_use]

@@ -3,7 +3,7 @@
 //! Formatting is done here rather than by biber so the CV keeps its own
 //! rules: your name in bold, awards first, the short CV's venue-only form.
 
-use crate::model::bib::{PubKind, Publication};
+use crate::model::bib::{DOI_URL, PubKind, Publication};
 use crate::model::presentations::Talk;
 use crate::rich::Rich;
 
@@ -16,35 +16,65 @@ pub enum Length {
     Brief,
 }
 
-/// The base of every DOI link.
-const DOI_URL: &str = "https://doi.org/";
-
-/// `publication` as a citation, with any of `self_names` in bold.
+/// `publication` as a citation, with any of `self_names` in bold. Missing
+/// parts are left out without leaving stray punctuation; the link is the
+/// DOI, else the URL.
 #[must_use]
 pub fn citation(publication: &Publication, self_names: &[String], length: Length) -> Rich {
-    let mut rich = Rich::default();
-    if let Some(award) = &publication.award {
-        rich.award(award).plain(". ");
-    }
-    rich.append(&authors(&publication.authors, self_names));
-    rich.plain(&format!(". {}. ", publication.date.year()));
-    rich.plain(&sentence(&publication.title)).plain(" ");
+    let mut rich = head(publication, self_names);
     if length == Length::Brief {
-        let venue = publication
+        if let Some(venue) = publication
             .venue_short
             .as_ref()
-            .or(publication.venue.as_ref());
-        if let Some(venue) = venue {
-            rich.emph(venue).plain(".");
+            .or(publication.venue.as_ref())
+        {
+            rich.emph(venue);
+            stop(&mut rich);
         }
         return trimmed(rich);
     }
     rich.append(&venue_details(publication));
-    if let Some(doi) = &publication.doi {
-        let url = format!("{DOI_URL}{doi}");
+    let link = publication
+        .doi
+        .as_ref()
+        .map(|doi| format!("{DOI_URL}{doi}"))
+        .or_else(|| publication.url.clone());
+    if let Some(url) = link {
         rich.link(&url, &url);
     }
     trimmed(rich)
+}
+
+/// Award, authors, year and title, each ended.
+fn head(publication: &Publication, self_names: &[String]) -> Rich {
+    let mut rich = Rich::default();
+    if let Some(award) = &publication.award {
+        rich.award(award);
+        stop(&mut rich);
+    }
+    if !publication.authors.is_empty() {
+        rich.append(&authors(&publication.authors, self_names));
+        stop(&mut rich);
+    }
+    rich.plain(&publication.date.year().to_string());
+    stop(&mut rich);
+    rich.plain(&publication.title);
+    stop(&mut rich);
+    rich
+}
+
+/// Ends a part of a citation: a full stop and a space, or just a space when
+/// the text already ends in `.`, `?` or `!`.
+fn stop(rich: &mut Rich) {
+    let last = rich
+        .0
+        .last()
+        .and_then(|span| span.text.trim_end().chars().last());
+    if matches!(last, Some('.' | '?' | '!')) {
+        rich.plain(" ");
+    } else {
+        rich.plain(". ");
+    }
 }
 
 /// The venue part of a full citation, by kind.
@@ -65,30 +95,43 @@ fn chapter_venue(publication: &Publication, rich: &mut Rich) {
         rich.plain("In ").emph(book);
     }
     if let Some(editors) = &publication.editors {
-        rich.plain(&format!(", {editors} (Eds.)"));
+        let comma = if book.is_some() { ", " } else { "" };
+        rich.plain(&format!("{comma}{editors} (Eds.)"));
     }
-    rich.plain(". ");
+    if book.is_some() || publication.editors.is_some() {
+        stop(rich);
+    }
     let chapter = publication.chapter.as_ref().map(|c| format!("Chapter {c}"));
-    let tail = [
-        publication.publisher.clone(),
-        chapter,
-        publication.pages.clone(),
-    ];
-    push_tail(rich, &tail);
+    push_tail(
+        rich,
+        &[
+            publication.publisher.clone(),
+            chapter,
+            publication.pages.clone(),
+        ],
+    );
 }
 
 /// "*Journal*, 12(3), 1–20. "
 fn journal_venue(publication: &Publication, rich: &mut Rich) {
-    if let Some(venue) = &publication.venue {
-        rich.emph(venue);
-    }
-    for part in [&publication.volume, &publication.number, &publication.pages]
+    let issue = match (&publication.volume, &publication.number) {
+        (Some(volume), Some(number)) => Some(format!("{volume}({number})")),
+        (volume, number) => volume.clone().or_else(|| number.clone()),
+    };
+    let rest: Vec<String> = [issue, publication.pages.clone()]
         .into_iter()
         .flatten()
-    {
-        rich.plain(&format!(", {part}"));
+        .collect();
+    if let Some(venue) = &publication.venue {
+        rich.emph(venue);
+        if !rest.is_empty() {
+            rich.plain(", ");
+        }
     }
-    rich.plain(". ");
+    rich.plain(&rest.join(", "));
+    if publication.venue.is_some() || !rest.is_empty() {
+        stop(rich);
+    }
 }
 
 /// "In *Proceedings* (SHORT), dates, place. Publisher, pages. "
@@ -104,7 +147,7 @@ fn proceedings_venue(publication: &Publication, rich: &mut Rich) {
         {
             rich.plain(&format!(", {part}"));
         }
-        rich.plain(". ");
+        stop(rich);
     }
     let pages = publication
         .pages
@@ -113,11 +156,12 @@ fn proceedings_venue(publication: &Publication, rich: &mut Rich) {
     push_tail(rich, &[publication.publisher.clone(), pages]);
 }
 
-/// Appends the parts that are present, joined by commas, with a full stop.
+/// Appends the parts that are present, joined by commas, ending the part.
 fn push_tail(rich: &mut Rich, parts: &[Option<String>]) {
     let parts: Vec<&str> = parts.iter().flatten().map(String::as_str).collect();
     if !parts.is_empty() {
-        rich.plain(&format!("{}. ", parts.join(", ")));
+        rich.plain(&parts.join(", "));
+        stop(rich);
     }
 }
 
@@ -144,15 +188,6 @@ fn separator(index: usize, count: usize) -> &'static str {
         (1, 2) => " and ",
         (i, n) if i + 1 == n => ", and ",
         _ => ", ",
-    }
-}
-
-/// `title` ending in a full stop, unless it already ends in punctuation.
-fn sentence(title: &str) -> String {
-    if title.ends_with(['?', '!', '.']) {
-        title.to_owned()
-    } else {
-        format!("{title}.")
     }
 }
 

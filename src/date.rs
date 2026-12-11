@@ -174,6 +174,14 @@ impl Date {
     }
 }
 
+/// A span of dates as the CVs and lists show it: `2018 – 2022`, or
+/// `2022 – Current` while it has no end.
+#[must_use]
+pub fn span_label(start: Date, end: Option<Date>) -> String {
+    let end = end.map_or_else(|| "Current".to_owned(), |end| end.to_string());
+    format!("{start} – {end}")
+}
+
 /// Parses `2026-03` or `2026-03-15`.
 fn parse_numeric(text: &str) -> Option<Date> {
     let mut parts = text.split('-');
@@ -440,6 +448,15 @@ mod tests {
         let err = serde_norway::from_str::<Date>("2026-13").unwrap_err();
         assert!(err.to_string().contains("is not a date"));
         assert!(serde_norway::from_str::<Date>("true").is_err());
+    }
+
+    #[test]
+    fn test_span_label_open_and_closed() {
+        assert_eq!(
+            span_label(Date::Year(2018), Some(Date::Year(2022))),
+            "2018 – 2022"
+        );
+        assert_eq!(span_label(Date::Year(2022), None), "2022 – Current");
     }
 
     #[test]

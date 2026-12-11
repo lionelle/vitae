@@ -57,7 +57,7 @@ impl Section {
         if let Some((section, _, _)) = built_in {
             return Ok(section.clone());
         }
-        if cv.custom.iter().any(|s| s.name == lower) {
+        if cv.custom_section(&lower).is_some() {
             return Ok(Self::Custom(lower));
         }
         let names: Vec<String> = Self::all(cv).iter().map(ToString::to_string).collect();
@@ -119,7 +119,7 @@ impl Cv {
             Section::Advising => views(name, &self.advising.committees),
             Section::Grants => views(name, &self.grants.items),
             Section::Custom(custom) => {
-                let section = self.custom.iter().find(|s| &s.name == custom);
+                let section = self.custom_section(custom);
                 section.map_or_default(|s| views(name, &s.entries))
             }
         }

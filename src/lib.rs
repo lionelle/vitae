@@ -17,6 +17,7 @@ mod fsutil;
 pub mod id;
 pub mod import;
 pub mod init;
+mod latex;
 pub mod model;
 pub mod problem;
 pub mod query;

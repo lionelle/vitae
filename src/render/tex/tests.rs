@@ -8,11 +8,12 @@ fn render(source: &str, ctx: minijinja::Value) -> String {
 }
 
 #[test]
-fn test_escape_every_special_character() {
+fn test_escape_every_special_character_and_brackets() {
     assert_eq!(
         escape(r"a&b%c$d#e_f{g}h~i^j\k"),
         r"a\&b\%c\$d\#e\_f\{g\}h\textasciitilde{}i\textasciicircum{}j\textbackslash{}k"
     );
+    assert_eq!(escape("[Remote] x"), "{[}Remote{]} x");
     assert_eq!(escape("Müller – “ok”"), "Müller – “ok”");
 }
 
@@ -40,11 +41,52 @@ fn test_rich_to_tex_styles_and_links() {
 }
 
 #[test]
-fn test_values_are_escaped_and_none_prints_nothing() {
+fn test_formatter_escapes_values_and_prints_none_as_nothing() {
     let ctx = minijinja::context! { x => "50% & $5", n => minijinja::Value::from(()) };
+    assert_eq!(render("[((( x )))][((( n )))]", ctx), r"[50\% \& \$5][]");
+}
+
+#[test]
+fn test_environment_printing_undefined_is_an_error_but_testing_it_is_not() {
+    let env = environment(None).unwrap();
+    assert!(env.render_str("((( missing.deep )))", ()).is_err());
     assert_eq!(
-        render("[((( x )))][((( n )))][((( missing.deep )))]", ctx),
-        r"[50\% \& \$5][][]"
+        env.render_str("((* if missing *))x((* endif *))", ())
+            .unwrap(),
+        ""
+    );
+}
+
+#[test]
+fn test_escape_filter_is_tex_escaping() {
+    let ctx = minijinja::context! { x => r"\input{x} & 50%" };
+    assert_eq!(
+        render("((( x | e )))", ctx),
+        r"\textbackslash{}input\{x\} \& 50\%"
+    );
+}
+
+#[test]
+fn test_macro_output_is_not_escaped_again() {
+    let source = "((* macro b(x) *))\\textbf{((( x )))}((* endmacro *))((( b('&') )))";
+    assert_eq!(render(source, minijinja::Value::UNDEFINED), r"\textbf{\&}");
+}
+
+#[test]
+fn test_rich_filter_rejects_plain_strings() {
+    let env = environment(None).unwrap();
+    assert!(
+        env.render_str("((( x | rich )))", minijinja::context! { x => "plain" })
+            .is_err()
+    );
+}
+
+#[test]
+fn test_url_filter_escapes_only_url_specials() {
+    let ctx = minijinja::context! { u => "https://a.edu/~ada_e?q=1%20#x" };
+    assert_eq!(
+        render("((( u | url )))", ctx),
+        r"https://a.edu/~ada_e?q=1\%20\#x"
     );
 }
 
@@ -93,6 +135,7 @@ fn test_overrides_win_over_built_in_templates() {
             .contains("include \"cv.tex.j2\"")
     );
     assert!(env.get_template("nope.tex.j2").is_err());
+    assert!(env.get_template("macros.tex.j2").is_ok());
 }
 
 #[test]

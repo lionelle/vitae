@@ -131,12 +131,28 @@ impl Store {
         }
         let dir = target.parent().unwrap_or(&self.dir).to_path_buf();
         fs::create_dir_all(&dir).map_err(|err| Error::io(&dir, err))?;
-        let temp = tempfile::NamedTempFile::new_in(&dir).map_err(|err| Error::io(&dir, err))?;
+        let temp = temp_file(&dir, rel).map_err(|err| Error::io(&dir, err))?;
         fill(temp.as_file(), text, &target)?;
         temp.persist(&target)
             .map_err(|err| Error::io(&target, err.error))?;
         Ok(true)
     }
+}
+
+/// A temporary file in `dir` for writing `rel`. New files get the usual
+/// mode (`0666` less the umask), not the temporary file's owner-only one,
+/// except `private.yml`, which stays owner-only.
+fn temp_file(dir: &Path, rel: &str) -> std::io::Result<tempfile::NamedTempFile> {
+    let mut builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = if rel == private::FILE { 0o600 } else { 0o666 };
+        builder.permissions(fs::Permissions::from_mode(mode));
+    }
+    #[cfg(not(unix))]
+    let _ = rel;
+    builder.tempfile_in(dir)
 }
 
 /// Writes `text` into the temporary file `temp`, with the permissions of

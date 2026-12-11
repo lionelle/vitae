@@ -82,10 +82,12 @@ impl Entry for Position {
         id::base(&self.title, Some(self.start.year()))
     }
     fn summary(&self) -> String {
-        let end = self
-            .end
-            .map_or_else(|| "current".to_owned(), |end| end.to_string());
-        format!("{}, {} ({}–{end})", self.title, self.org, self.start)
+        format!(
+            "{}, {} ({})",
+            self.title,
+            self.org,
+            crate::date::span_label(self.start, self.end)
+        )
     }
     fn date(&self) -> Option<Date> {
         Some(span_date(self.start, self.end))
@@ -130,11 +132,11 @@ mod tests {
         assert_eq!(positions[0].id_base(), "teaching-professor-2022");
         assert_eq!(
             positions[0].summary(),
-            "Teaching Professor, Example University (2022–current)"
+            "Teaching Professor, Example University (2022 – Current)"
         );
         assert_eq!(
             positions[1].summary(),
-            "Instructor, Old College (2018–2022)"
+            "Instructor, Old College (2018 – 2022)"
         );
         assert_eq!(positions[1].date(), Some(Date::Year(2022)));
         assert_eq!(positions[0].date(), Some(Date::Year(2022)));

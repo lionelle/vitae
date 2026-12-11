@@ -6,8 +6,10 @@ use serde::Serialize;
 
 use crate::cite::{self, Length};
 use crate::config::Settings;
+use crate::date::span_label;
 use crate::model::custom::{CustomEntry, CustomSection, Form, Layout};
-use crate::model::{Cv, Private, Section};
+use crate::model::profile::Degree;
+use crate::model::{Course, Cv, Entry, Private, Publication, Section};
 use crate::rich::Rich;
 
 /// Built-in sections in academic CV order.
@@ -27,6 +29,9 @@ const RESUME_ORDER: [&str; 2] = ["employment", "education"];
 
 /// The bullets a position keeps in the short CV.
 const SHORT_BULLETS: usize = 3;
+
+/// The separator between items on the contact line.
+const CONTACT_SEPARATOR: &str = "  |  ";
 
 /// Everything one rendering needs.
 #[derive(Clone, Copy, Debug)]
@@ -178,8 +183,8 @@ pub struct DegreeRow {
     pub field: String,
     /// The school.
     pub school: String,
-    /// As written (`Dec 2021`).
-    pub date: String,
+    /// When, as written (`Dec 2021`).
+    pub when: String,
     /// Thesis, focus and committee lines (long CV).
     pub details: Vec<String>,
 }
@@ -192,7 +197,7 @@ pub struct PositionRow {
     /// Organisation, unit and location.
     pub place: String,
     /// `2022 – Current`.
-    pub years: String,
+    pub when: String,
     /// Bullets kept for this form.
     pub bullets: Vec<String>,
 }
@@ -202,7 +207,7 @@ pub struct PositionRow {
 pub struct SchoolRow {
     /// The school.
     pub school: String,
-    /// Courses, each with its bullets (long CV).
+    /// Courses: `label` is the code, `details` the bullets (long CV).
     pub courses: Vec<Row>,
 }
 
@@ -230,7 +235,7 @@ pub struct GroupRow {
 pub struct Row {
     /// The main text.
     pub title: String,
-    /// A label before it (`Languages`) or after it (an organisation).
+    /// A label: a category (`Languages`), an organisation, a course code.
     pub label: Option<String>,
     /// Right-aligned dates.
     pub when: Option<String>,
@@ -252,47 +257,89 @@ pub fn document(inputs: &Inputs<'_>) -> Document {
     }
 }
 
-/// Section names in the order this form shows them.
+/// Section names in the order this form shows them, each once.
 fn order(inputs: &Inputs<'_>) -> Vec<String> {
-    let mut names: Vec<String> = match inputs.form {
+    let base: Vec<String> = match inputs.form {
         Form::Resume => RESUME_ORDER.iter().map(|s| (*s).to_owned()).collect(),
         _ => configured_order(&inputs.settings.cv.order, inputs.cv),
     };
-    for section in inputs
+    let mut names: Vec<String> = Vec::new();
+    for name in base {
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    let pending: Vec<&CustomSection> = inputs
         .cv
         .custom
         .iter()
-        .filter(|s| s.forms.contains(&inputs.form))
-    {
-        let after = section
-            .after
-            .as_deref()
-            .and_then(|a| Section::parse(a, inputs.cv).ok());
-        let anchor = after.and_then(|a| names.iter().position(|n| n == a.name()));
-        let at = match (anchor, inputs.form) {
-            (Some(i), _) => i + 1,
-            (None, Form::Resume) => names.len().saturating_sub(1),
-            (None, _) => names.len(),
-        };
-        names.insert(at, section.name.clone());
-    }
+        .filter(|s| s.forms.contains(&inputs.form) && !names.contains(&s.name))
+        .collect();
+    place_custom(&mut names, pending, inputs);
     names
 }
 
-/// `order` (canonical names), then the academic sections it leaves out.
+/// `order` (canonical names; user-defined sections included), then the
+/// academic sections it leaves out, in their default order.
 fn configured_order(order: &[String], cv: &Cv) -> Vec<String> {
-    let mut names: Vec<String> = order
+    let configured = order
         .iter()
         .filter_map(|name| Section::parse(name, cv).ok())
-        .filter(|section| !matches!(section, Section::Custom(_) | Section::Certifications))
-        .map(|section| section.name().to_owned())
-        .collect();
-    for name in ACADEMIC_ORDER {
-        if !names.iter().any(|n| n == name) {
-            names.push(name.to_owned());
+        .filter(|section| *section != Section::Certifications)
+        .map(|section| section.name().to_owned());
+    configured
+        .chain(ACADEMIC_ORDER.iter().map(|name| (*name).to_owned()))
+        .collect()
+}
+
+/// Inserts each pending user-defined section after the section its `after`
+/// names, in passes, so a section after another user-defined one is placed
+/// whatever the file order. Sections after the same anchor keep file order.
+/// Whatever has no usable anchor goes at the end (before education on the
+/// résumé).
+fn place_custom(names: &mut Vec<String>, mut pending: Vec<&CustomSection>, inputs: &Inputs<'_>) {
+    let mut placed: Vec<String> = Vec::new();
+    loop {
+        let before = pending.len();
+        pending.retain(|section| !try_place(names, &mut placed, section, inputs.cv));
+        if pending.len() == before {
+            break;
         }
     }
-    names
+    for section in pending {
+        let at = match inputs.form {
+            Form::Resume => names
+                .iter()
+                .position(|n| n == "education")
+                .unwrap_or(names.len()),
+            _ => names.len(),
+        };
+        names.insert(at, section.name.clone());
+    }
+}
+
+/// Places `section` after its anchor, past sections already placed there;
+/// returns whether it could.
+fn try_place(
+    names: &mut Vec<String>,
+    placed: &mut Vec<String>,
+    section: &CustomSection,
+    cv: &Cv,
+) -> bool {
+    let after = section
+        .after
+        .as_deref()
+        .and_then(|a| Section::parse(a, cv).ok());
+    let Some(anchor) = after.and_then(|a| names.iter().position(|n| n == a.name())) else {
+        return false;
+    };
+    let mut at = anchor + 1;
+    while names.get(at).is_some_and(|n| placed.contains(n)) {
+        at += 1;
+    }
+    names.insert(at, section.name.clone());
+    placed.push(section.name.clone());
+    true
 }
 
 /// The header.
@@ -319,9 +366,6 @@ fn person(inputs: &Inputs<'_>) -> Person {
         contact_line: contact_line(inputs),
     }
 }
-
-/// The separator between items on the contact line.
-const CONTACT_SEPARATOR: &str = "  |  ";
 
 /// Location, phone, email and website, separated, with links where they go.
 fn contact_line(inputs: &Inputs<'_>) -> Rich {
@@ -409,12 +453,10 @@ fn block(inputs: &Inputs<'_>, name: &str) -> Option<Block> {
         "presentations" => presentations(inputs),
         "advising" => advising(inputs),
         "grants" => grants(inputs),
-        "service" => service_block(inputs),
+        "service" => service(inputs),
         custom => inputs
             .cv
-            .custom
-            .iter()
-            .find(|s| s.name == custom)
+            .custom_section(custom)
             .and_then(|s| custom_block(inputs, s)),
     }?;
     (!is_empty(&block)).then_some(block)
@@ -439,10 +481,10 @@ fn is_empty(block: &Block) -> bool {
     }
 }
 
-/// Whether an entry is shown: always in the long CV, else its `short`
-/// override, else `default`.
+/// Whether an entry is shown. Only the short CV leaves entries out: by their
+/// `short` override, else by `default`.
 fn keep(form: Form, short: Option<bool>, default: bool) -> bool {
-    form == Form::Long || short.unwrap_or(default)
+    form != Form::Short || short.unwrap_or(default)
 }
 
 /// Whether `year` falls in the recent window.
@@ -451,47 +493,37 @@ fn recent(inputs: &Inputs<'_>, year: i32) -> bool {
     year >= inputs.year.saturating_sub(window)
 }
 
-/// `2022 – Current` or `2018 – 2022`.
-fn years(start: crate::date::Date, end: Option<crate::date::Date>) -> String {
-    let end = end.map_or_else(|| "Current".to_owned(), |end| end.to_string());
-    format!("{start} – {end}")
-}
-
 /// Education: degrees (with thesis details in the long CV) and, outside the
 /// short CV, certifications.
 fn education(inputs: &Inputs<'_>) -> Block {
     let profile = &inputs.cv.profile;
+    let long = inputs.form == Form::Long;
     let degrees = profile.education.iter().map(|d| DegreeRow {
         degree: d.degree.clone(),
         field: d.field.clone(),
         school: d.school.clone(),
-        date: d.date.to_string(),
-        details: if inputs.form == Form::Long {
-            degree_details(d)
-        } else {
-            Vec::new()
-        },
+        when: d.date.to_string(),
+        details: if long { degree_details(d) } else { Vec::new() },
     });
     let certifications = profile
         .certifications
         .iter()
-        .filter(|_| inputs.form != Form::Short)
-        .map(|c| Row {
-            title: c.name.clone(),
-            label: Some(c.issuer.clone()),
-            when: Some(c.date.to_string()),
-            details: Vec::new(),
-        });
-    let title = "Education".to_owned();
+        .filter(|_| inputs.form != Form::Short);
+    let certifications = certifications.map(|c| Row {
+        title: c.name.clone(),
+        label: Some(c.issuer.clone()),
+        when: Some(c.date.to_string()),
+        details: Vec::new(),
+    });
     Block::Education {
-        title,
+        title: "Education".to_owned(),
         degrees: degrees.collect(),
         certifications: certifications.collect(),
     }
 }
 
 /// A degree's thesis, focus and committee lines.
-fn degree_details(degree: &crate::model::profile::Degree) -> Vec<String> {
+fn degree_details(degree: &Degree) -> Vec<String> {
     let label = degree.thesis_label.as_deref().unwrap_or("Thesis");
     let thesis = degree.thesis.as_ref().map(|t| format!("{label}: “{t}”"));
     let focus = degree.focus.as_ref().map(|f| format!("Focus areas: {f}"));
@@ -503,24 +535,23 @@ fn degree_details(degree: &crate::model::profile::Degree) -> Vec<String> {
 /// three bullets in the short CV.
 fn employment(inputs: &Inputs<'_>) -> Block {
     let form = inputs.form;
-    // `short` is about the short CV; the résumé lists every position.
+    let limit = if form == Form::Short {
+        SHORT_BULLETS
+    } else {
+        usize::MAX
+    };
     let positions = inputs
         .cv
         .employment
         .iter()
-        .filter(|p| form == Form::Resume || keep(form, p.short, p.is_current()));
+        .filter(|p| keep(form, p.short, p.is_current()));
     let rows = positions.map(|p| {
         let place = [Some(&p.org), p.unit.as_ref(), p.location.as_ref()];
         let place: Vec<&str> = place.into_iter().flatten().map(String::as_str).collect();
-        let limit = if form == Form::Short {
-            SHORT_BULLETS
-        } else {
-            usize::MAX
-        };
         PositionRow {
             title: p.title.clone(),
             place: place.join(", "),
-            years: years(p.start, p.end),
+            when: span_label(p.start, p.end),
             bullets: p.bullets.iter().take(limit).cloned().collect(),
         }
     });
@@ -535,8 +566,8 @@ fn employment(inputs: &Inputs<'_>) -> Block {
     }
 }
 
-/// Teaching, grouped by school in first-seen order. The short CV keeps one
-/// line per school.
+/// Teaching, grouped by school in first-seen order. The template joins a
+/// school's courses onto one line in the short CV.
 fn teaching(inputs: &Inputs<'_>) -> Option<Block> {
     if inputs.form == Form::Resume {
         return None;
@@ -552,22 +583,18 @@ fn teaching(inputs: &Inputs<'_>) -> Option<Block> {
 }
 
 /// Courses grouped by school, in first-seen order; with details when `long`.
-fn schools(courses: &[crate::model::Course], long: bool) -> Vec<SchoolRow> {
+fn schools(courses: &[Course], long: bool) -> Vec<SchoolRow> {
     let mut schools: Vec<SchoolRow> = Vec::new();
     for course in courses {
-        let title = match &course.cv_code {
-            Some(code) => format!("{code} – {}", course.title),
-            None => course.title.clone(),
-        };
-        let details = if long {
-            course_details(course)
-        } else {
-            Vec::new()
-        };
         let row = Row {
-            title,
-            details,
-            ..Row::default()
+            title: course.title.clone(),
+            label: course.cv_code.clone(),
+            when: None,
+            details: if long {
+                course_details(course)
+            } else {
+                Vec::new()
+            },
         };
         match schools.iter_mut().find(|s| s.school == course.school) {
             Some(school) => school.courses.push(row),
@@ -581,7 +608,7 @@ fn schools(courses: &[crate::model::Course], long: bool) -> Vec<SchoolRow> {
 }
 
 /// A course's bullets plus a "Taught:" line listing its offerings.
-fn course_details(course: &crate::model::Course) -> Vec<String> {
+fn course_details(course: &Course) -> Vec<String> {
     let mut details = course.bullets.clone();
     let taught: Vec<String> = course
         .offerings
@@ -627,7 +654,7 @@ fn publications(inputs: &Inputs<'_>) -> Option<Block> {
 }
 
 /// The publications this form shows, newest first.
-fn kept_publications<'a>(inputs: &Inputs<'a>) -> Vec<&'a crate::model::Publication> {
+fn kept_publications<'a>(inputs: &Inputs<'a>) -> Vec<&'a Publication> {
     let mut kept: Vec<_> = inputs
         .cv
         .publications
@@ -678,15 +705,15 @@ fn advising(inputs: &Inputs<'_>) -> Option<Block> {
         return None;
     }
     let file = &inputs.cv.advising;
-    let committees = file.committees.iter().map(|c| {
-        let status = c.status.as_ref().map_or_default(|s| format!(" – {s}"));
-        format!("{} ({}{status}) – {}", c.student, c.degree, c.role)
-    });
-    let items = committees.chain(file.other.iter().cloned()).collect();
+    let items = file
+        .committees
+        .iter()
+        .map(Entry::summary)
+        .chain(file.other.iter().cloned());
     Some(Block::Advising {
         title: "Advising".to_owned(),
         note: file.note.clone(),
-        items,
+        items: items.collect(),
     })
 }
 
@@ -702,15 +729,16 @@ fn grants(inputs: &Inputs<'_>) -> Option<Block> {
         when: Some(g.year.to_string()),
         details: g.bullets.clone(),
     });
+    let title = "Grants, Awards, and Fellowships".to_owned();
     Some(Block::Grants {
-        title: "Grants, Awards, and Fellowships".to_owned(),
+        title,
         note: file.note.clone(),
         items: items.collect(),
     })
 }
 
 /// Service by group; the short CV keeps current roles, without notes.
-fn service_block(inputs: &Inputs<'_>) -> Option<Block> {
+fn service(inputs: &Inputs<'_>) -> Option<Block> {
     if inputs.form == Form::Resume {
         return None;
     }
@@ -721,9 +749,9 @@ fn service_block(inputs: &Inputs<'_>) -> Option<Block> {
             .iter()
             .filter(|r| keep(inputs.form, r.short, r.is_current()))
             .map(|r| Row {
-                title: crate::model::Entry::summary(r),
+                title: r.summary(),
                 label: None,
-                when: Some(years(r.start, r.end)),
+                when: Some(span_label(r.start, r.end)),
                 details: if long { r.notes.clone() } else { Vec::new() },
             })
             .collect();
@@ -758,7 +786,7 @@ fn custom_block(inputs: &Inputs<'_>, section: &CustomSection) -> Option<Block> {
 fn custom_row(layout: Layout, entry: &CustomEntry) -> Row {
     let when = match (entry.date, entry.start) {
         (Some(date), _) => Some(date.to_string()),
-        (None, Some(start)) => Some(years(start, entry.end)),
+        (None, Some(start)) => Some(span_label(start, entry.end)),
         (None, None) => None,
     };
     match layout {

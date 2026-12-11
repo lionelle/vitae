@@ -54,11 +54,7 @@ pub fn overview(cv: &Cv) -> Vec<SectionSummary> {
         .map(|section| SectionSummary {
             section: section.name().to_owned(),
             title: match section {
-                Section::Custom(name) => cv
-                    .custom
-                    .iter()
-                    .find(|s| &s.name == name)
-                    .map(|s| s.title.clone()),
+                Section::Custom(name) => cv.custom_section(name).map(|s| s.title.clone()),
                 _ => None,
             },
             entries: cv.views(section).len(),

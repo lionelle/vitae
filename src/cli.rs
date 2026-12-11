@@ -13,6 +13,7 @@ use crate::config::{self, DIR_VAR};
 use crate::edit::{self, NewSection};
 use crate::model::custom::{Form, Layout};
 use crate::model::{EntryView, Section};
+use crate::problem::plural;
 use crate::query::{self, Filter, SectionSummary};
 use crate::store::Store;
 use crate::{check, init, render, schema};
@@ -122,7 +123,7 @@ pub enum SectionCommand {
         /// `categories`, `list` or `dated`.
         #[arg(long, value_parser = parse_enum::<Layout>)]
         layout: Layout,
-        /// Which CVs show it: `long`, `short` (comma-separated).
+        /// Which CVs show it: `long`, `short`, `resume` (comma-separated).
         #[arg(long, value_delimiter = ',', value_parser = parse_enum::<Form>)]
         forms: Vec<Form>,
         /// The section it follows in the CV.
@@ -271,15 +272,6 @@ fn run_section(
         }
     }
     Ok(ExitCode::SUCCESS)
-}
-
-/// `count` and `noun`, plural when `count` is not one (`entry` → `entries`).
-fn plural(count: usize, noun: &str) -> String {
-    match (count, noun.strip_suffix('y')) {
-        (1, _) => format!("1 {noun}"),
-        (_, Some(stem)) => format!("{count} {stem}ies"),
-        (_, None) => format!("{count} {noun}s"),
-    }
 }
 
 /// Prints `value` as JSON when `json`, else with `human`.

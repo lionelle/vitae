@@ -3,7 +3,7 @@
 use super::*;
 use crate::date::Date;
 use crate::model::bib;
-use crate::rich::Style;
+use crate::rich::{Rich, Style};
 
 /// The publications in a small `.bib`.
 fn pubs() -> Vec<Publication> {
@@ -77,7 +77,7 @@ fn test_full_chapter_journal_and_page_count() {
     let journal = citation(&all[2], &me(), Length::Full).to_plain();
     assert_eq!(
         journal,
-        "Ada Example. 2018. A Journal Article. Journal of Examples, 12, 3, 1–20."
+        "Ada Example. 2018. A Journal Article. Journal of Examples, 12(3), 1–20."
     );
     let abstract_ = citation(&all[3], &me(), Length::Full).to_plain();
     assert_eq!(
@@ -123,11 +123,17 @@ fn test_authors_lists_and_bolding() {
 }
 
 #[test]
-fn test_sentence_punctuation() {
-    assert_eq!(sentence("Why?"), "Why?");
-    assert_eq!(sentence("Wow!"), "Wow!");
-    assert_eq!(sentence("Done."), "Done.");
-    assert_eq!(sentence("Plain"), "Plain.");
+fn test_stop_after_punctuation_adds_only_a_space() {
+    let ends = |text: &str| {
+        let mut rich = Rich::default();
+        rich.plain(text);
+        stop(&mut rich);
+        rich.to_plain()
+    };
+    assert_eq!(ends("Why?"), "Why? ");
+    assert_eq!(ends("Wow!"), "Wow! ");
+    assert_eq!(ends("Proc."), "Proc. ");
+    assert_eq!(ends("Plain"), "Plain. ");
 }
 
 /// A talk with optional speakers, quoting and `when`.
@@ -157,5 +163,66 @@ fn test_talk_forms() {
     assert_eq!(
         bare.to_plain(),
         "Keynote: On Examples, Example Conf, Springfield. Spring 2026"
+    );
+}
+
+#[test]
+fn test_citation_journal_missing_parts_leave_no_stray_punctuation() {
+    let full = |p: &Publication| citation(p, &me(), Length::Full).to_plain();
+    let mut journal = pubs()[2].clone();
+    journal.number = None;
+    assert_eq!(
+        full(&journal),
+        "Ada Example. 2018. A Journal Article. Journal of Examples, 12, 1–20."
+    );
+    journal.venue = None;
+    assert_eq!(
+        full(&journal),
+        "Ada Example. 2018. A Journal Article. 12, 1–20."
+    );
+    (journal.volume, journal.pages) = (None, None);
+    assert_eq!(full(&journal), "Ada Example. 2018. A Journal Article.");
+}
+
+#[test]
+fn test_citation_chapter_without_book_or_editors() {
+    let full = |p: &Publication| citation(p, &me(), Length::Full).to_plain();
+    let mut chapter = pubs()[1].clone();
+    (chapter.book, chapter.venue) = (None, None);
+    assert_eq!(
+        full(&chapter),
+        "Sam Student and Ada Example. 2026. Curricula. Pat Editor and Kim Editor (Eds.). Example Press, Chapter 9, 92–107."
+    );
+    chapter.editors = None;
+    let text = full(&chapter);
+    assert!(!text.contains(". ."), "{text}");
+}
+
+#[test]
+fn test_citation_without_authors_links_the_url() {
+    let mut paper = pubs()[3].clone();
+    paper.authors.clear();
+    paper.url = Some("https://example.org/q".into());
+    let rich = citation(&paper, &me(), Length::Full);
+    assert!(
+        rich.to_plain().starts_with("2024. Quizzes at Scale."),
+        "{}",
+        rich.to_plain()
+    );
+    assert_eq!(
+        rich.0.last().unwrap().url.as_deref(),
+        Some("https://example.org/q")
+    );
+}
+
+#[test]
+fn test_citation_venue_ending_in_full_stop_gets_one() {
+    let mut paper = pubs()[3].clone();
+    paper.venue = Some("Proc. Ex. Conf.".into());
+    paper.page_count = None;
+    let text = citation(&paper, &me(), Length::Full).to_plain();
+    assert_eq!(
+        text,
+        "Ada Example. 2024. Quizzes at Scale. In Proc. Ex. Conf."
     );
 }

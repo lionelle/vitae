@@ -369,7 +369,10 @@ fn test_helpers() {
     assert!(keep(Form::Long, Some(false), false));
     assert!(!keep(Form::Short, Some(false), true));
     assert!(keep(Form::Short, None, true));
-    assert_eq!(years(crate::date::Date::Year(2018), None), "2018 – Current");
+    assert_eq!(
+        span_label(crate::date::Date::Year(2018), None),
+        "2018 – Current"
+    );
 }
 
 #[test]
@@ -414,10 +417,8 @@ fn test_schools_group_courses_and_fall_back_to_title() {
         .iter()
         .map(|c| c.title.as_str())
         .collect();
-    assert_eq!(
-        titles,
-        ["CS 5001/5003 – Intensive Foundations of CS", "Seminar"]
-    );
+    assert_eq!(titles, ["Intensive Foundations of CS", "Seminar"]);
+    assert_eq!(schools[0].courses[1].label, None);
     assert_eq!(schools.len(), 2);
 }
 
@@ -439,5 +440,78 @@ fn test_self_names_from_settings_are_bolded() {
     assert!(
         strong.contains(&"Lee Coauthor") && !strong.contains(&"Ada Example"),
         "{strong:?}"
+    );
+}
+
+#[test]
+fn test_order_custom_named_in_settings_order() {
+    let mut cv = cv();
+    cv.custom
+        .push(custom("skills", vec![Form::Long], Some("service")));
+    let mut settings = Settings::default();
+    settings.cv.order = vec!["skills".into(), "education".into()];
+    let names = kinds(&doc_with(&cv, &settings, Form::Long, None));
+    assert_eq!(
+        names.get(..2),
+        Some(&["SKILLS".to_owned(), "education".to_owned()][..])
+    );
+    assert_eq!(names.iter().filter(|n| *n == "SKILLS").count(), 1);
+}
+
+#[test]
+fn test_order_lists_a_section_once() {
+    let mut settings = Settings::default();
+    settings.cv.order = vec!["talks".into(), "presentations".into()];
+    let names = kinds(&doc_with(&cv(), &settings, Form::Long, None));
+    assert_eq!(names.iter().filter(|n| *n == "presentations").count(), 1);
+}
+
+#[test]
+fn test_order_custom_sections_after_one_anchor_keep_file_order() {
+    let mut cv = cv();
+    cv.custom
+        .push(custom("awards", vec![Form::Long], Some("teaching")));
+    cv.custom
+        .push(custom("blogs", vec![Form::Long], Some("teaching")));
+    let names = kinds(&doc(&cv, Form::Long));
+    let at = names.iter().position(|n| n == "teaching").unwrap();
+    assert_eq!(
+        names.get(at + 1..at + 3),
+        Some(&["AWARDS".to_owned(), "BLOGS".to_owned()][..])
+    );
+}
+
+#[test]
+fn test_order_custom_after_custom_in_any_file_order() {
+    let mut cv = cv();
+    cv.custom
+        .push(custom("a-tools", vec![Form::Long], Some("b-skills")));
+    cv.custom
+        .push(custom("b-skills", vec![Form::Long], Some("teaching")));
+    let names = kinds(&doc(&cv, Form::Long));
+    let at = names.iter().position(|n| n == "teaching").unwrap();
+    assert_eq!(
+        names.get(at + 1..at + 3),
+        Some(&["B-SKILLS".to_owned(), "A-TOOLS".to_owned()][..])
+    );
+}
+
+#[test]
+fn test_custom_block_resume_ignores_short_false() {
+    let mut cv = cv();
+    let mut section = custom("skills", vec![Form::Resume, Form::Short], None);
+    section.entries[0].short = Some(false);
+    cv.custom.push(section);
+    assert!(kinds(&doc(&cv, Form::Resume)).contains(&"SKILLS".to_owned()));
+    assert!(!kinds(&doc(&cv, Form::Short)).contains(&"SKILLS".to_owned()));
+}
+
+#[test]
+fn test_schools_keep_code_as_label() {
+    let rows = schools(&cv().teaching, false);
+    let first = &rows[0].courses[0];
+    assert_eq!(
+        (first.label.as_deref(), first.title.as_str()),
+        (Some("CS 5001/5003"), "Intensive Foundations of CS")
     );
 }

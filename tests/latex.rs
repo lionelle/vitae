@@ -30,7 +30,7 @@ fn project(rel: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(rel)
 }
 
-/// Asserts `path` is a PDF with `pages` pages or fewer.
+/// Asserts `path` is a PDF.
 fn assert_pdf(path: &Path) {
     let bytes = std::fs::read(path).unwrap();
     assert!(
@@ -74,4 +74,44 @@ fn test_broken_template_reports_latex_error_with_exit_three() {
     assert_eq!(out.status.code(), Some(3));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("Undefined control sequence"), "{stderr}");
+}
+
+#[test]
+#[ignore = "needs latexmk and xelatex"]
+fn test_samples_render() {
+    let out = tempfile::tempdir().unwrap();
+    let out_dir = out.path().to_str().unwrap();
+    let academic = project("samples/academic");
+    let resume = project("samples/resume");
+    vitae(&academic, &["check"]);
+    vitae(&resume, &["check"]);
+    vitae(
+        &academic,
+        &["render", "long", "--contact", "--out", out_dir],
+    );
+    vitae(&academic, &["render", "short", "--out", out_dir]);
+    vitae(
+        &resume,
+        &["render", "resume", "--contact", "--out", out_dir],
+    );
+    for name in [
+        "maya-okafor-long",
+        "maya-okafor-short",
+        "jordan-rivera-resume",
+    ] {
+        assert_pdf(&out.path().join(format!("{name}.pdf")));
+    }
+}
+
+#[test]
+#[ignore = "needs latexmk and xelatex"]
+fn test_special_characters_compile() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("cv");
+    vitae(&data, &["init", "--name", r"A\B {C} $D & E #F ^G _H %I ~J"]);
+    let employment = "- title: '[Lead] 100% & more'\n  org: 'O_1 #2'\n  start: 2020\n  bullets:\n  - '[Remote] ~50% of $ budget'\n";
+    std::fs::write(data.join("employment.yml"), employment).unwrap();
+    for template in ["long", "short", "resume"] {
+        vitae(&data, &["render", template]);
+    }
 }

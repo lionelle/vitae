@@ -386,3 +386,24 @@ fn test_unreadable_bib_and_sections_are_problems() {
     assert!(text[0].starts_with("publications.bib: "), "{text:?}");
     assert!(text[1].starts_with("sections: "), "{text:?}");
 }
+
+#[test]
+fn test_write_text_new_files_get_usual_mode_and_private_stays_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let (dir, store) = folder();
+    let lock = store.lock().unwrap();
+    store.write_text(&lock, "a.yml", "x").unwrap();
+    store
+        .write_text(&lock, private::FILE, "phone: x\n")
+        .unwrap();
+    fs::write(dir.path().join("b"), "x").unwrap();
+    let mode = |p: &str| {
+        fs::metadata(dir.path().join(p))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777
+    };
+    assert_eq!(mode("a.yml"), mode("b"));
+    assert_eq!(mode(private::FILE), 0o600);
+}

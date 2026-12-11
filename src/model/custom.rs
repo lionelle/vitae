@@ -129,13 +129,14 @@ pub struct CustomEntry {
     /// Details, one line each.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub details: Vec<String>,
-    /// `true` forces it into the short CV, `false` out.
+    /// `true` forces it into the short CV, `false` out; the long CV and the
+    /// résumé show it either way.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub short: Option<bool>,
 }
 
 /// The default for `forms`: the long CV only.
-fn long_only() -> Vec<Form> {
+pub(crate) fn long_only() -> Vec<Form> {
     vec![Form::Long]
 }
 

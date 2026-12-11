@@ -3,7 +3,7 @@
 
 use crate::error::{Error, Result};
 use crate::model::Section;
-use crate::model::custom::{CustomSection, Form, Layout, check_name};
+use crate::model::custom::{CustomSection, Form, Layout, check_name, long_only};
 use crate::store::Store;
 
 /// Rewrites every YAML file in canonical form, writing ids for entries that
@@ -56,7 +56,7 @@ pub fn new_section(store: &Store, new: NewSection) -> Result<String> {
         .map(|a| Section::parse(a, &loaded.cv))
         .transpose()?;
     let forms = if new.forms.is_empty() {
-        vec![Form::Long]
+        long_only()
     } else {
         new.forms
     };

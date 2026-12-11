@@ -2,19 +2,31 @@
 //!
 //! Templates use LaTeX-friendly delimiters, since `{{`, `{%` and `{#` all
 //! occur in ordinary TeX: `((( value )))`, `((* block *))`, `((= comment =))`.
-//! Every value a template prints is TeX-escaped unless it was produced as
-//! TeX already (the `rich` filter), so CV text can never inject commands.
+//! Auto-escaping is on in a TeX mode of its own: every value a template
+//! prints is TeX-escaped (the `e`/`escape` filter does the same), except
+//! output that is TeX already — macro output, the `rich` filter (styled
+//! text) and the `url` filter (link targets). So CV text can never inject
+//! commands, even through a user's own template.
 
 use std::path::PathBuf;
 
 use minijinja::syntax::SyntaxConfig;
-use minijinja::value::Value;
-use minijinja::{Environment, ErrorKind};
+use minijinja::value::{Serde, Value};
+use minijinja::{AutoEscape, Environment, ErrorKind, UndefinedBehavior};
 
+use crate::fsutil::read_optional;
 use crate::rich::{Rich, Style};
 
-/// The built-in templates, by file name.
-pub const BUILT_IN: [(&str, &str); 4] = [
+/// The auto-escape mode's name; the formatter does the escaping.
+const TEX: &str = "tex";
+
+/// The built-in templates, by file name. `cv.tex.j2` is the layout `long`
+/// and `short` share; `macros.tex.j2` holds macros every template imports.
+pub const BUILT_IN: [(&str, &str); 5] = [
+    (
+        "macros.tex.j2",
+        include_str!("../../templates/macros.tex.j2"),
+    ),
     ("cv.tex.j2", include_str!("../../templates/cv.tex.j2")),
     ("long.tex.j2", include_str!("../../templates/long.tex.j2")),
     ("short.tex.j2", include_str!("../../templates/short.tex.j2")),
@@ -24,19 +36,17 @@ pub const BUILT_IN: [(&str, &str); 4] = [
     ),
 ];
 
-/// `text` with TeX's special characters escaped.
+/// `text` with TeX's special characters escaped. Brackets are braced too,
+/// so text that starts with `[` is never read as an optional argument (after
+/// `\item` or `\\`).
 #[must_use]
 pub fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {
-            '\\' => out.push_str(r"\textbackslash{}"),
-            '~' => out.push_str(r"\textasciitilde{}"),
-            '^' => out.push_str(r"\textasciicircum{}"),
-            '&' | '%' | '$' | '#' | '_' | '{' | '}' => {
-                out.push('\\');
-                out.push(c);
-            }
+            '[' => out.push_str("{[}"),
+            ']' => out.push_str("{]}"),
+            _ if crate::latex::push_special(&mut out, c) => {}
             _ => out.push(c),
         }
     }
@@ -79,34 +89,28 @@ pub fn rich(rich: &Rich) -> String {
         .collect()
 }
 
-/// The `rich` filter: a serialised [`Rich`] (a list of spans) as TeX.
-fn rich_filter(value: &Value) -> Result<Value, minijinja::Error> {
-    let mut tex = String::new();
-    for item in value.try_iter()? {
-        let text = item.get_attr("text")?;
-        let style = match item.get_attr("style")?.as_str() {
-            Some("strong") => Style::Strong,
-            Some("emph") => Style::Emph,
-            Some("award") => Style::Award,
-            _ => Style::Plain,
-        };
-        let url = item.get_attr("url")?;
-        tex.push_str(&span(
-            text.as_str().unwrap_or_default(),
-            style,
-            url.as_str(),
-        ));
-    }
-    Ok(Value::from_safe_string(tex))
+/// The `rich` filter: styled text as TeX. Anything that is not styled text
+/// (a plain string, an unknown style) is an error, not silence.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "minijinja passes filter arguments by value"
+)]
+fn rich_filter(value: Serde<Rich>) -> Value {
+    Value::from_safe_string(rich(&value))
 }
 
-/// Prints a value: nothing for none/undefined, TeX as is, anything else escaped.
+/// The `url` filter: a link target for `\href{…}`.
+fn url_filter(value: &str) -> Value {
+    Value::from_safe_string(escape_url(value))
+}
+
+/// Prints a value: nothing for none, TeX as is, anything else escaped.
 fn formatter(
     out: &mut minijinja::Output<'_>,
     _: &mut minijinja::State<'_, '_>,
     value: &Value,
 ) -> Result<(), minijinja::Error> {
-    if value.is_undefined() || value.is_none() {
+    if value.is_none() {
         return Ok(());
     }
     let text = if value.is_safe() {
@@ -114,7 +118,7 @@ fn formatter(
     } else {
         escape(&value.to_string())
     };
-    out.write_str(&text)
+    std::fmt::Write::write_str(out, &text)
         .map_err(|_| minijinja::Error::new(ErrorKind::WriteFailure, "write failed"))
 }
 
@@ -135,25 +139,24 @@ pub fn environment(overrides: Option<PathBuf>) -> Result<Environment<'static>, m
         .keep_trailing_newline(true)
         .build()?;
     env.set_syntax(syntax);
+    env.set_auto_escape_callback(|_| AutoEscape::Custom(TEX.into()));
     env.set_formatter(formatter);
-    env.set_undefined_behavior(minijinja::UndefinedBehavior::Chainable);
+    env.set_undefined_behavior(UndefinedBehavior::SemiStrict);
     env.add_filter("rich", rich_filter);
+    env.add_filter("url", url_filter);
     env.set_loader(move |name| load(overrides.as_ref(), name));
     Ok(env)
 }
 
 /// The template `name`: the override in `overrides` if there is one, else
-/// the built-in one.
+/// the built-in one. An override that exists but cannot be read is an
+/// error, never a silent fall-back.
 fn load(overrides: Option<&PathBuf>, name: &str) -> Result<Option<String>, minijinja::Error> {
     if let Some(dir) = overrides {
-        let path = dir.join(name);
-        match std::fs::read_to_string(&path) {
-            Ok(text) => return Ok(Some(text)),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-            Err(err) => {
-                let message = format!("{}: {err}", path.display());
-                return Err(minijinja::Error::new(ErrorKind::TemplateNotFound, message));
-            }
+        let found = read_optional(&dir.join(name))
+            .map_err(|err| minijinja::Error::new(ErrorKind::InvalidOperation, err.to_string()))?;
+        if found.is_some() {
+            return Ok(found);
         }
     }
     Ok(BUILT_IN
