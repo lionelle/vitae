@@ -19,7 +19,8 @@ cargo install --path .
 ```
 
 Hooks and MCP registration call `vitae` by name, so it needs to be on your `PATH`.
-Rendering needs `latexmk`, `xelatex` and the Libertinus fonts.
+Rendering needs `latexmk` and `xelatex`; the templates use the Libertinus fonts when they
+are installed, and Latin Modern otherwise.
 
 ## Your data
 

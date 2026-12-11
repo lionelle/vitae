@@ -45,12 +45,15 @@ jobs:
       # The PDF builds are `#[ignore]`d so a machine without TeX still has a
       # fast test run. Only tests/latex.rs runs here: the live-network test
       # is also `#[ignore]`d and CI never runs it.
-      - name: Install LaTeX and fonts
+      # The templates use Libertinus when it is installed and Latin Modern
+      # otherwise; Ubuntu has no Libertinus package, so CI builds with the
+      # fallback.
+      - name: Install LaTeX
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             texlive-xetex texlive-latex-recommended texlive-latex-extra \
-            latexmk fonts-libertinus
+            latexmk
       - name: LaTeX tests
         run: cargo test --locked --all-features --test latex -- --ignored
 

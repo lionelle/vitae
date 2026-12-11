@@ -5,7 +5,8 @@
 \documentclass[11pt]{article}
 \usepackage[letterpaper, top=0.75in, bottom=0.75in, left=0.85in, right=0.85in]{geometry}
 \usepackage{fontspec}
-\setmainfont{Libertinus Serif}
+((= Libertinus when installed; otherwise fontspec's default, Latin Modern. =))
+\IfFontExistsTF{Libertinus Serif}{\setmainfont{Libertinus Serif}}{}
 \usepackage{xcolor}
 \definecolor{accent}{HTML}{1F2A33}
 \definecolor{muted}{HTML}{555555}
