@@ -1,0 +1,15 @@
+# Maximum number of lines a single function body may span before
+# `clippy::too_many_lines` fires. Keep functions small and focused.
+too-many-lines-threshold = 30
+
+# Cognitive-complexity ceiling for a single function (clippy::cognitive_complexity,
+# in `clippy::restriction`, so Cargo.toml enables it by name).
+cognitive-complexity-threshold = 15
+
+# The no-panic policy targets production code; a test reports failure *by*
+# panicking, so `unwrap`/`expect`/`panic!` and direct indexing are fine there.
+# These allowances are scoped to `#[cfg(test)]` and `tests/` only.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true

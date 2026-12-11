@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: "-D warnings"
+
+jobs:
+  quality:
+    name: fmt + clippy + test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Installs exactly what rust-toolchain.toml names, components included,
+      # so CI and local builds cannot drift onto different clippy lints.
+      - name: Install pinned toolchain
+        run: rustup toolchain install
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Formatting
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets --all-features -- -D warnings
+
+      - name: Tests
+        run: cargo test --locked --all-features
+
+      # Build step 3 adds the LaTeX job here: install texlive-xetex,
+      # texlive-latex-extra, latexmk, biber and fonts-libertinus, then run
+      # `cargo test --all-features --test latex -- --ignored`. Only that test
+      # file: the live-network test is also `#[ignore]`d and CI never runs it.
+
+  docs:
+    name: rustdoc
+    runs-on: ubuntu-latest
+    env:
+      RUSTDOCFLAGS: "-D warnings"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned toolchain
+        run: rustup toolchain install
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+      # Private items too: rustdoc only lints the items it documents, and
+      # `missing_docs_in_private_items` makes sure those docs exist.
+      - name: Build docs
+        run: cargo doc --locked --no-deps --all-features --document-private-items

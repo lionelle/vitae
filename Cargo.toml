@@ -1,0 +1,56 @@
+[package]
+name = "vitae"
+version = "0.1.0"
+edition = "2024"
+# A deliberate floor: nothing older than the pinned toolchain is built or
+# tested here. Raise together with rust-toolchain.toml.
+rust-version = "1.100"
+description = "Keep CV facts in one folder of YAML and BibTeX; render long and short LaTeX CVs, export JSON for a website, and serve it all over MCP."
+license = "MIT"
+repository = "https://github.com/lionelle/vitae"
+readme = "README.md"
+publish = false
+
+[features]
+default = ["mcp"]
+# The MCP server (`vitae mcp`). Its dependencies arrive in build step 6.
+mcp = []
+
+[dependencies]
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
+
+# Lints are declared here (rather than as inner attributes in source) so that
+# every target in the crate inherits the same policy. The pre-commit hook and CI
+# run clippy with `-D warnings`, which promotes every `warn` below to a hard
+# error. CLAUDE.md states the policy these enforce.
+[lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"
+unreachable_pub = "warn"
+
+[lints.rustdoc]
+broken_intra_doc_links = "deny"
+invalid_html_tags = "deny"
+unescaped_backticks = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# `cognitive_complexity` lives in `clippy::restriction`, so the threshold in
+# clippy.toml only binds when it is enabled by name. `clippy::nursery` is
+# deliberately NOT enabled: its unstable lints can turn CI red on unchanged
+# code, and `redundant_pub_crate` contradicts `unreachable_pub`.
+cognitive_complexity = "warn"
+missing_docs_in_private_items = "warn"
+too_many_lines = "warn"
+panic = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+indexing_slicing = "warn"
+todo = "warn"
+unimplemented = "warn"
+unreachable = "warn"
+
+[profile.release]
+strip = true

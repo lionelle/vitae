@@ -1,0 +1,15 @@
+/target
+
+# Editor / OS cruft
+*.swp
+.DS_Store
+.idea/
+.vscode/
+
+# Mutation-testing reports (`cargo mutants`)
+/mutants.out
+/mutants.out.old
+
+# Local render output while experimenting
+/out
+*.pdf

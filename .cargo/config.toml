@@ -1,0 +1,15 @@
+# Cap how many `rustc` processes cargo runs at once.
+#
+# This box has 20 cores but idles around 23 GB of 31 GB used, leaving roughly
+# 6 GB to build in. Four jobs roughly halves peak build memory for a second or
+# two of wall time (measured on a crate of this size). Raise or delete this if you are
+# building somewhere with memory to spare.
+[build]
+jobs = 4
+
+# Short names for the gate's commands.
+[alias]
+fmt-check = "fmt --all -- --check"
+doc-private = "doc --no-deps --all-features --document-private-items"
+lint-fix = "clippy --all-targets --all-features --fix --allow-dirty --allow-staged"
+lint = "clippy --all-targets --all-features -- -D warnings"

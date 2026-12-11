@@ -1,0 +1,55 @@
+# Pre-commit hooks for vitae.
+#
+# Install once with:   pre-commit install
+# Run against everything: pre-commit run --all-files
+#
+# The Rust hooks are `local` + `language: system`, so they invoke the toolchain
+# already on your PATH rather than pulling in a third-party hook repo. They must
+# stay in lockstep with the gates in .github/workflows/ci.yml. `types_or` takes
+# toml too, so a change to the lint policy alone still runs the gate.
+minimum_pre_commit_version: "3.0.0"
+fail_fast: false
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+
+  - repo: local
+    hooks:
+      - id: cargo-fmt
+        name: cargo fmt (check)
+        entry: cargo fmt --all -- --check
+        language: system
+        types_or: [rust, toml]
+        pass_filenames: false
+
+      - id: cargo-clippy
+        name: cargo clippy (-D warnings)
+        entry: cargo clippy --all-targets --all-features -- -D warnings
+        language: system
+        types_or: [rust, toml]
+        pass_filenames: false
+
+      # Runs the crate's code, so it goes through memcap where it exists
+      # (see CLAUDE.md, "Machine limits").
+      - id: cargo-test
+        name: cargo test (memcap)
+        entry: bash -c 'if command -v memcap >/dev/null; then exec memcap cargo test --all-features; else exec cargo test --all-features; fi'
+        language: system
+        types_or: [rust, toml]
+        pass_filenames: false
+
+      # Private items too: rustdoc only lints the items it documents.
+      - id: cargo-doc
+        name: cargo doc (-D warnings)
+        entry: env RUSTDOCFLAGS=-Dwarnings cargo doc --no-deps --all-features --document-private-items
+        language: system
+        types_or: [rust, toml]
+        pass_filenames: false
