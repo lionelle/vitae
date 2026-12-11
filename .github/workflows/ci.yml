@@ -33,10 +33,26 @@ jobs:
       - name: Tests
         run: cargo test --locked --all-features
 
-      # Build step 3 adds the LaTeX job here: install texlive-xetex,
-      # texlive-latex-extra, latexmk, biber and fonts-libertinus, then run
-      # `cargo test --all-features --test latex -- --ignored`. Only that test
-      # file: the live-network test is also `#[ignore]`d and CI never runs it.
+  latex:
+    name: PDF builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned toolchain
+        run: rustup toolchain install
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+      # The PDF builds are `#[ignore]`d so a machine without TeX still has a
+      # fast test run. Only tests/latex.rs runs here: the live-network test
+      # is also `#[ignore]`d and CI never runs it.
+      - name: Install LaTeX and fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            texlive-xetex texlive-latex-recommended texlive-latex-extra \
+            latexmk fonts-libertinus
+      - name: LaTeX tests
+        run: cargo test --locked --all-features --test latex -- --ignored
 
   docs:
     name: rustdoc

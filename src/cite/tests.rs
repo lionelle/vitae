@@ -1,0 +1,161 @@
+//! Tests for citation and talk formatting.
+
+use super::*;
+use crate::date::Date;
+use crate::model::bib;
+use crate::rich::Style;
+
+/// The publications in a small `.bib`.
+fn pubs() -> Vec<Publication> {
+    let src = r"
+@inproceedings{p1,
+  title = {Does Spacing Help?}, author = {Ada Example and Jörg Müller and Lee Coauthor},
+  booktitle = {Proceedings of SIGCSE}, venueshort = {SIGCSE 2025}, date = {2025-02},
+  location = {Pittsburgh, PA}, eventdates = {Feb 26--Mar 1, 2025}, publisher = {ACM},
+  pages = {43--49}, doi = {10.1145/1}, award = {Best Paper, SIGCSE 2025},
+}
+@incollection{p2,
+  title = {Curricula}, author = {Sam Student and Ada Example}, booktitle = {The Handbook},
+  editor = {Pat Editor and Kim Editor}, publisher = {Example Press}, chapter = {9},
+  pages = {92--107}, year = {2026},
+}
+@article{p3,
+  title = {A Journal Article}, author = {Ada Example}, journal = {Journal of Examples},
+  volume = {12}, number = {3}, pages = {1--20}, year = {2018},
+}
+@inproceedings{p4,
+  title = {Quizzes at Scale}, author = {Ada Example}, booktitle = {Proc. V. 2},
+  pagetotal = {2}, year = {2024},
+}
+";
+    let parsed = bib::parse(src);
+    assert_eq!(parsed.problems, []);
+    parsed.publications
+}
+
+/// The name to bold.
+fn me() -> Vec<String> {
+    vec!["Ada Example".to_owned()]
+}
+
+#[test]
+fn test_full_proceedings_citation() {
+    let rich = citation(&pubs()[0], &me(), Length::Full);
+    assert_eq!(
+        rich.to_plain(),
+        "Best Paper, SIGCSE 2025. Ada Example, Jörg Müller, and Lee Coauthor. 2025. Does Spacing Help? \
+         In Proceedings of SIGCSE (SIGCSE 2025), Feb 26–Mar 1, 2025, Pittsburgh, PA. ACM, 43–49. \
+         https://doi.org/10.1145/1"
+    );
+    let styles: Vec<Style> = rich.0.iter().map(|s| s.style).collect();
+    assert_eq!(styles[0], Style::Award);
+    assert!(
+        rich.0
+            .iter()
+            .any(|s| s.style == Style::Strong && s.text == "Ada Example")
+    );
+    assert!(
+        rich.0
+            .iter()
+            .any(|s| s.style == Style::Emph && s.text == "Proceedings of SIGCSE")
+    );
+    assert_eq!(
+        rich.0.last().unwrap().url.as_deref(),
+        Some("https://doi.org/10.1145/1")
+    );
+}
+
+#[test]
+fn test_full_chapter_journal_and_page_count() {
+    let all = pubs();
+    let chapter = citation(&all[1], &me(), Length::Full).to_plain();
+    assert_eq!(
+        chapter,
+        "Sam Student and Ada Example. 2026. Curricula. In The Handbook, Pat Editor and Kim Editor (Eds.). \
+         Example Press, Chapter 9, 92–107."
+    );
+    let journal = citation(&all[2], &me(), Length::Full).to_plain();
+    assert_eq!(
+        journal,
+        "Ada Example. 2018. A Journal Article. Journal of Examples, 12, 3, 1–20."
+    );
+    let abstract_ = citation(&all[3], &me(), Length::Full).to_plain();
+    assert_eq!(
+        abstract_,
+        "Ada Example. 2024. Quizzes at Scale. In Proc. V. 2. 2 pages."
+    );
+}
+
+#[test]
+fn test_brief_citation_uses_short_venue() {
+    let all = pubs();
+    let brief = citation(&all[0], &me(), Length::Brief).to_plain();
+    assert_eq!(
+        brief,
+        "Best Paper, SIGCSE 2025. Ada Example, Jörg Müller, and Lee Coauthor. 2025. Does Spacing Help? SIGCSE 2025."
+    );
+    let brief = citation(&all[1], &me(), Length::Brief).to_plain();
+    assert_eq!(
+        brief,
+        "Sam Student and Ada Example. 2026. Curricula. The Handbook."
+    );
+}
+
+#[test]
+fn test_authors_lists_and_bolding() {
+    let names = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    assert_eq!(authors(&names(&["A"]), &[]).to_plain(), "A");
+    assert_eq!(authors(&names(&["A", "B"]), &[]).to_plain(), "A and B");
+    assert_eq!(
+        authors(&names(&["A", "B", "C", "D"]), &[]).to_plain(),
+        "A, B, C, and D"
+    );
+    assert_eq!(authors(&[], &[]).to_plain(), "");
+    let rich = authors(&names(&["A", "Me", "B"]), &names(&["Me", "M. E."]));
+    assert_eq!(
+        rich.0[1],
+        crate::rich::Span {
+            text: "Me".into(),
+            style: Style::Strong,
+            url: None
+        }
+    );
+}
+
+#[test]
+fn test_sentence_punctuation() {
+    assert_eq!(sentence("Why?"), "Why?");
+    assert_eq!(sentence("Wow!"), "Wow!");
+    assert_eq!(sentence("Done."), "Done.");
+    assert_eq!(sentence("Plain"), "Plain.");
+}
+
+/// A talk with optional speakers, quoting and `when`.
+fn a_talk(speakers: Option<&str>, quoted: bool, when: Option<&str>) -> Talk {
+    Talk {
+        id: "t".into(),
+        kind: "Keynote".into(),
+        speakers: speakers.map(str::to_owned),
+        title: "On Examples".into(),
+        quoted,
+        event: "Example Conf, Springfield".into(),
+        date: Date::parse("2026-03-15").unwrap(),
+        when: when.map(str::to_owned),
+        short: None,
+    }
+}
+
+#[test]
+fn test_talk_forms() {
+    let full = talk(&a_talk(Some("Example, Ada"), true, None));
+    assert_eq!(
+        full.to_plain(),
+        "Keynote: Example, Ada, “On Examples”, Example Conf, Springfield. March 15, 2026"
+    );
+    assert_eq!(full.0[0].style, Style::Strong);
+    let bare = talk(&a_talk(None, false, Some("Spring 2026")));
+    assert_eq!(
+        bare.to_plain(),
+        "Keynote: On Examples, Example Conf, Springfield. Spring 2026"
+    );
+}

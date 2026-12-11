@@ -6,6 +6,7 @@
 //! The binary is a thin shell over this library: [`cli`] parses arguments and
 //! dispatches, and everything with logic lives in the modules it calls.
 
+pub mod cite;
 pub mod cli;
 pub mod config;
 pub mod date;
@@ -17,6 +18,8 @@ pub mod init;
 pub mod model;
 pub mod problem;
 pub mod query;
+pub mod render;
+pub mod rich;
 pub mod schema;
 pub mod store;
 pub mod tools;

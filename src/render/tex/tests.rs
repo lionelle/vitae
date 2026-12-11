@@ -1,0 +1,104 @@
+//! Tests for TeX escaping and the template environment.
+
+use super::*;
+
+/// Renders `source` with `ctx` in the default environment.
+fn render(source: &str, ctx: minijinja::Value) -> String {
+    environment(None).unwrap().render_str(source, ctx).unwrap()
+}
+
+#[test]
+fn test_escape_every_special_character() {
+    assert_eq!(
+        escape(r"a&b%c$d#e_f{g}h~i^j\k"),
+        r"a\&b\%c\$d\#e\_f\{g\}h\textasciitilde{}i\textasciicircum{}j\textbackslash{}k"
+    );
+    assert_eq!(escape("Müller – “ok”"), "Müller – “ok”");
+}
+
+#[test]
+fn test_escape_url_keeps_url_characters() {
+    assert_eq!(
+        escape_url("https://a.com/x_y?q=1%20#top"),
+        r"https://a.com/x_y?q=1\%20\#top"
+    );
+}
+
+#[test]
+fn test_rich_to_tex_styles_and_links() {
+    let mut text = Rich::default();
+    text.award("Best & Brightest")
+        .plain(". ")
+        .strong("Ada")
+        .plain(" in ")
+        .emph("Venue_1")
+        .link("doi", "https://doi.org/10.1/a%b");
+    assert_eq!(
+        rich(&text),
+        r"\award{Best \& Brightest}. \textbf{Ada} in \emph{Venue\_1}\href{https://doi.org/10.1/a\%b}{doi}"
+    );
+}
+
+#[test]
+fn test_values_are_escaped_and_none_prints_nothing() {
+    let ctx = minijinja::context! { x => "50% & $5", n => minijinja::Value::from(()) };
+    assert_eq!(
+        render("[((( x )))][((( n )))][((( missing.deep )))]", ctx),
+        r"[50\% \& \$5][][]"
+    );
+}
+
+#[test]
+fn test_rich_filter_matches_rich_function() {
+    let mut text = Rich::default();
+    text.strong("Ada").plain(" & co").link("x", "https://x");
+    let ctx = minijinja::context! { r => minijinja::Value::from(minijinja::value::Serde(&text)) };
+    assert_eq!(render("((( r | rich )))", ctx), rich(&text));
+}
+
+#[test]
+fn test_safe_values_pass_through_and_tex_delimiters_are_literal() {
+    let ctx = minijinja::context! { t => minijinja::Value::from_safe_string(r"\textbf{x}".into()) };
+    assert_eq!(
+        render("{#1}{{a}}{%b%}((( t )))((= gone =))", ctx),
+        r"{#1}{{a}}{%b%}\textbf{x}"
+    );
+}
+
+#[test]
+fn test_block_tags_on_their_own_lines_leave_no_blank_lines() {
+    let ctx = minijinja::context! { items => vec!["a", "b"] };
+    assert_eq!(
+        render(
+            "x\n((* for i in items *))\n((( i )))\n((* endfor *))\ny\n",
+            ctx
+        ),
+        "x\na\nb\ny\n"
+    );
+}
+
+#[test]
+fn test_overrides_win_over_built_in_templates() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("long.tex.j2"), "mine").unwrap();
+    let env = environment(Some(dir.path().to_path_buf())).unwrap();
+    assert_eq!(
+        env.get_template("long.tex.j2").unwrap().render(()).unwrap(),
+        "mine"
+    );
+    assert!(
+        env.get_template("short.tex.j2")
+            .unwrap()
+            .source()
+            .contains("include \"cv.tex.j2\"")
+    );
+    assert!(env.get_template("nope.tex.j2").is_err());
+}
+
+#[test]
+fn test_every_built_in_template_parses() {
+    let env = environment(None).unwrap();
+    for (name, _) in BUILT_IN {
+        env.get_template(name).unwrap();
+    }
+}

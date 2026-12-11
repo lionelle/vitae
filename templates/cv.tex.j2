@@ -1,0 +1,150 @@
+((= Academic CV, long and short forms. Rendered by vitae with `doc` (see
+    src/render/model.rs). Values print TeX-escaped; the rich filter turns
+    styled text (citations, talks) into TeX. Delimiters: see src/render/tex.rs. =))
+((* macro bullets(items) *))
+((* if items *))
+\begin{itemize}
+((* for item in items *))
+  \item ((( item )))
+((* endfor *))
+\end{itemize}
+((* endif *))
+((* endmacro *))
+\documentclass[11pt]{article}
+\usepackage[letterpaper, top=0.75in, bottom=0.75in, left=0.85in, right=0.85in]{geometry}
+\usepackage{fontspec}
+\setmainfont{Libertinus Serif}
+\usepackage{xcolor}
+\definecolor{accent}{HTML}{1F2A33}
+\definecolor{muted}{HTML}{555555}
+\usepackage[colorlinks=true, urlcolor=accent, linkcolor=accent]{hyperref}
+\usepackage{enumitem}
+\setlist[itemize]{leftmargin=1.4em, itemsep=0.1em, topsep=0.15em, parsep=0pt, partopsep=0pt}
+\usepackage{titlesec}
+\titleformat{\section}{\color{accent}\bfseries\large}{}{0pt}{\MakeUppercase}[{\vspace{-0.2em}\color{accent}\titlerule[0.6pt]}]
+\titlespacing*{\section}{0pt}{1.0em}{0.55em}
+\usepackage{tabularx}
+\usepackage{lastpage}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[R]{\footnotesize\color{muted}((( doc.person.name ))) \textbar{} CV((* if doc.form == "short" *)) (short)((* endif *)) \textbar{} \thepage{} of \pageref*{LastPage}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+\hypersetup{pdftitle={((( doc.person.name ))) – CV}, pdfauthor={((( doc.person.name )))}}
+\newcommand{\award}[1]{\textcolor{accent}{\textbf{\MakeUppercase{#1}}}}
+\newcommand{\entry}[2]{\begin{tabularx}{\linewidth}{@{}X@{\hspace{1em}}r@{}}#1 & \textcolor{muted}{#2}\end{tabularx}\par\vspace{0.1em}}
+\newcommand{\subhead}[1]{\par\vspace{0.6em}{\color{accent}\bfseries #1}\par\vspace{0.3em}}
+
+\begin{document}
+
+\begin{tabularx}{\linewidth}{@{}X r@{}}
+{\fontsize{22}{26}\selectfont\bfseries\color{accent}((( doc.person.name )))}((* if doc.person.suffix *)){\large\color{muted}, ((( doc.person.suffix )))}((* endif *))
+((* for line in doc.person.headline *))
+\newline{\small\color{muted}((( line )))}
+((* endfor *))
+&
+{\small\begin{tabular}[b]{@{}r@{}}
+((* if doc.person.contact *))
+((* if doc.person.contact.phone *))((( doc.person.contact.phone ))) \\((* endif *))
+((* if doc.person.contact.email *))\href{mailto:((( doc.person.contact.email )))}{((( doc.person.contact.email )))} \\((* endif *))
+((* for line in doc.person.contact.address *))((( line ))) \\((* endfor *))
+((* endif *))
+((* if doc.person.website *))\href{((( doc.person.website.url )))}{((( doc.person.website.label )))} \\((* endif *))
+((* if doc.person.orcid *))\href{((( doc.person.orcid.url )))}{((( doc.person.orcid.label )))}((* endif *))
+\end{tabular}}
+\end{tabularx}
+
+((* for s in doc.sections *))
+\section{((( s.title )))}
+((* if s.kind == "education" *))
+((* for d in s.degrees *))
+\entry{\textbf{((( d.degree )))}, ((( d.field ))), ((( d.school )))}{((( d.date )))}
+((* if d.details *))
+{\small\begin{itemize}[label={}, leftmargin=1.2em, topsep=0pt]
+((* for line in d.details *))
+  \item ((( line )))
+((* endfor *))
+\end{itemize}}
+((* endif *))
+((* endfor *))
+((* if s.certifications *))
+\subhead{Certifications}
+((* for c in s.certifications *))
+\entry{((( c.title ))), ((( c.label )))}{((( c.when )))}
+((* endfor *))
+((* endif *))
+((* elif s.kind == "employment" *))
+((* for p in s.positions *))
+\entry{\textbf{((( p.title )))}\newline ((( p.place )))}{((( p.years )))}
+((( bullets(p.bullets) | safe )))
+\vspace{0.3em}
+((* endfor *))
+((* elif s.kind == "teaching" *))
+((* if s.summary *))
+{\small ((( s.summary )))((* if s.topics *))\\ \textbf{Teaching topics:} ((( s.topics )))((* endif *))\par}
+((* endif *))
+((* for school in s.schools *))
+((* if doc.form == "long" *))
+\subhead{((( school.school )))}
+((* for c in school.courses *))
+\textbf{((( c.title )))}\par
+((( bullets(c.details) | safe )))
+\vspace{0.25em}
+((* endfor *))
+((* else *))
+\entry{\textbf{((( school.school ))):} ((* for c in school.courses *))((( c.title )))((* if not loop.last *)); ((* endif *))((* endfor *))}{}
+((* endif *))
+((* endfor *))
+((* elif s.kind == "publications" *))
+\begin{itemize}[leftmargin=2.6em, labelwidth=2.2em, labelsep=0.4em, align=left, itemsep=0.4em]
+((* for p in s.items *))
+  \item[{\textcolor{muted}{[((( p.number )))]}}] ((( p.citation | rich )))
+((* endfor *))
+\end{itemize}
+((* elif s.kind == "presentations" *))
+((* for t in s.talks *))
+((( t | rich )))\par\vspace{0.45em}
+((* endfor *))
+((* if s.note *))
+{\small\itshape ((( s.note )))\par}
+((* endif *))
+((* elif s.kind == "advising" *))
+((* if s.note *))
+{\small ((( s.note )))\par}
+((* endif *))
+((( bullets(s.items) | safe )))
+((* elif s.kind == "grants" *))
+((* if s.note *))
+{\small\itshape ((( s.note )))\par\vspace{0.3em}}
+((* endif *))
+((* for g in s.items *))
+\entry{\textbf{((( g.title )))}}{((( g.when )))}
+((( bullets(g.details) | safe )))
+\vspace{0.3em}
+((* endfor *))
+((* elif s.kind == "service" *))
+((* for g in s.groups *))
+\subhead{((( g.group )))}
+((* for r in g.roles *))
+\entry{((( r.title )))}{((( r.when )))}
+((( bullets(r.details) | safe )))
+((* endfor *))
+((* endfor *))
+((* elif s.kind == "custom" *))
+((* for e in s.entries *))
+((* if s.layout == "categories" *))
+\textbf{((( e.label ))):} ((( e.title )))\par\vspace{0.2em}
+((* elif s.layout == "dated" *))
+\entry{\textbf{((( e.title )))}((* if e.label *))\newline ((( e.label )))((* endif *))}{((( e.when )))}
+((( bullets(e.details) | safe )))
+((* else *))
+\entry{((( e.title )))((* if e.label *)), ((( e.label )))((* endif *))}{((( e.when )))}
+((( bullets(e.details) | safe )))
+((* endif *))
+((* endfor *))
+((* endif *))
+((* endfor *))
+
+\end{document}

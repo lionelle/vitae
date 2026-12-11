@@ -1,0 +1,82 @@
+((= One-page résumé. Rendered by vitae with `doc` (see src/render/model.rs):
+    experience, user-defined sections marked `forms: [resume]`, education.
+    Delimiters: see src/render/tex.rs. =))
+((* macro bullets(items) *))
+((* if items *))
+\begin{itemize}
+((* for item in items *))
+  \item ((( item )))
+((* endfor *))
+\end{itemize}
+((* endif *))
+((* endmacro *))
+\documentclass[10pt]{article}
+\usepackage[letterpaper, margin=0.7in]{geometry}
+\usepackage{fontspec}
+\setmainfont{Libertinus Serif}
+\usepackage{xcolor}
+\definecolor{accent}{HTML}{1F2A33}
+\definecolor{muted}{HTML}{555555}
+\usepackage[colorlinks=true, urlcolor=accent]{hyperref}
+\usepackage{enumitem}
+\setlist[itemize]{leftmargin=1.3em, itemsep=0.05em, topsep=0.15em, parsep=0pt, partopsep=0pt}
+\usepackage{titlesec}
+\titleformat{\section}{\color{accent}\scshape\large}{}{0pt}{}[{\vspace{-0.2em}\color{accent}\titlerule[0.5pt]}]
+\titlespacing*{\section}{0pt}{0.9em}{0.45em}
+\usepackage{tabularx}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+\hypersetup{pdftitle={((( doc.person.name ))) – Résumé}, pdfauthor={((( doc.person.name )))}}
+\newcommand{\award}[1]{\textbf{#1}}
+\newcommand{\entry}[2]{\begin{tabularx}{\linewidth}{@{}X@{\hspace{1em}}r@{}}#1 & \textcolor{muted}{#2}\end{tabularx}\par}
+
+\begin{document}
+
+\begin{center}
+{\fontsize{24}{28}\selectfont\color{accent}((( doc.person.name )))}\par\vspace{0.25em}
+((* for line in doc.person.headline *))
+{\large ((( line )))}\par\vspace{0.2em}
+((* endfor *))
+((* if doc.person.contact_line *))
+{\small\color{muted}((( doc.person.contact_line | rich )))}
+((* endif *))
+\end{center}
+
+((* if doc.person.summary *))
+\section{Summary}
+((( doc.person.summary )))\par
+((* endif *))
+
+((* for s in doc.sections *))
+\section{((( s.title )))}
+((* if s.kind == "employment" *))
+((* for p in s.positions *))
+\entry{\textbf{((( p.title )))}}{((( p.years )))}
+{\itshape ((( p.place )))}\par
+((( bullets(p.bullets) | safe )))
+\vspace{0.45em}
+((* endfor *))
+((* elif s.kind == "education" *))
+((* for d in s.degrees *))
+\entry{\textbf{((( d.degree )))}, ((( d.field ))) \textemdash{} ((( d.school )))}{((( d.date )))}
+((* endfor *))
+((* for c in s.certifications *))
+\entry{((( c.title ))) \textemdash{} ((( c.label )))}{((( c.when )))}
+((* endfor *))
+((* elif s.kind == "custom" *))
+((* for e in s.entries *))
+((* if s.layout == "categories" *))
+\textbf{((( e.label ))):} ((( e.title )))\par\vspace{0.15em}
+((* elif s.layout == "dated" *))
+\entry{\textbf{((( e.title )))}((* if e.label *)) \textemdash{} ((( e.label )))((* endif *))}{((( e.when )))}
+((( bullets(e.details) | safe )))
+((* else *))
+\entry{((( e.title )))((* if e.label *)) \textemdash{} ((( e.label )))((* endif *))}{((( e.when )))}
+((( bullets(e.details) | safe )))
+((* endif *))
+((* endfor *))
+((* endif *))
+((* endfor *))
+
+\end{document}

@@ -1,0 +1,373 @@
+//! Tests for what each form keeps and how it orders sections.
+
+use super::*;
+use crate::model::bib;
+use crate::model::custom::CustomSection;
+
+/// The year the fixture's "recent" is measured from.
+const YEAR: i32 = 2026;
+
+/// The made-up fixture CV, publications included.
+fn cv() -> Cv {
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/website");
+    let imported = crate::import::from_website(&fixture).unwrap();
+    let mut cv = imported.cv;
+    cv.publications = bib::parse(&imported.bib).publications;
+    cv
+}
+
+/// The document for `form` of `cv` with default settings.
+fn doc(cv: &Cv, form: Form) -> Document {
+    doc_with(cv, &Settings::default(), form, None)
+}
+
+/// The document for `form` with these settings and contact details.
+fn doc_with(cv: &Cv, settings: &Settings, form: Form, private: Option<&Private>) -> Document {
+    document(&Inputs {
+        cv,
+        settings,
+        form,
+        year: YEAR,
+        private,
+    })
+}
+
+/// The kinds of the document's sections, in order (custom ones by title).
+fn kinds(doc: &Document) -> Vec<String> {
+    doc.sections
+        .iter()
+        .map(|block| match block {
+            Block::Custom { title, .. } => title.clone(),
+            other => serde_json::to_value(other).unwrap()["kind"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        })
+        .collect()
+}
+
+/// The block of `kind` in `doc`.
+fn block<'a>(doc: &'a Document, kind: &str) -> &'a Block {
+    doc.sections
+        .iter()
+        .find(|b| serde_json::to_value(b).unwrap()["kind"] == kind)
+        .unwrap()
+}
+
+/// A user-defined section for `forms`, placed after `after`.
+fn custom(name: &str, forms: Vec<Form>, after: Option<&str>) -> CustomSection {
+    let entry = crate::model::custom::CustomEntry {
+        label: Some("Languages".into()),
+        items: vec!["Rust".into(), "Python".into()],
+        ..Default::default()
+    };
+    CustomSection {
+        name: name.into(),
+        title: name.to_uppercase(),
+        layout: Layout::Categories,
+        forms,
+        after: after.map(str::to_owned),
+        site: true,
+        entries: vec![entry],
+    }
+}
+
+#[test]
+fn test_long_form_has_every_section_in_academic_order() {
+    let doc = doc(&cv(), Form::Long);
+    assert_eq!(kinds(&doc), ACADEMIC_ORDER);
+    let Block::Publications { items, title } = block(&doc, "publications") else {
+        panic!()
+    };
+    assert_eq!(title, "Publications");
+    let numbers: Vec<usize> = items.iter().map(|n| n.number).collect();
+    assert_eq!(numbers, [4, 3, 2, 1], "newest first, unreviewed left out");
+}
+
+#[test]
+fn test_long_form_details() {
+    let doc = doc(&cv(), Form::Long);
+    let Block::Education {
+        degrees,
+        certifications,
+        ..
+    } = block(&doc, "education")
+    else {
+        panic!()
+    };
+    assert_eq!(
+        degrees[0].details[0],
+        "Dissertation: “Spacing and Recall in Introductory Programming”"
+    );
+    assert_eq!(certifications.len(), 1);
+    let Block::Teaching {
+        summary, schools, ..
+    } = block(&doc, "teaching")
+    else {
+        panic!()
+    };
+    assert!(summary.is_some());
+    assert_eq!(
+        schools[0].courses[0].details.last().unwrap(),
+        "Taught: Fall 2023 (40 students); Spring 2024"
+    );
+    let Block::Service { groups, .. } = block(&doc, "service") else {
+        panic!()
+    };
+    assert_eq!(groups[0].roles[0].details, ["Meets monthly"]);
+}
+
+#[test]
+fn test_short_form_sections_positions_and_publications() {
+    let doc = doc(&cv(), Form::Short);
+    let expected = [
+        "education",
+        "employment",
+        "teaching",
+        "publications",
+        "presentations",
+        "service",
+    ];
+    assert_eq!(kinds(&doc), expected);
+    let Block::Employment { positions, title } = block(&doc, "employment") else {
+        panic!()
+    };
+    assert_eq!((title.as_str(), positions.len()), ("Current Positions", 1));
+    let Block::Publications { items, .. } = block(&doc, "publications") else {
+        panic!()
+    };
+    let texts: Vec<String> = items.iter().map(|n| n.citation.to_plain()).collect();
+    assert_eq!(
+        items.len(),
+        3,
+        "2018 journal is neither recent nor awarded: {texts:?}"
+    );
+}
+
+#[test]
+fn test_short_form_keeps_current_roles_without_notes() {
+    let doc = doc(&cv(), Form::Short);
+    let Block::Service { groups, .. } = block(&doc, "service") else {
+        panic!()
+    };
+    let roles: Vec<&Row> = groups.iter().flat_map(|g| &g.roles).collect();
+    let titles: Vec<&str> = roles.iter().map(|r| r.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        [
+            "(College) Curriculum Committee, Chair",
+            "(Community) Coding Club, Mentor"
+        ]
+    );
+    assert!(roles.iter().all(|r| r.details.is_empty()));
+}
+
+#[test]
+fn test_short_form_trims_bullets_and_teaching() {
+    let mut cv = cv();
+    cv.employment[0].bullets = (1..=5).map(|i| format!("b{i}")).collect();
+    let doc = doc(&cv, Form::Short);
+    let Block::Employment { positions, .. } = block(&doc, "employment") else {
+        panic!()
+    };
+    assert_eq!(positions[0].bullets, ["b1", "b2", "b3"]);
+    let Block::Teaching {
+        summary, schools, ..
+    } = block(&doc, "teaching")
+    else {
+        panic!()
+    };
+    assert_eq!(*summary, None);
+    assert!(
+        schools
+            .iter()
+            .flat_map(|s| &s.courses)
+            .all(|c| c.details.is_empty())
+    );
+    let Block::Education {
+        certifications,
+        degrees,
+        ..
+    } = block(&doc, "education")
+    else {
+        panic!()
+    };
+    assert_eq!(certifications.len(), 0);
+    assert!(degrees.iter().all(|d| d.details.is_empty()));
+}
+
+#[test]
+fn test_short_override_forces_entries_in_and_out() {
+    let mut cv = cv();
+    cv.employment[1].short = Some(true);
+    cv.employment[0].short = Some(false);
+    let doc = doc(&cv, Form::Short);
+    let Block::Employment { positions, .. } = block(&doc, "employment") else {
+        panic!()
+    };
+    assert_eq!(positions[0].title, "Instructor");
+}
+
+#[test]
+fn test_resume_form_order_and_contents() {
+    let mut cv = cv();
+    cv.profile.summary = Some("Builds things.".into());
+    cv.profile.location = Some("Springfield".into());
+    cv.custom.push(custom("skills", vec![Form::Resume], None));
+    cv.custom.push(custom("long-only", vec![Form::Long], None));
+    let private = Private {
+        email: Some("ada@example.com".into()),
+        ..Private::default()
+    };
+    let doc = doc_with(&cv, &Settings::default(), Form::Resume, Some(&private));
+    assert_eq!(kinds(&doc), ["employment", "SKILLS", "education"]);
+    let Block::Employment { positions, title } = block(&doc, "employment") else {
+        panic!()
+    };
+    assert_eq!((title.as_str(), positions.len()), ("Experience", 2));
+    assert_eq!(doc.person.summary.as_deref(), Some("Builds things."));
+    assert_eq!(
+        doc.person.contact_line.to_plain(),
+        "Springfield  |  ada@example.com  |  ada.example.com"
+    );
+    let Block::Education { certifications, .. } = block(&doc, "education") else {
+        panic!()
+    };
+    assert_eq!(certifications.len(), 1);
+}
+
+#[test]
+fn test_configured_order_and_custom_after() {
+    let mut cv = cv();
+    cv.custom
+        .push(custom("skills", vec![Form::Long], Some("teaching")));
+    cv.custom
+        .push(custom("extra", vec![Form::Long, Form::Short], None));
+    let mut settings = Settings::default();
+    settings.cv.order = vec!["talks".into(), "education".into(), "hobbies".into()];
+    let doc = doc_with(&cv, &settings, Form::Long, None);
+    assert_eq!(
+        kinds(&doc),
+        [
+            "presentations",
+            "education",
+            "employment",
+            "teaching",
+            "SKILLS",
+            "publications",
+            "advising",
+            "grants",
+            "service",
+            "EXTRA"
+        ]
+    );
+}
+
+#[test]
+fn test_empty_sections_are_left_out() {
+    let cv = Cv {
+        profile: crate::model::Profile {
+            name: "A".into(),
+            ..Default::default()
+        },
+        ..Cv::default()
+    };
+    let doc = doc(&cv, Form::Long);
+    assert_eq!(kinds(&doc), Vec::<String>::new());
+    assert_eq!(doc.person.headline, Vec::<String>::new());
+}
+
+#[test]
+fn test_person_header_links_and_headline() {
+    let mut cv = cv();
+    let doc = doc(&cv, Form::Long);
+    assert_eq!(
+        doc.person.headline,
+        ["Associate Teaching Professor, College of Computing"]
+    );
+    assert_eq!(
+        doc.person.website.as_ref().unwrap().label,
+        "ada.example.com"
+    );
+    assert_eq!(
+        doc.person.orcid.as_ref().unwrap().url,
+        "https://orcid.org/0000-0000-0000-0000"
+    );
+    assert_eq!(doc.person.contact, None);
+    assert_eq!(doc.person.summary, None, "the summary is for the résumé");
+    cv.profile.headline = Some("Professor".into());
+    assert_eq!(
+        doc_with(&cv, &Settings::default(), Form::Long, None)
+            .person
+            .headline,
+        ["Professor"]
+    );
+}
+
+#[test]
+fn test_resume_headline_falls_back_to_first_current_position() {
+    let mut cv = cv();
+    cv.employment[0].site = None;
+    let doc = doc(&cv, Form::Resume);
+    assert_eq!(
+        doc.person.headline,
+        ["Associate Teaching Professor, Example University"]
+    );
+    let academic = doc_with(&cv, &Settings::default(), Form::Long, None);
+    assert_eq!(academic.person.headline, Vec::<String>::new());
+}
+
+/// A dated custom entry: a membership since 2010.
+fn membership() -> CustomEntry {
+    CustomEntry {
+        title: Some("Member".into()),
+        org: Some("ACM".into()),
+        start: Some(crate::date::Date::Year(2010)),
+        details: vec!["d".into()],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn test_custom_row_dated_and_list() {
+    let row = custom_row(Layout::Dated, &membership());
+    let parts = (
+        row.title.as_str(),
+        row.label.as_deref(),
+        row.when.as_deref(),
+    );
+    assert_eq!(parts, ("Member", Some("ACM"), Some("2010 – Current")));
+    let dated = CustomEntry {
+        date: Some(crate::date::Date::Year(2012)),
+        ..membership()
+    };
+    assert_eq!(
+        custom_row(Layout::List, &dated).when.as_deref(),
+        Some("2012")
+    );
+}
+
+#[test]
+fn test_custom_row_categories() {
+    let skills = CustomEntry {
+        label: Some("L".into()),
+        items: vec!["a".into(), "b".into()],
+        ..Default::default()
+    };
+    let row = custom_row(Layout::Categories, &skills);
+    assert_eq!(
+        (row.title.as_str(), row.label.as_deref()),
+        ("a, b", Some("L"))
+    );
+}
+
+#[test]
+fn test_helpers() {
+    assert_eq!(strip_scheme("https://a.com/"), "a.com");
+    assert_eq!(strip_scheme("http://a.com/x"), "a.com/x");
+    assert_eq!(strip_scheme("a.com"), "a.com");
+    assert!(keep(Form::Long, Some(false), false));
+    assert!(!keep(Form::Short, Some(false), true));
+    assert!(keep(Form::Short, None, true));
+    assert_eq!(years(crate::date::Date::Year(2018), None), "2018 – Current");
+}

@@ -61,6 +61,8 @@ pub enum Form {
     Long,
     /// The two-page CV.
     Short,
+    /// The one-page résumé.
+    Resume,
 }
 
 /// An entry in a user-defined section. Which fields it needs depends on the
@@ -123,7 +125,7 @@ impl CustomSection {
         let mut check = Checker::new(&file, found);
         check.non_empty("", "title", &self.title);
         if self.forms.is_empty() {
-            check.error("", "forms", "must list at least one of long, short");
+            check.error("", "forms", "must list at least one of long, short, resume");
         }
         for entry in &self.entries {
             entry.check(self.layout, &mut check);
@@ -299,7 +301,7 @@ entries:
             problems(&s),
             [
                 "sections/e.yml title: must not be empty",
-                "sections/e.yml forms: must list at least one of long, short",
+                "sections/e.yml forms: must list at least one of long, short, resume",
             ]
         );
     }

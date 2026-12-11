@@ -23,6 +23,17 @@ pub struct Profile {
     /// Shown after the name on the CV (`Ph.D.`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suffix: Option<String>,
+    /// A one-line description under the name (`Senior Software Engineer`);
+    /// the CVs fall back to current positions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headline: Option<String>,
+    /// A short paragraph about you, for the résumé and the website.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    /// Where you are, as a résumé prints it (`Boston, MA`). Public; the
+    /// street address belongs in `private.yml`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
     /// ORCID iD, without the URL (`0000-0002-1825-0097`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub orcid: Option<String>,

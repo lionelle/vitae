@@ -16,7 +16,7 @@ use crate::model::{EntryView, Section};
 use crate::problem::Problem;
 use crate::query::{self, Filter, SectionSummary};
 use crate::store::Store;
-use crate::{init, schema, tools};
+use crate::{init, render, schema, tools};
 
 /// Keep a CV as data; render it, export it, and serve it over MCP.
 #[derive(Debug, Parser)]
@@ -52,6 +52,24 @@ pub enum Command {
     /// Create or list user-defined sections.
     #[command(subcommand)]
     Section(SectionCommand),
+    /// Render a CV to PDF (or TeX) with a template: long, short, resume, or your own.
+    Render(RenderArgs),
+}
+
+/// `vitae render`.
+#[derive(Debug, Args)]
+pub struct RenderArgs {
+    /// The template: `long`, `short`, `resume`, or one in `<data>/templates/`.
+    pub template: String,
+    /// Include phone, email and address from `private.yml`.
+    #[arg(long)]
+    pub contact: bool,
+    /// Where to write the file (default `<data>/out/`).
+    #[arg(long, value_name = "DIR")]
+    pub out: Option<PathBuf>,
+    /// Write the `.tex` and stop.
+    #[arg(long)]
+    pub tex_only: bool,
 }
 
 /// `vitae init`.
@@ -138,6 +156,7 @@ pub fn run(cli: &Cli, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
         Command::List(args) => run_list(&store, args, out),
         Command::Schema(args) => run_schema(&store, args, out),
         Command::Section(command) => run_section(&store, command, out),
+        Command::Render(args) => run_render(&store, args, out),
     }
 }
 
@@ -171,6 +190,21 @@ fn run_check(store: &Store, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
     }
     let entries: usize = query::overview(&loaded.cv).iter().map(|s| s.entries).sum();
     writeln!(out, "ok: {}, {warnings}", plural(entries, "entry"))?;
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `vitae render`.
+fn run_render(store: &Store, args: &RenderArgs, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
+    let loaded = store.load()?;
+    let options = render::Options {
+        template: args.template.clone(),
+        contact: args.contact,
+        out_dir: args.out.clone(),
+        tex_only: args.tex_only,
+        year: chrono::Datelike::year(&chrono::Local::now()),
+    };
+    let written = render::render(store, &loaded, &options)?;
+    writeln!(out, "Wrote {}", written.display())?;
     Ok(ExitCode::SUCCESS)
 }
 

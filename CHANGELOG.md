@@ -25,3 +25,13 @@ All notable changes to this project are documented here. The format follows
   `--json`), `vitae schema` (JSON Schema per file, referenced from each YAML
   file for editor completion) and `vitae section new|list`.
 - Atomic writes under a lock file shared by every command.
+- `vitae render <long|short|resume|NAME> [--contact] [--out DIR] [--tex-only]`:
+  minijinja templates to TeX, built with `latexmk -xelatex`. Built-in `long`
+  and `short` academic CVs (ported from the website's Typst CV) and a
+  one-page `resume`; `<data>/templates/NAME.tex.j2` overrides or adds one.
+  Every value is TeX-escaped; contact details appear only with `--contact`.
+- Citations formatted in Rust (bold self-name, awards, brief venue form for
+  the short CV), shared with the coming export.
+- Profile fields `headline`, `summary` and `location`, and a `resume` form for
+  user-defined sections.
+- Exit code 3 when an external tool fails (LaTeX errors are shown).

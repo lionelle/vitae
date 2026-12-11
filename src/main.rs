@@ -13,7 +13,16 @@ fn main() -> ExitCode {
         Ok(code) => code,
         Err(err) => {
             eprintln!("error: {err:#}");
-            ExitCode::FAILURE
+            exit_code(&err)
         }
+    }
+}
+
+/// 3 when an external program or service failed, else 1. (Usage errors exit
+/// with 2 from clap before `run` is called.)
+fn exit_code(err: &anyhow::Error) -> ExitCode {
+    match err.downcast_ref::<vitae::error::Error>() {
+        Some(vitae::error::Error::External { .. }) => ExitCode::from(3),
+        _ => ExitCode::FAILURE,
     }
 }

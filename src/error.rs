@@ -38,6 +38,15 @@ pub enum Error {
     #[error("{0}")]
     Usage(String),
 
+    /// An external program (latexmk, a web service) failed.
+    #[error("{tool} failed:\n{message}")]
+    External {
+        /// The program or service.
+        tool: String,
+        /// What it reported.
+        message: String,
+    },
+
     /// No entry in `section` has this id.
     #[error("no entry with id `{id}` in {section}")]
     NotFound {
