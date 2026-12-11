@@ -32,6 +32,7 @@ serde_norway = "0.9.42"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 toml = "1.2.3"
+ureq = "3.6.0"
 
 # Lints are declared here (rather than as inner attributes in source) so that
 # every target in the crate inherits the same policy. The pre-commit hook and CI

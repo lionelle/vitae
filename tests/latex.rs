@@ -115,3 +115,60 @@ fn test_special_characters_compile() {
         vitae(&data, &["render", template]);
     }
 }
+
+/// The `.bib` text vitae writes for new papers: doi.org's BibTeX, tidied,
+/// then an entry built from a service's record with TeX's special
+/// characters in it, after the academic sample's hand-written entries.
+fn written_bib() -> String {
+    use std::collections::HashSet;
+    use vitae::edit::fields::Fields;
+    use vitae::fetch::Work;
+    use vitae::model::bib::PubKind;
+
+    let sample = std::fs::read_to_string(project("samples/academic/publications.bib")).unwrap();
+    let fetched =
+        std::fs::read_to_string(project("tests/fixtures/http/doi-10.5555-2024.1001.bib")).unwrap();
+    let taken = HashSet::<String>::new();
+    let (text, _) =
+        vitae::edit::papers::add_bibtex(&sample, &fetched, &Fields::new(), &taken).unwrap();
+    let mut work = Work::new(PubKind::Journal, "Ünïcode & 100% {Braces} — Costs $5 #1");
+    work.authors = vec!["Šimić, Zoë".into(), "O'Brien, Seán".into()];
+    work.venue = Some("Journal of R&D_Studies".into());
+    work.date = vitae::date::Date::parse("2025-02").ok();
+    work.pages = Some("10–20".into());
+    work.openalex = Some("W1".into());
+    let fields = serde_json::from_value::<Fields>(serde_json::json!({"cvreview": "true"})).unwrap();
+    let built = work.to_entry("new").to_bibtex();
+    vitae::edit::papers::add_bibtex(&text, &built, &fields, &taken)
+        .unwrap()
+        .0
+}
+
+#[test]
+#[ignore = "needs latexmk, xelatex and biber"]
+fn test_written_bib_compiles_with_biber() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("refs.bib"), written_bib()).unwrap();
+    let tex = "\\documentclass{article}\n\\usepackage[backend=biber]{biblatex}\n\
+               \\addbibresource{refs.bib}\n\\begin{document}\n\\nocite{*}\n\
+               \\printbibliography\n\\end{document}\n";
+    std::fs::write(dir.path().join("refs.tex"), tex).unwrap();
+    let out = Command::new("latexmk")
+        .args([
+            "-xelatex",
+            "-interaction=nonstopmode",
+            "-halt-on-error",
+            "refs.tex",
+        ])
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    assert_pdf(&dir.path().join("refs.pdf"));
+    let log = std::fs::read_to_string(dir.path().join("refs.blg")).unwrap();
+    assert!(!log.contains("ERROR"), "{log}");
+}

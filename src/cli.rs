@@ -13,12 +13,13 @@ use crate::config::{self, DIR_VAR};
 use crate::date::Date;
 use crate::edit::fields::{Fields, Op, parse_assignment};
 use crate::edit::{self, Changed, NewSection};
+use crate::fetch::{Http, Web, Work};
 use crate::model::custom::{Form, Layout};
 use crate::model::{EntryView, Section};
 use crate::problem::plural;
 use crate::query::{self, Filter, SectionSummary};
 use crate::store::Store;
-use crate::{check, init, prompt, render, schema};
+use crate::{check, init, prompt, pubs, render, schema};
 
 /// Keep a CV as data; render it, export it, and serve it over MCP.
 #[derive(Debug, Parser)]
@@ -62,6 +63,36 @@ pub enum Command {
     End(EndArgs),
     /// Render a CV to PDF (or TeX) with a template: long, short, resume, or your own.
     Render(RenderArgs),
+    /// Import publications from OpenAlex.
+    #[command(subcommand)]
+    Pubs(PubsCommand),
+}
+
+/// `vitae pubs …`.
+#[derive(Debug, Subcommand)]
+pub enum PubsCommand {
+    /// Import an author's works from OpenAlex into publications.bib, each
+    /// marked `cvreview` until checked; works already there are skipped.
+    Import(ImportArgs),
+    /// Import every new work, asking nothing (for hooks and scripts).
+    Sync,
+}
+
+/// `vitae pubs import`.
+#[derive(Debug, Args)]
+pub struct ImportArgs {
+    /// The OpenAlex author id (default: `openalex` in profile.yml).
+    #[arg(long, value_name = "ID")]
+    pub openalex: Option<String>,
+    /// Only works published in this year or later.
+    #[arg(long, value_name = "YEAR")]
+    pub since: Option<i32>,
+    /// Pick the works to import from a list.
+    #[arg(long)]
+    pub select: bool,
+    /// Print the BibTeX that would be added, and write nothing.
+    #[arg(long)]
+    pub dry_run: bool,
 }
 
 /// `vitae add`.
@@ -76,6 +107,9 @@ pub struct AddArgs {
     /// Ask nothing: fail when a required field is missing.
     #[arg(long)]
     pub no_prompt: bool,
+    /// Add a paper by DOI: its BibTeX comes from doi.org (or Crossref).
+    #[arg(long, value_name = "DOI")]
+    pub doi: Option<String>,
 }
 
 /// `vitae edit`.
@@ -200,6 +234,15 @@ fn parse_enum<T: DeserializeOwned>(text: &str) -> Result<T, String> {
 /// Returns an error when the command fails; the binary prints it and exits
 /// non-zero.
 pub fn run(cli: &Cli, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
+    run_with(cli, out, &Web::default())
+}
+
+/// [`run`], with web requests made through `http`.
+///
+/// # Errors
+///
+/// As [`run`].
+pub fn run_with(cli: &Cli, out: &mut dyn Write, http: &dyn Http) -> anyhow::Result<ExitCode> {
     let dir = config::data_dir(cli.data.as_deref(), std::env::var_os(DIR_VAR).as_deref())?;
     let store = Store::new(dir);
     match &cli.command {
@@ -209,18 +252,84 @@ pub fn run(cli: &Cli, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
         Command::List(args) => run_list(&store, args, out),
         Command::Schema(args) => run_schema(&store, args, out),
         Command::Section(command) => run_section(&store, command, out),
-        Command::Add(args) => run_add(&store, args, out),
+        Command::Add(args) => run_add(&store, args, http, out),
         Command::Edit(args) => run_edit(&store, args, out),
         Command::End(args) => run_end(&store, args, out),
         Command::Render(args) => run_render(&store, args, out),
+        Command::Pubs(command) => run_pubs(&store, command, http, out),
     }
 }
 
+/// One line per imported work, then how many are left to review.
+fn print_imported(changed: &Changed, works: &[Work], out: &mut dyn Write) -> std::io::Result<()> {
+    for (key, work) in changed.ids.iter().zip(works) {
+        writeln!(out, "Added {key}: {}", pubs::label(work))?;
+    }
+    let count = plural(works.len(), "entry");
+    writeln!(
+        out,
+        "{count} to review: remove `cvreview` from each once checked"
+    )
+}
+
+/// Whether to ask questions: stdin and stderr are a terminal.
+fn interactive() -> bool {
+    std::io::stdin().is_terminal() && std::io::stderr().is_terminal()
+}
+
+/// `vitae pubs …`.
+fn run_pubs(
+    store: &Store,
+    command: &PubsCommand,
+    http: &dyn Http,
+    out: &mut dyn Write,
+) -> anyhow::Result<ExitCode> {
+    let (author, since, select, dry_run) = match command {
+        PubsCommand::Import(args) => (
+            args.openalex.as_deref(),
+            args.since,
+            args.select,
+            args.dry_run,
+        ),
+        PubsCommand::Sync => (None, None, false, false),
+    };
+    let candidates = pubs::candidates(store, http, author, since)?;
+    let found = candidates.len();
+    let mut works = pubs::new_works(candidates);
+    if select && interactive() {
+        works = pubs::select(&mut prompt::Terminal, works)?;
+    }
+    if works.is_empty() {
+        let found = plural(found, "work");
+        writeln!(
+            out,
+            "Nothing new: {found} on OpenAlex, all in publications.bib"
+        )?;
+    } else if dry_run {
+        write!(out, "{}", pubs::preview(store, http, &works)?)?;
+    } else {
+        print_imported(&pubs::import(store, http, &works)?, &works, out)?;
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 /// `vitae add`: asks for missing fields when run at a terminal.
-fn run_add(store: &Store, args: &AddArgs, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
+fn run_add(
+    store: &Store,
+    args: &AddArgs,
+    http: &dyn Http,
+    out: &mut dyn Write,
+) -> anyhow::Result<ExitCode> {
     let mut fields: Fields = args.set.iter().cloned().collect();
-    let interactive = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
-    if interactive && !args.no_prompt {
+    let asking = interactive() && !args.no_prompt;
+    if let Some(doi) = &args.doi {
+        if asking && fields.is_empty() {
+            prompt::ask_paper_extras(&mut prompt::Terminal, &mut fields)?;
+        }
+        let changed = edit::add_doi(store, http, &args.section, doi, fields)?;
+        return print_changed("Added", &changed, out);
+    }
+    if asking {
         let cv = store.load()?.cv;
         let required_only = !fields.is_empty();
         let ask = &mut prompt::Terminal;

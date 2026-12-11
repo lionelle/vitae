@@ -59,6 +59,9 @@ vitae --data samples/resume render resume --contact
 | `vitae add semester --set course=ID --set term="Fall 2026"` | Add a term to a course |
 | `vitae edit SECTION ID [--set F=V]… [--unset F]… [--push F=V]…` | Change an entry's fields |
 | `vitae end SECTION ID [--date DATE]` | End a position or service role (default: this year) |
+| `vitae add paper --doi DOI [--set venueshort=…]` | Add a paper by DOI: BibTeX from doi.org, or built from Crossref |
+| `vitae pubs import [--openalex ID] [--since YEAR] [--select] [--dry-run]` | Import your works from OpenAlex into `publications.bib` |
+| `vitae pubs sync` | The same, asking nothing: every new work |
 
 Sections take their names, aliases or singulars: `talk`, `paper`, `position`,
 `role`, `skill`. Values are text as typed, except `true`/`false` and YAML
@@ -68,7 +71,17 @@ role. Publications take their BibTeX field names (`booktitle`, `venueshort`,
 `award`, `cvshort`), plus `kind` (`conference`, `journal`, `abstract`, …),
 which sets the entry type, and `date`, written as `year`/`month`:
 `vitae add paper --set kind=journal --set title=… --set 'author=[Ada Example]'
---set date=2026`. Only that entry's text in `publications.bib` changes. Each change is checked like `vitae check` before anything is written,
+--set date=2026`. Only that entry's text in `publications.bib` changes.
+
+`pubs import` reads the works OpenAlex lists for the `openalex:` id in
+`profile.yml` (or `--openalex`). A work already in the `.bib` (same OpenAlex
+id, DOI, or title and year) is skipped, and the preprint and published
+versions of one paper count once. A new work's BibTeX comes from doi.org when
+it has a DOI, else from OpenAlex's record, and is marked `cvreview = {true}`:
+it stays out of the CVs, and `vitae check` lists it, until you have checked it
+and removed that line. OpenAlex answers without an account, but requests then
+share a small daily budget; a free key (`api_key` under `[openalex]` in
+`vitae.toml`) gives you your own. Each change is checked like `vitae check` before anything is written,
 and only the section's own file is rewritten.
 
 ## Rendering

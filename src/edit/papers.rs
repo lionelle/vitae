@@ -8,6 +8,8 @@ use std::collections::HashSet;
 use std::hash::BuildHasher;
 use std::path::Path;
 
+use biblatex::RawBibliography;
+
 use serde_json::Value;
 
 use super::fields::{Fields, Op};
@@ -39,11 +41,70 @@ pub fn add<S: BuildHasher + Clone>(
     fields: &Fields,
     taken: &HashSet<String, S>,
 ) -> Result<(String, String)> {
-    let mut entry = BibEntry::new("misc", "new");
-    let kind = fields
-        .get(KIND)
-        .map_or_else(|| Ok("other".into()), text_of)?;
-    set_kind(&mut entry, &kind)?;
+    complete(src, BibEntry::new("misc", "new"), fields, taken)
+}
+
+/// Adds the first entry of `bibtex` (fetched from doi.org, say), tidied,
+/// with `fields` set on it, to the `.bib` text `src`. It gets a key from the
+/// key scheme unless `fields` gives one. Returns the new text and the key.
+///
+/// # Errors
+///
+/// [`Error::Usage`] when `bibtex` holds no entry, and as [`add`].
+pub fn add_bibtex<S: BuildHasher + Clone>(
+    src: &str,
+    bibtex: &str,
+    fields: &Fields,
+    taken: &HashSet<String, S>,
+) -> Result<(String, String)> {
+    let raw = RawBibliography::parse(bibtex).map_err(|err| {
+        Error::Usage(format!(
+            "publications: the BibTeX does not parse: {}",
+            err.kind
+        ))
+    })?;
+    let first = raw.entries.first();
+    let first =
+        first.ok_or_else(|| Error::Usage("publications: the BibTeX has no entry".into()))?;
+    let mut entry = BibEntry::from_raw(bibtex, &first.v);
+    tidy(&mut entry);
+    complete(src, entry, fields, taken)
+}
+
+/// Adds each of `entries` (BibTeX, and fields to set on it) as
+/// [`add_bibtex`] does, keys avoiding `taken` and each other. Returns the
+/// new text and the keys, in order.
+///
+/// # Errors
+///
+/// As [`add_bibtex`], for the first entry that fails.
+pub fn add_all<S: BuildHasher + Clone>(
+    src: &str,
+    entries: &[(String, Fields)],
+    taken: &HashSet<String, S>,
+) -> Result<(String, Vec<String>)> {
+    let mut taken = taken.clone();
+    let mut text = src.to_owned();
+    let mut keys = Vec::new();
+    for (bibtex, fields) in entries {
+        let (added, key) = add_bibtex(&text, bibtex, fields, &taken)?;
+        text = added;
+        taken.insert(key.clone());
+        keys.push(key);
+    }
+    Ok((text, keys))
+}
+
+/// Sets `fields` on `entry`, gives it a key, and appends it to `src`.
+fn complete<S: BuildHasher + Clone>(
+    src: &str,
+    mut entry: BibEntry,
+    fields: &Fields,
+    taken: &HashSet<String, S>,
+) -> Result<(String, String)> {
+    if let Some(kind) = fields.get(KIND) {
+        set_kind(&mut entry, &text_of(kind)?)?;
+    }
     for (name, value) in fields.iter().filter(|(n, _)| *n != KIND && *n != KEY) {
         set(&mut entry, name, &text_of(value)?)?;
     }
@@ -52,6 +113,31 @@ pub fn add<S: BuildHasher + Clone>(
         None => key_for(&entry, taken)?,
     };
     Ok((entry::append(src, &entry.to_bibtex()), entry.key))
+}
+
+/// Tidies fetched BibTeX: entry type and field names in lowercase, a month
+/// as its number (doi.org writes `month=Mar`, a macro BibTeX does not
+/// know), and no `url` that only links the DOI.
+fn tidy(entry: &mut BibEntry) {
+    entry.entry_type.make_ascii_lowercase();
+    for (name, _) in &mut entry.fields {
+        name.make_ascii_lowercase();
+    }
+    if let Some(month) = entry.get("month").and_then(month_number) {
+        entry.set("month", &month.to_string());
+    }
+    if entry.get("url").is_some_and(|url| url.contains("doi.org/")) {
+        entry.remove("url");
+    }
+}
+
+/// The number of a month written as a name (`Mar`, `{March}`).
+fn month_number(raw: &str) -> Option<u8> {
+    let name = raw.trim_matches(['{', '}', '"']);
+    match Date::parse(&format!("{name} 2000")).ok()? {
+        Date::Named { month, .. } => Some(month),
+        _ => None,
+    }
 }
 
 /// A key for `entry` from the key scheme: first author, year, first title

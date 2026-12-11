@@ -13,6 +13,14 @@ All notable changes to this project are documented here. The format follows
   `vitae edit <section> <id> --set/--unset/--push`, and `vitae end`. Section
   names also take singulars (`talk`, `paper`, `position`). Each change is
   validated before it is written and rewrites only its own file.
+- `vitae add paper --doi DOI`: BibTeX from doi.org by content negotiation,
+  or built from Crossref's metadata when doi.org has none; refused when the
+  DOI is already in the `.bib`.
+- `vitae pubs import [--openalex ID] [--since YEAR] [--select] [--dry-run]`
+  and `vitae pubs sync`: an author's works from OpenAlex into the `.bib`,
+  skipping works already there (by OpenAlex id, DOI, or title and year),
+  merging preprint and published versions, and marking each new entry
+  `cvreview`. `vitae.toml` takes an optional OpenAlex `api_key`.
 - Publications can be added and edited too (`vitae add paper`, `vitae edit
   papers KEY`), by BibTeX field name plus `kind` and `date`; the change
   replaces only that entry's text in `publications.bib`.

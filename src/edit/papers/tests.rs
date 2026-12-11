@@ -112,3 +112,69 @@ fn test_text_of_values() {
     assert!(text_of(&json!({"a": 1})).is_err());
     assert!(text_of(&json!([{"a": 1}])).is_err());
 }
+
+/// doi.org's BibTeX for the recorded conference paper.
+fn fetched() -> String {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/http/doi-10.5555-2024.1001.bib"
+    );
+    std::fs::read_to_string(path).unwrap()
+}
+
+#[test]
+fn test_add_bibtex_tidies_fetched_entry() {
+    let extras = object(json!({"venueshort": "ECCE 2024", "award": "Best Paper"}));
+    let (text, key) = add_bibtex(SRC, &fetched(), &extras, &HashSet::<String>::new()).unwrap();
+    assert_eq!(key, "example2024testing");
+    let added = &text[SRC.trim_end().len()..];
+    assert!(
+        added.starts_with("\n\n@inproceedings{example2024testing,\n"),
+        "{added}"
+    );
+    for gone in ["DOI", "url", "Mar"] {
+        assert!(!added.contains(gone), "{gone} in {added}");
+    }
+    let parsed = bib::parse(&text);
+    assert_eq!(parsed.problems, []);
+    let paper = &parsed.publications[1];
+    assert_eq!(paper.date, Date::parse("2024-03").unwrap());
+    assert_eq!(paper.doi.as_deref(), Some("10.5555/2024.1001"));
+    assert_eq!(
+        (paper.venue_short.as_deref(), paper.award.as_deref()),
+        (Some("ECCE 2024"), Some("Best Paper"))
+    );
+    assert_eq!(paper.pages.as_deref(), Some("101–107"));
+}
+
+#[test]
+fn test_add_bibtex_kind_override_and_bad_input() {
+    let kind = object(json!({"kind": "abstract"}));
+    let (text, _) = add_bibtex("", &fetched(), &kind, &HashSet::<String>::new()).unwrap();
+    assert_eq!(bib::parse(&text).publications[0].kind, PubKind::Abstract);
+    let none = add_bibtex(
+        "",
+        "no entries here",
+        &Fields::new(),
+        &HashSet::<String>::new(),
+    );
+    assert_eq!(
+        none.unwrap_err().to_string(),
+        "publications: the BibTeX has no entry"
+    );
+    let broken = add_bibtex(
+        "",
+        "@misc{x, title={",
+        &Fields::new(),
+        &HashSet::<String>::new(),
+    );
+    assert!(broken.unwrap_err().to_string().contains("does not parse"));
+}
+
+#[test]
+fn test_month_number_names_only() {
+    assert_eq!(month_number("Mar"), Some(3));
+    assert_eq!(month_number("{September}"), Some(9));
+    assert_eq!(month_number("3"), None);
+    assert_eq!(month_number("{3}"), None);
+}

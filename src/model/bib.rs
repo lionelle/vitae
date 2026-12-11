@@ -446,6 +446,16 @@ pub fn doi_key(doi: &str) -> String {
     bare_doi(doi).to_ascii_lowercase()
 }
 
+/// The publication in `publications` with DOI `doi`, compared without
+/// prefixes and case.
+#[must_use]
+pub fn with_doi<'a>(publications: &'a [Publication], doi: &str) -> Option<&'a Publication> {
+    let key = doi_key(doi);
+    publications
+        .iter()
+        .find(|p| p.doi.as_deref().is_some_and(|d| doi_key(d) == key))
+}
+
 impl Entry for Publication {
     entry_id!(key);
     fn id_base(&self) -> String {

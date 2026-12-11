@@ -212,3 +212,55 @@ fn test_add_publication_refuses_duplicate_key_and_leaves_file() {
     assert!(err.contains("dup"), "{err}");
     assert_eq!(read(&store, "publications.bib"), before);
 }
+
+#[test]
+fn test_add_doi_fetches_then_refuses_it_again_without_asking() {
+    use crate::fetch::recorded::Recorded;
+    let (_dir, store) = folder();
+    let http = Recorded::example_author();
+    let venue = object(serde_json::json!({"venueshort": "ECCE 2024"}));
+    let changed = add_doi(&store, &http, "papers", "10.5555/2024.1001", venue).unwrap();
+    assert_eq!(changed.ids, ["example2024testing"]);
+    let asked = http.asked.borrow().len();
+    let again = add_doi(
+        &store,
+        &http,
+        "papers",
+        "doi:10.5555/2024.1001",
+        Fields::new(),
+    );
+    let err = again.unwrap_err().to_string();
+    let expected = "publications: 10.5555/2024.1001 is already there, as `example2024testing`";
+    assert_eq!(err, expected);
+    assert_eq!(http.asked.borrow().len(), asked);
+}
+
+#[test]
+fn test_add_doi_refuses_other_sections_and_unknown_dois() {
+    use crate::fetch::recorded::Recorded;
+    let (_dir, store) = folder();
+    let http = Recorded::default();
+    let talk = add_doi(&store, &http, "talks", "10.5555/x", Fields::new()).unwrap_err();
+    assert_eq!(
+        talk.to_string(),
+        "a DOI adds a paper, not an entry in presentations"
+    );
+    let missing = add_doi(&store, &http, "papers", "10.5555/none", Fields::new()).unwrap_err();
+    assert!(matches!(missing, Error::External { .. }), "{missing}");
+}
+
+#[test]
+fn test_add_bibtex_refuses_a_doi_added_twice_in_one_change() {
+    let (_dir, store) = folder();
+    let entry = "@misc{x, title={T}, author={A B}, year={2020}, doi={10.1/X}}";
+    let other = "@misc{y, title={U}, author={A B}, year={2021}, doi={10.1/x}}";
+    let entries = vec![
+        (entry.to_owned(), Fields::new()),
+        (other.to_owned(), Fields::new()),
+    ];
+    let err = add_bibtex(&store, entries).unwrap_err().to_string();
+    assert!(err.contains("10.1/x is already there"), "{err}");
+    assert!(!store.path("publications.bib").exists());
+    let yaml = change(&store, "talks", Edit::AddBibtex(vec![])).unwrap_err();
+    assert_eq!(yaml.to_string(), "presentations: BibTeX is for papers");
+}

@@ -53,7 +53,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             texlive-xetex texlive-latex-recommended texlive-latex-extra \
-            latexmk lmodern fonts-lmodern texlive-fonts-recommended
+            latexmk lmodern fonts-lmodern texlive-fonts-recommended \
+            biber texlive-bibtex-extra
       - name: LaTeX tests
         run: cargo test --locked --all-features --test latex -- --ignored
 

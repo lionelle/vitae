@@ -400,3 +400,61 @@ fn test_add_and_edit_a_paper() {
     assert_eq!(views[0]["entry"]["venue_short"], "JT");
     assert_eq!(views[0]["entry"]["venue"], serde_json::Value::Null);
 }
+
+/// Runs `vitae --data <dir> args…` (split at `;`) with web requests
+/// answered by the recorded example author; returns the output.
+fn with_web(dir: &std::path::Path, args: &str) -> String {
+    let data = dir.to_string_lossy().into_owned();
+    let mut full = vec!["--data", data.as_str()];
+    full.extend(args.split(';'));
+    let mut out = Vec::new();
+    let http = crate::fetch::recorded::Recorded::example_author();
+    let code = run_with(&parse(&full), &mut out, &http).unwrap();
+    assert_eq!(code, ExitCode::SUCCESS, "{args}");
+    String::from_utf8(out).unwrap()
+}
+
+#[test]
+fn test_pubs_import_dry_run_then_import_then_nothing_new() {
+    let dir = imported();
+    let dry = with_web(dir.path(), "pubs;import;--openalex;A5000000001;--dry-run");
+    assert_eq!(dry.matches("cvreview").count(), 5, "{dry}");
+    let (_, list) = vitae(dir.path(), &["list"]);
+    assert_eq!(count(&list, "publications"), Some(5));
+    let out = with_web(dir.path(), "pubs;import;--openalex;A5000000001;--select");
+    assert!(
+        out.starts_with("Added example2024testing: Testing Things at Scale, Proceedings"),
+        "{out}"
+    );
+    assert!(
+        out.ends_with("5 entries to review: remove `cvreview` from each once checked\n"),
+        "{out}"
+    );
+    let again = with_web(dir.path(), "pubs;import;--openalex;A5000000001");
+    assert_eq!(
+        again,
+        "Nothing new: 5 works on OpenAlex, all in publications.bib\n"
+    );
+    let (_, check) = vitae(dir.path(), &["check"]);
+    assert!(check.ends_with("ok: 24 entries, 6 warnings\n"), "{check}");
+}
+
+#[test]
+fn test_pubs_sync_uses_profile_id_and_add_doi() {
+    let dir = tempfile::tempdir().unwrap();
+    ok(dir.path(), "init;--name;Ada Example");
+    let profile = dir.path().join("profile.yml");
+    let text = std::fs::read_to_string(&profile).unwrap();
+    std::fs::write(&profile, format!("{text}openalex: A5000000001\n")).unwrap();
+    let added = with_web(
+        dir.path(),
+        "add;paper;--no-prompt;--doi;10.5555/2024.1001;--set;award=Best Paper",
+    );
+    assert_eq!(added, "Added example2024testing to publications.bib\n");
+    let out = with_web(dir.path(), "pubs;sync");
+    assert!(!out.contains("example2024testing"), "{out}");
+    assert!(
+        out.ends_with("4 entries to review: remove `cvreview` from each once checked\n"),
+        "{out}"
+    );
+}

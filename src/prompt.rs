@@ -262,6 +262,20 @@ fn paper_questions() -> Vec<Question> {
     std::iter::once(kind).chain(fields).collect()
 }
 
+/// Asks for the fields a paper fetched by DOI does not bring: its venue's
+/// short name and an award.
+///
+/// # Errors
+///
+/// When a question cannot be asked.
+pub fn ask_paper_extras(ask: &mut dyn Ask, fields: &mut Fields) -> Result<()> {
+    let extras = paper_questions().into_iter();
+    let extras: Vec<Question> = extras
+        .filter(|q| ["venueshort", "award"].contains(&q.field.as_str()))
+        .collect();
+    interview(ask, &extras, fields, false)
+}
+
 /// Asks which course a semester is for, unless `fields` names one.
 fn pick_course(ask: &mut dyn Ask, cv: &Cv, fields: &mut Fields) -> Result<()> {
     if fields.contains_key(COURSE) || cv.teaching.is_empty() {

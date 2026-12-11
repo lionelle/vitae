@@ -102,8 +102,14 @@ goes through the same validation and fires the same hooks.
   file), `fields.rs` (`--set`/`--unset`/`--push` applied through an entry's
   JSON form), `entries.rs` (add/update/end for every YAML section through one
   generic `dispatch`), `papers.rs` (the same for `.bib` entries, spliced in
-  as text through `model/bib/entry.rs`). `src/prompt.rs` asks for fields, driven by each entry
-  type's JSON Schema; `fetch.rs` comes later in step 4.
+  as text through `model/bib/entry.rs`).
+- `src/fetch/` — the web: the `Http` trait (`Web` in use, `recorded::Recorded`
+  in tests, replaying `tests/fixtures/http/`), doi.org and `crossref.rs` for a
+  DOI, `openalex.rs` for an author's works; both map to one `Work`.
+- `src/pubs.rs` — `pubs import`/`sync`: match works to the `.bib`, import the
+  new ones marked `cvreview`.
+- `src/prompt.rs` — questions for `vitae add`, generated from each entry
+  type's JSON Schema, behind the `Ask` trait (`Terminal` is dialoguer).
 - `src/rich.rs`, `src/cite.rs` — styled text; citations and talks for the
   CVs and the export.
 - `src/latex.rs` — TeX's special characters, shared by templates and BibTeX.
@@ -127,7 +133,8 @@ it. Hook output, logs and prompts go to stderr.
 cargo build
 cargo run -- --help
 memcap cargo test --all-features
-memcap cargo test --all-features --test latex -- --ignored   # real PDFs, samples included
+memcap cargo test --all-features --test latex -- --ignored   # real PDFs (and biber), samples included
+memcap cargo test --all-features --test live -- --ignored    # the real doi.org/Crossref/OpenAlex; never in CI
 cargo lint                                       # clippy, -D warnings
 cargo fmt-check
 RUSTDOCFLAGS="-D warnings" cargo doc-private     # rustdoc, private items included

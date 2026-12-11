@@ -36,8 +36,12 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 #          "presentations", "advising", "grants", "service"]
 
 [openalex]
-# Sent with OpenAlex requests to use its faster "polite pool".
+# Sent with OpenAlex requests (`vitae pubs import`). Without an API key,
+# requests share a small free daily budget; a free key from
+# https://openalex.org/settings/api has its own. Keep this file private if
+# you set one.
 # email = "you@example.com"
+# api_key = "..."
 
 # Commands to run after a change. Each gets VITAE_EVENT, VITAE_SECTION,
 # VITAE_ID and VITAE_DIR. A failing hook is reported; the change stays.
@@ -164,6 +168,9 @@ pub struct OpenAlexSettings {
     /// Contact email for OpenAlex's polite pool.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub email: Option<String>,
+    /// An OpenAlex API key, for a daily budget of your own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_key: Option<String>,
 }
 
 /// A command to run after some events.

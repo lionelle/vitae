@@ -13,6 +13,7 @@ use serde_json::Value;
 
 use crate::date::Date;
 use crate::error::{Error, Result};
+use crate::fetch::{self, Http};
 use crate::model::custom::{CustomSection, Form, Layout, check_name, long_only};
 use crate::model::{Cv, Section, bib};
 use crate::problem::Problem;
@@ -93,10 +94,64 @@ pub fn add_semester(store: &Store, course: &str, offering: Fields) -> Result<Cha
     update(store, Section::Teaching.name(), course, &[push])
 }
 
-/// A change to one entry.
+/// Adds the publication with DOI `doi` to `section` (which must be the
+/// publications): its BibTeX from doi.org, or built from Crossref's
+/// metadata, with `fields` (`kind`, `venueshort`, `award`, …) set on it.
+///
+/// # Errors
+///
+/// [`Error::Usage`] when `section` is not the publications or the DOI is
+/// already there, [`Error::External`] when neither service has it, and
+/// otherwise as [`add`].
+pub fn add_doi(
+    store: &Store,
+    http: &dyn Http,
+    section: &str,
+    doi: &str,
+    fields: Fields,
+) -> Result<Changed> {
+    let cv = store.load()?.cv;
+    let parsed = Section::parse(section, &cv)?;
+    if parsed != Section::Publications {
+        return Err(Error::Usage(format!(
+            "a DOI adds a paper, not an entry in {parsed}"
+        )));
+    }
+    if let Some(found) = bib::with_doi(&cv.publications, doi) {
+        return Err(doi_taken(doi, &found.key));
+    }
+    let bibtex = fetch::doi_bibtex(http, doi)?;
+    add_bibtex(store, vec![(bibtex, fields)])
+}
+
+/// Adds publications from BibTeX (fetched, say), each with fields to set on
+/// it, in one change.
+///
+/// # Errors
+///
+/// As [`add`]; nothing is written unless every entry is good.
+pub fn add_bibtex(store: &Store, entries: Vec<(String, Fields)>) -> Result<Changed> {
+    change(
+        store,
+        Section::Publications.name(),
+        Edit::AddBibtex(entries),
+    )
+}
+
+/// The error for adding a DOI that is already there.
+fn doi_taken(doi: &str, key: &str) -> Error {
+    Error::Usage(format!(
+        "publications: {} is already there, as `{key}`",
+        bib::bare_doi(doi)
+    ))
+}
+
+/// A change to the entries of one section.
 enum Edit<'a> {
     /// A new entry from these fields.
     Add(Fields),
+    /// New publications from BibTeX, each with fields to set on it.
+    AddBibtex(Vec<(String, Fields)>),
     /// These changes to the entry with this id.
     Update(&'a str, &'a [Op]),
     /// Setting this entry's `end` to this date.
@@ -109,17 +164,17 @@ fn change(store: &Store, section: &str, edit: Edit<'_>) -> Result<Changed> {
     let lock = store.lock()?;
     let mut loaded = store.load()?;
     let section = Section::parse(section, &loaded.cv)?;
-    let id = if section == Section::Publications {
+    let ids = if section == Section::Publications {
         change_bib(store, &lock, &mut loaded, edit)?
     } else {
         let id = apply(&mut loaded.cv, &section, edit)?;
         loaded.validate()?;
         store.save_file(&lock, &loaded.cv, &section.file())?;
-        id
+        vec![id]
     };
     Ok(Changed {
         section: section.name().to_owned(),
-        ids: vec![id],
+        ids,
         files: vec![section.file()],
     })
 }
@@ -129,12 +184,11 @@ fn change(store: &Store, section: &str, edit: Edit<'_>) -> Result<Changed> {
 fn apply(cv: &mut Cv, section: &Section, edit: Edit<'_>) -> Result<String> {
     match edit {
         Edit::Add(fields) => entries::add(cv, section, fields),
+        Edit::AddBibtex(_) => Err(Error::Usage(format!("{section}: BibTeX is for papers"))),
         Edit::Update(id, ops) => entries::update(cv, section, id, ops),
         Edit::End(id, date) => {
-            if !entries::field_names(cv, section)?
-                .iter()
-                .any(|f| f == "end")
-            {
+            let names = entries::field_names(cv, section)?;
+            if !names.iter().any(|f| f == "end") {
                 return Err(no_end(section));
             }
             entries::update(cv, section, id, &[Op::Set("end".into(), date)])
@@ -148,31 +202,71 @@ fn no_end(section: &Section) -> Error {
 }
 
 /// Makes the change to `publications.bib`, checks the whole folder with
-/// it, writes it, and returns the entry's key.
-fn change_bib(store: &Store, lock: &Lock, loaded: &mut Loaded, edit: Edit<'_>) -> Result<String> {
-    let path = store.path(bib::FILE);
-    let src = crate::fsutil::read_optional(&path)?.unwrap_or_default();
-    let (text, key) = match edit {
+/// it, writes it, and returns the keys of the entries it added or changed.
+fn change_bib(
+    store: &Store,
+    lock: &Lock,
+    loaded: &mut Loaded,
+    edit: Edit<'_>,
+) -> Result<Vec<String>> {
+    let src = crate::fsutil::read_optional(&store.path(bib::FILE))?.unwrap_or_default();
+    let taken: HashSet<String> = loaded
+        .cv
+        .publications
+        .iter()
+        .map(|p| p.key.clone())
+        .collect();
+    let (text, keys) = match edit {
         Edit::Add(fields) => {
-            let keys = loaded.cv.publications.iter().map(|p| p.key.clone());
-            papers::add(&src, &fields, &keys.collect::<HashSet<_>>())?
+            let (text, key) = papers::add(&src, &fields, &taken)?;
+            (text, vec![key])
         }
-        Edit::Update(key, ops) => (papers::update(&src, key, ops)?, key.to_owned()),
+        Edit::AddBibtex(entries) => papers::add_all(&src, &entries, &taken)?,
+        Edit::Update(key, ops) => (papers::update(&src, key, ops)?, vec![key.to_owned()]),
         Edit::End(..) => return Err(no_end(&Section::Publications)),
     };
-    let parsed = bib::parse(&text);
+    loaded.cv.publications = read_bib(&text)?;
+    refuse_repeated_dois(&loaded.cv.publications, &keys)?;
+    loaded.validate()?;
+    store.write_text(lock, bib::FILE, &text)?;
+    Ok(keys)
+}
+
+/// The publications in the `.bib` text `text`.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] listing what does not read.
+fn read_bib(text: &str) -> Result<Vec<bib::Publication>> {
+    let parsed = bib::parse(text);
     let errors: Vec<Problem> = parsed
         .problems
         .into_iter()
         .filter(Problem::is_error)
         .collect();
-    if !errors.is_empty() {
-        return Err(Error::Invalid(errors));
+    if errors.is_empty() {
+        Ok(parsed.publications)
+    } else {
+        Err(Error::Invalid(errors))
     }
-    loaded.cv.publications = parsed.publications;
-    loaded.validate()?;
-    store.write_text(lock, bib::FILE, &text)?;
-    Ok(key)
+}
+
+/// Fails when a publication among `keys` has the DOI of another one.
+fn refuse_repeated_dois(publications: &[bib::Publication], keys: &[String]) -> Result<()> {
+    for publication in publications.iter().filter(|p| keys.contains(&p.key)) {
+        let Some(doi) = publication.doi.as_deref().map(bib::doi_key) else {
+            continue;
+        };
+        let same = |p: &&bib::Publication| p.doi.as_deref().map(bib::doi_key) == Some(doi.clone());
+        let other = publications
+            .iter()
+            .filter(|p| p.key != publication.key)
+            .find(same);
+        if let Some(other) = other {
+            return Err(doi_taken(&doi, &other.key));
+        }
+    }
+    Ok(())
 }
 
 /// Rewrites every YAML file in canonical form, writing ids for entries that
