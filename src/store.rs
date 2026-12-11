@@ -27,8 +27,9 @@ use crate::problem::Problem;
 /// The lock file, inside the data folder.
 pub const LOCK_FILE: &str = ".vitae.lock";
 
-/// The YAML files vitae reads at the top of a data folder.
-const YAML_FILES: [&str; 8] = [
+/// The YAML files of the CV at the top of a data folder (`private.yml` is
+/// read separately).
+const CV_FILES: [&str; 7] = [
     profile::FILE,
     employment::FILE,
     teaching::FILE,
@@ -36,7 +37,6 @@ const YAML_FILES: [&str; 8] = [
     service::FILE,
     advising::FILE,
     grants::FILE,
-    private::FILE,
 ];
 
 /// A data folder.
@@ -55,6 +55,28 @@ pub struct Loaded {
     pub settings: Settings,
     /// Errors and warnings, in the order found.
     pub problems: Vec<Problem>,
+}
+
+impl Loaded {
+    /// Checks the CV and settings again, after a change made in memory and
+    /// before it is written.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] listing every error.
+    pub fn validate(&self) -> Result<()> {
+        refuse_errors(&content_problems(&self.cv, &self.settings, &[]))
+    }
+}
+
+/// [`Error::Invalid`] with the errors among `problems`, if there are any.
+fn refuse_errors(problems: &[Problem]) -> Result<()> {
+    let errors: Vec<Problem> = problems.iter().filter(|p| p.is_error()).cloned().collect();
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(Error::Invalid(errors))
+    }
 }
 
 /// Holds the data folder's lock until dropped. Every write takes one, so a
@@ -127,17 +149,8 @@ impl Store {
     /// warnings alone do not stop it.
     pub fn load(&self) -> Result<Loaded> {
         let loaded = self.diagnose();
-        let errors: Vec<Problem> = loaded
-            .problems
-            .iter()
-            .filter(|p| p.is_error())
-            .cloned()
-            .collect();
-        if errors.is_empty() {
-            Ok(loaded)
-        } else {
-            Err(Error::Invalid(errors))
-        }
+        refuse_errors(&loaded.problems)?;
+        Ok(loaded)
     }
 
     /// Reads `private.yml`, or `None` when there is none.
@@ -173,7 +186,7 @@ impl Store {
         };
         let top = names(&self.dir)
             .into_iter()
-            .filter(|name| !YAML_FILES.contains(&name.as_str()));
+            .filter(|name| !CV_FILES.contains(&name.as_str()) && name != private::FILE);
         let sections = names(&self.path(custom::DIR))
             .into_iter()
             .filter(|name| Path::new(name).extension().is_none_or(|ext| ext != "yml"));

@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `vitae add <section>` (asks for each field at a terminal, generated from the
+  entry's JSON Schema, or takes `--set field=value`), `vitae add semester`,
+  `vitae edit <section> <id> --set/--unset/--push`, and `vitae end`. Section
+  names also take singulars (`talk`, `paper`, `position`). Each change is
+  validated before it is written and rewrites only its own file.
 - Project scaffold: lint policy, pinned toolchain, pre-commit hooks, CI, and an
   empty `vitae` CLI with the global `--data` and `--no-hooks` flags.
 - The data model: `profile.yml`, `employment.yml`, `teaching.yml`,

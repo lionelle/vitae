@@ -149,7 +149,7 @@ impl CustomSection {
     /// The section's file, relative to the data folder.
     #[must_use]
     pub fn file(&self) -> String {
-        format!("{DIR}/{}.yml", self.name)
+        super::Section::Custom(self.name.clone()).file()
     }
 
     /// Records everything wrong with the section in `found`.

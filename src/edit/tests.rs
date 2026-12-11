@@ -1,0 +1,178 @@
+use super::*;
+use crate::edit::fields::object;
+
+/// A data folder with a profile and an employment entry without an id.
+fn folder() -> (tempfile::TempDir, Store) {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path());
+    std::fs::write(store.path("profile.yml"), "name: Ada Example\n").unwrap();
+    let employment = "- title: Engineer\n  org: Acme\n  start: 2020\n";
+    std::fs::write(store.path("employment.yml"), employment).unwrap();
+    (dir, store)
+}
+
+/// A request for a categories section called `name`.
+fn request(name: &str) -> NewSection {
+    NewSection {
+        name: name.into(),
+        title: "Skills".into(),
+        layout: Layout::Categories,
+        forms: vec![],
+        after: Some("teaching".into()),
+    }
+}
+
+#[test]
+fn test_format_writes_ids_then_is_idempotent() {
+    let (_dir, store) = folder();
+    let changed = format(&store).unwrap();
+    assert!(changed.contains(&"employment.yml".to_owned()));
+    let text = std::fs::read_to_string(store.path("employment.yml")).unwrap();
+    assert!(text.contains("id: engineer-2020"));
+    assert_eq!(format(&store).unwrap(), Vec::<String>::new());
+}
+
+#[test]
+fn test_format_refuses_folder_with_errors() {
+    let (_dir, store) = folder();
+    std::fs::write(store.path("grants.yml"), "items: 3\n").unwrap();
+    assert!(format(&store).is_err());
+    let text = std::fs::read_to_string(store.path("grants.yml")).unwrap();
+    assert_eq!(text, "items: 3\n");
+}
+
+#[test]
+fn test_format_missing_folder_says_init() {
+    let dir = tempfile::tempdir().unwrap();
+    let err = format(&Store::new(dir.path().join("x")))
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("vitae init"), "{err}");
+}
+
+#[test]
+fn test_new_section_creates_file_with_defaults() {
+    let (_dir, store) = folder();
+    let file = new_section(&store, request("skills")).unwrap();
+    assert_eq!(file, "sections/skills.yml");
+    let loaded = store.load().unwrap();
+    let section = &loaded.cv.custom[0];
+    assert_eq!(section.forms, [Form::Long]);
+    assert_eq!(section.after.as_deref(), Some("teaching"));
+}
+
+#[test]
+fn test_new_section_stores_canonical_after() {
+    let (_dir, store) = folder();
+    let talks = NewSection {
+        after: Some("Talks".into()),
+        ..request("skills")
+    };
+    new_section(&store, talks).unwrap();
+    let after = store.load().unwrap().cv.custom[0].after.clone();
+    assert_eq!(after.as_deref(), Some("presentations"));
+}
+
+#[test]
+fn test_new_section_refuses_taken_names_bad_names_and_bad_after() {
+    let (_dir, store) = folder();
+    new_section(&store, request("skills")).unwrap();
+    for (name, expected) in [
+        ("skills", "already a section `skills`"),
+        ("talks", "already a section `talks`"),
+        ("Bad Name", "not a section name"),
+    ] {
+        let err = new_section(&store, request(name)).unwrap_err().to_string();
+        assert!(err.contains(expected), "{err}");
+    }
+    let bad_after = NewSection {
+        after: Some("hobbies".into()),
+        ..request("tools")
+    };
+    assert!(new_section(&store, bad_after).is_err());
+}
+
+#[test]
+fn test_new_section_keeps_given_forms() {
+    let (_dir, store) = folder();
+    let both = NewSection {
+        forms: vec![Form::Short, Form::Resume],
+        ..request("skills")
+    };
+    new_section(&store, both).unwrap();
+    assert_eq!(
+        store.load().unwrap().cv.custom[0].forms,
+        [Form::Short, Form::Resume]
+    );
+}
+
+/// The text of `file` in `store`.
+fn read(store: &Store, file: &str) -> String {
+    std::fs::read_to_string(store.path(file)).unwrap()
+}
+
+#[test]
+fn test_add_writes_only_the_sections_file() {
+    let (_dir, store) = folder();
+    let talk = serde_json::json!({"type": "Panel", "title": "On Data", "event": "Expo", "date": "2025-04"});
+    let changed = add(&store, "talk", object(talk)).unwrap();
+    assert_eq!(
+        changed,
+        Changed {
+            section: "presentations".into(),
+            ids: vec!["data-2025".into()],
+            files: vec!["presentations.yml".into()],
+        }
+    );
+    assert!(read(&store, "presentations.yml").contains("id: data-2025"));
+    assert!(!read(&store, "employment.yml").contains("id:"));
+    assert_eq!(store.load().unwrap().cv.presentations.talks.len(), 1);
+}
+
+#[test]
+fn test_add_refuses_results_that_fail_check() {
+    let (_dir, store) = folder();
+    let blank = serde_json::json!({"title": "Dev", "org": " ", "start": 2021});
+    let err = add(&store, "positions", object(blank))
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("employment.yml"), "{err}");
+    assert!(!read(&store, "employment.yml").contains("Dev"));
+}
+
+#[test]
+fn test_update_and_end_change_one_entry() {
+    let (_dir, store) = folder();
+    let set = [Op::Set("location".into(), serde_json::json!("Boston"))];
+    update(&store, "employment", "engineer-2020", &set).unwrap();
+    end(&store, "jobs", "engineer-2020", Date::Year(2024)).unwrap();
+    let position = &store.load().unwrap().cv.employment[0];
+    assert_eq!(position.location.as_deref(), Some("Boston"));
+    assert_eq!(position.end, Some(Date::Year(2024)));
+    let err = end(&store, "employment", "engineer-2020", Date::Year(2019));
+    assert!(err.unwrap_err().to_string().contains("is before start"));
+}
+
+#[test]
+fn test_end_refuses_sections_without_end() {
+    let (_dir, store) = folder();
+    let err = end(&store, "education", "x", Date::Year(2020)).unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "education: entries have no end date to set"
+    );
+}
+
+#[test]
+fn test_add_semester_pushes_an_offering() {
+    let (_dir, store) = folder();
+    let course = "- title: Intro\n  school: Example U\n  cv_code: CS 1\n";
+    std::fs::write(store.path("teaching.yml"), course).unwrap();
+    let term = object(serde_json::json!({"term": "Fall 2026", "note": "online"}));
+    add_semester(&store, "cs-1", term).unwrap();
+    let bad = object(serde_json::json!({"term": "Autumn 2026"}));
+    assert!(add_semester(&store, "cs-1", bad).is_err());
+    let course = &store.load().unwrap().cv.teaching[0];
+    assert_eq!(course.offerings.len(), 1);
+    assert_eq!(course.offerings[0].note.as_deref(), Some("online"));
+}

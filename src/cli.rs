@@ -1,7 +1,7 @@
 //! Command-line interface: argument parsing, dispatch, and printing. No
 //! logic lives here beyond choosing what to call and how to show it.
 
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -10,13 +10,15 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::config::{self, DIR_VAR};
-use crate::edit::{self, NewSection};
+use crate::date::Date;
+use crate::edit::fields::{Fields, Op, parse_assignment};
+use crate::edit::{self, Changed, NewSection};
 use crate::model::custom::{Form, Layout};
 use crate::model::{EntryView, Section};
 use crate::problem::plural;
 use crate::query::{self, Filter, SectionSummary};
 use crate::store::Store;
-use crate::{check, init, render, schema};
+use crate::{check, init, prompt, render, schema};
 
 /// Keep a CV as data; render it, export it, and serve it over MCP.
 #[derive(Debug, Parser)]
@@ -52,8 +54,59 @@ pub enum Command {
     /// Create or list user-defined sections.
     #[command(subcommand)]
     Section(SectionCommand),
+    /// Add an entry: asks for its fields, or takes them all with --set.
+    Add(AddArgs),
+    /// Change an entry's fields.
+    Edit(EditArgs),
+    /// End an entry that has an end date (a position, a service role).
+    End(EndArgs),
     /// Render a CV to PDF (or TeX) with a template: long, short, resume, or your own.
     Render(RenderArgs),
+}
+
+/// `vitae add`.
+#[derive(Debug, Args)]
+pub struct AddArgs {
+    /// The section (`talk`, `position`, `service`, `skills`, …), or
+    /// `semester` to add a term to a course.
+    pub section: String,
+    /// A field, as `field=value`; repeat for more. A list is `[one, two]`.
+    #[arg(long, value_name = "FIELD=VALUE", value_parser = parse_assignment)]
+    pub set: Vec<(String, serde_json::Value)>,
+    /// Ask nothing: fail when a required field is missing.
+    #[arg(long)]
+    pub no_prompt: bool,
+}
+
+/// `vitae edit`.
+#[derive(Debug, Args)]
+pub struct EditArgs {
+    /// The section.
+    pub section: String,
+    /// The entry's id (see `vitae list <section>`).
+    pub id: String,
+    /// Set a field, as `field=value`.
+    #[arg(long, value_name = "FIELD=VALUE", value_parser = parse_assignment)]
+    pub set: Vec<(String, serde_json::Value)>,
+    /// Remove a field.
+    #[arg(long, value_name = "FIELD")]
+    pub unset: Vec<String>,
+    /// Append to a list field (`bullets`, `notes`, `offerings`, …), as
+    /// `field=value`.
+    #[arg(long, value_name = "FIELD=VALUE", value_parser = parse_assignment)]
+    pub push: Vec<(String, serde_json::Value)>,
+}
+
+/// `vitae end`.
+#[derive(Debug, Args)]
+pub struct EndArgs {
+    /// The section.
+    pub section: String,
+    /// The entry's id.
+    pub id: String,
+    /// The end date (default: this year).
+    #[arg(long, value_parser = Date::parse)]
+    pub date: Option<Date>,
 }
 
 /// `vitae render`.
@@ -156,8 +209,61 @@ pub fn run(cli: &Cli, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
         Command::List(args) => run_list(&store, args, out),
         Command::Schema(args) => run_schema(&store, args, out),
         Command::Section(command) => run_section(&store, command, out),
+        Command::Add(args) => run_add(&store, args, out),
+        Command::Edit(args) => run_edit(&store, args, out),
+        Command::End(args) => run_end(&store, args, out),
         Command::Render(args) => run_render(&store, args, out),
     }
+}
+
+/// `vitae add`: asks for missing fields when run at a terminal.
+fn run_add(store: &Store, args: &AddArgs, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
+    let mut fields: Fields = args.set.iter().cloned().collect();
+    let interactive = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
+    if interactive && !args.no_prompt {
+        let cv = store.load()?.cv;
+        let required_only = !fields.is_empty();
+        let ask = &mut prompt::Terminal;
+        prompt::ask_entry(ask, &cv, &args.section, &mut fields, required_only)?;
+    }
+    print_changed("Added", &edit::add(store, &args.section, fields)?, out)
+}
+
+/// `vitae edit`.
+fn run_edit(store: &Store, args: &EditArgs, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
+    let sets = args.set.iter().map(|(f, v)| Op::Set(f.clone(), v.clone()));
+    let unsets = args.unset.iter().map(|f| Op::Unset(f.clone()));
+    let pushes = args
+        .push
+        .iter()
+        .map(|(f, v)| Op::Push(f.clone(), v.clone()));
+    let ops: Vec<Op> = sets.chain(unsets).chain(pushes).collect();
+    if ops.is_empty() {
+        anyhow::bail!("nothing to change: give --set, --unset or --push");
+    }
+    let changed = edit::update(store, &args.section, &args.id, &ops)?;
+    print_changed("Changed", &changed, out)
+}
+
+/// `vitae end`.
+fn run_end(store: &Store, args: &EndArgs, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
+    let date = args.date.unwrap_or_else(|| Date::Year(this_year()));
+    let changed = edit::end(store, &args.section, &args.id, date)?;
+    print_changed("Ended", &changed, out)
+}
+
+/// The current year, from the local clock.
+fn this_year() -> i32 {
+    chrono::Datelike::year(&chrono::Local::now())
+}
+
+/// One line saying what a change did: `Added data-2025 to
+/// presentations.yml`.
+fn print_changed(verb: &str, changed: &Changed, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
+    let place = if verb == "Added" { "to" } else { "in" };
+    let (ids, files) = (changed.ids.join(", "), changed.files.join(", "));
+    writeln!(out, "{verb} {ids} {place} {files}")?;
+    Ok(ExitCode::SUCCESS)
 }
 
 /// `vitae init`.
@@ -191,7 +297,7 @@ fn run_render(store: &Store, args: &RenderArgs, out: &mut dyn Write) -> anyhow::
         contact: args.contact,
         out_dir: args.out.clone(),
         tex_only: args.tex_only,
-        year: chrono::Datelike::year(&chrono::Local::now()),
+        year: this_year(),
     };
     let written = render::render(store, &loaded, &options)?;
     writeln!(out, "Wrote {}", written.display())?;

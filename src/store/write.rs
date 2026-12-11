@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use super::{LOCK_FILE, Lock, Store};
+use super::{CV_FILES, LOCK_FILE, Lock, Store};
 use crate::error::{Error, Result};
 use crate::model::{
     Cv, advising, custom::CustomSection, employment, grants, presentations, private,
@@ -43,30 +43,41 @@ impl Store {
     ///
     /// Returns an error when a file cannot be serialised or written.
     pub fn save(&self, lock: &Lock, cv: &Cv) -> Result<Vec<String>> {
-        let documents = [
-            (profile::FILE, to_yaml(profile::FILE, &cv.profile)?),
-            (employment::FILE, to_yaml(employment::FILE, &cv.employment)?),
-            (teaching::FILE, to_yaml(teaching::FILE, &cv.teaching)?),
-            (
-                presentations::FILE,
-                to_yaml(presentations::FILE, &cv.presentations)?,
-            ),
-            (service::FILE, to_yaml(service::FILE, &cv.service)?),
-            (advising::FILE, to_yaml(advising::FILE, &cv.advising)?),
-            (grants::FILE, to_yaml(grants::FILE, &cv.grants)?),
-        ];
+        let files = CV_FILES
+            .iter()
+            .map(|&file| file.to_owned())
+            .chain(cv.custom.iter().map(CustomSection::file));
         let mut changed = Vec::new();
-        for (file, yaml) in documents {
-            if self.write_yaml(lock, file, &yaml)? {
-                changed.push(file.to_owned());
-            }
-        }
-        for section in &cv.custom {
-            if self.save_section(lock, section)? {
-                changed.push(section.file());
+        for file in files {
+            if self.save_file(lock, cv, &file)? {
+                changed.push(file);
             }
         }
         Ok(changed)
+    }
+
+    /// Writes the one YAML file `file` of `cv`, leaving the others as they
+    /// are (comments and all). Returns whether it changed.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Usage`] when `file` is not one of `cv`'s YAML files, and
+    /// any error serialising or writing it.
+    pub fn save_file(&self, lock: &Lock, cv: &Cv, file: &str) -> Result<bool> {
+        let yaml = match file {
+            profile::FILE => to_yaml(file, &cv.profile)?,
+            employment::FILE => to_yaml(file, &cv.employment)?,
+            teaching::FILE => to_yaml(file, &cv.teaching)?,
+            presentations::FILE => to_yaml(file, &cv.presentations)?,
+            service::FILE => to_yaml(file, &cv.service)?,
+            advising::FILE => to_yaml(file, &cv.advising)?,
+            grants::FILE => to_yaml(file, &cv.grants)?,
+            _ => match cv.custom.iter().find(|s| s.file() == file) {
+                Some(section) => to_yaml(file, section)?,
+                None => return Err(Error::Usage(format!("`{file}` is not a CV file"))),
+            },
+        };
+        self.write_yaml(lock, file, &yaml)
     }
 
     /// Writes one user-defined section's file. Returns whether it changed.

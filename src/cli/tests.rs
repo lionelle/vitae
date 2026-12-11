@@ -292,3 +292,93 @@ fn test_render_tex_only_prints_path_and_unknown_template_fails() {
     let err = vitae_err(dir.path(), &["render", "fancy", "--tex-only"]);
     assert!(err.contains("no template `fancy`"), "{err}");
 }
+
+/// Runs `vitae args…` split at `;` in `dir`, expecting success; returns the
+/// output.
+fn ok(dir: &std::path::Path, args: &str) -> String {
+    let args: Vec<&str> = args.split(';').collect();
+    let (code, out) = vitae(dir, &args);
+    assert_eq!(code, ExitCode::SUCCESS, "{args:?}");
+    out
+}
+
+#[test]
+fn test_add_edit_and_end_a_position() {
+    let dir = imported();
+    let add = "add;position;--no-prompt;--set;title=Director;--set;org=Example Lab;\
+               --set;start=2026-01;--set;bullets=[Runs the lab]";
+    assert_eq!(
+        ok(dir.path(), add),
+        "Added director-2026 to employment.yml\n"
+    );
+    let edit = "edit;jobs;director-2026;--set;location=Boston;--push;bullets=Hires";
+    assert_eq!(
+        ok(dir.path(), edit),
+        "Changed director-2026 in employment.yml\n"
+    );
+    let end = "end;employment;director-2026;--date;2026-06";
+    assert_eq!(
+        ok(dir.path(), end),
+        "Ended director-2026 in employment.yml\n"
+    );
+    let out = ok(dir.path(), "list;employment;--json");
+    let views: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let entry = &views[0]["entry"];
+    let bullets = serde_json::json!(["Runs the lab", "Hires"]);
+    assert_eq!(entry["bullets"], bullets);
+    assert_eq!(entry["location"], "Boston");
+    assert_eq!(entry["end"], "2026-06");
+}
+
+#[test]
+fn test_add_semester_and_end_without_date_uses_this_year() {
+    let dir = imported();
+    let (_, list) = vitae(dir.path(), &["list", "teaching"]);
+    let course = list.split_whitespace().next().unwrap().to_owned();
+    let semester = [
+        "add",
+        "semester",
+        "--no-prompt",
+        "--set",
+        &format!("course={course}"),
+        "--set",
+        "term=Fall 2030",
+    ];
+    let (_, out) = vitae(dir.path(), &semester);
+    assert_eq!(out, format!("Added {course} to teaching.yml\n"));
+    let (_, roles) = vitae(dir.path(), &["list", "service"]);
+    let role = roles.split_whitespace().next().unwrap().to_owned();
+    assert_eq!(
+        vitae(dir.path(), &["end", "service", &role]).0,
+        ExitCode::SUCCESS
+    );
+    let (_, out) = vitae(dir.path(), &["list", "service", "--json"]);
+    let views: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let ended = views
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["id"] == role.as_str())
+        .unwrap();
+    assert_eq!(ended["entry"]["end"], this_year());
+}
+
+#[test]
+fn test_add_and_edit_report_bad_input() {
+    let dir = imported();
+    let missing = vitae_err(
+        dir.path(),
+        &["add", "talk", "--no-prompt", "--set", "title=X"],
+    );
+    assert!(missing.contains("missing field"), "{missing}");
+    let semester = vitae_err(dir.path(), &["add", "semester", "--no-prompt"]);
+    assert!(semester.contains("needs a `course`"), "{semester}");
+    let nothing = vitae_err(dir.path(), &["edit", "talks", "x"]);
+    assert!(nothing.starts_with("nothing to change"), "{nothing}");
+    let unknown = vitae_err(dir.path(), &["edit", "talks", "x", "--unset", "when"]);
+    assert_eq!(unknown, "no entry with id `x` in presentations");
+    let bad = Cli::try_parse_from(["vitae", "edit", "talks", "x", "--set", "novalue"]);
+    assert!(bad.is_err());
+    let date = Cli::try_parse_from(["vitae", "end", "service", "x", "--date", "someday"]);
+    assert!(date.is_err());
+}

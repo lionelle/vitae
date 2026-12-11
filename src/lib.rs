@@ -20,6 +20,7 @@ pub mod init;
 mod latex;
 pub mod model;
 pub mod problem;
+pub mod prompt;
 pub mod query;
 pub mod render;
 pub mod rich;

@@ -98,7 +98,11 @@ goes through the same validation and fires the same hooks.
 - `src/check.rs`, `src/query.rs`, `src/schema.rs` — check, list/query and
   schema, shared with the coming MCP tools.
 - `src/init.rs`, `src/import.rs` — `init` and the one-time website import.
-- `src/edit.rs` (+ `prompt.rs`, `fetch.rs` in step 4) — changes.
+- `src/edit/` — changes: `mod.rs` (lock, load, change, validate, write one
+  file), `fields.rs` (`--set`/`--unset`/`--push` applied through an entry's
+  JSON form), `entries.rs` (add/update/end for every YAML section through one
+  generic `dispatch`). `src/prompt.rs` asks for fields, driven by each entry
+  type's JSON Schema; `fetch.rs` comes later in step 4.
 - `src/rich.rs`, `src/cite.rs` — styled text; citations and talks for the
   CVs and the export.
 - `src/latex.rs` — TeX's special characters, shared by templates and BibTeX.

@@ -55,6 +55,17 @@ vitae --data samples/resume render resume --contact
 | `vitae schema NAME` / `vitae schema --write` | JSON Schemas for editor completion |
 | `vitae section new NAME --title T --layout categories\|list\|dated [--forms long,short,resume] [--after S]` | A user-defined section |
 | `vitae render long\|short\|resume\|NAME [--contact] [--out DIR] [--tex-only]` | A CV as PDF (or TeX) |
+| `vitae add SECTION [--set FIELD=VALUE]… [--no-prompt]` | Add an entry; at a terminal it asks for the fields not given |
+| `vitae add semester --set course=ID --set term="Fall 2026"` | Add a term to a course |
+| `vitae edit SECTION ID [--set F=V]… [--unset F]… [--push F=V]…` | Change an entry's fields |
+| `vitae end SECTION ID [--date DATE]` | End a position or service role (default: this year) |
+
+Sections take their names, aliases or singulars: `talk`, `paper`, `position`,
+`role`, `skill`. Values are text as typed, except `true`/`false` and YAML
+starting with `[`, `{` or a quote: `--set 'bullets=[Leads the lab, Hires]'`.
+A service role names its group with `--set group=…`, and changing it moves the
+role. Each change is checked like `vitae check` before anything is written,
+and only the section's own file is rewritten.
 
 ## Rendering
 

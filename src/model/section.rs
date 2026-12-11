@@ -2,7 +2,10 @@
 
 use std::fmt;
 
-use super::{Cv, Entry, EntryView, service};
+use super::{
+    Cv, Entry, EntryView, advising, custom, employment, grants, presentations, profile, service,
+    teaching,
+};
 use crate::error::{Error, Result};
 
 /// A section of the CV that holds entries.
@@ -49,16 +52,22 @@ impl Section {
     /// # Errors
     ///
     /// [`Error::Usage`] naming every section when there is no such section.
+    /// A singular (`talk`, `paper`) names the section its plural does,
+    /// unless a user-defined section has that exact name.
     pub fn parse(name: &str, cv: &Cv) -> Result<Self> {
         let lower = name.trim().to_ascii_lowercase();
-        let built_in = BUILT_IN
-            .iter()
-            .find(|(_, n, aliases)| *n == lower || aliases.contains(&lower.as_str()));
-        if let Some((section, _, _)) = built_in {
+        if let Some(section) = built_in(&lower) {
             return Ok(section.clone());
         }
         if cv.custom_section(&lower).is_some() {
             return Ok(Self::Custom(lower));
+        }
+        let plural = format!("{lower}s");
+        if let Some(section) = built_in(&plural) {
+            return Ok(section.clone());
+        }
+        if cv.custom_section(&plural).is_some() {
+            return Ok(Self::Custom(plural));
         }
         let names: Vec<String> = Self::all(cv).iter().map(ToString::to_string).collect();
         Err(Error::Usage(format!(
@@ -67,12 +76,29 @@ impl Section {
         )))
     }
 
-    /// Whether `name` is taken by a built-in section or alias.
+    /// Whether `name` is taken by a built-in section or alias, or is the
+    /// singular of one.
     #[must_use]
     pub fn is_reserved(name: &str) -> bool {
-        BUILT_IN
-            .iter()
-            .any(|(_, n, aliases)| *n == name || aliases.contains(&name))
+        built_in(name).is_some() || built_in(&format!("{name}s")).is_some()
+    }
+
+    /// The file the section's entries are kept in, relative to the data
+    /// folder.
+    #[must_use]
+    pub fn file(&self) -> String {
+        let file = match self {
+            Self::Education | Self::Certifications => profile::FILE,
+            Self::Employment => employment::FILE,
+            Self::Teaching => teaching::FILE,
+            Self::Publications => super::bib::FILE,
+            Self::Presentations => presentations::FILE,
+            Self::Service => service::FILE,
+            Self::Advising => advising::FILE,
+            Self::Grants => grants::FILE,
+            Self::Custom(name) => return format!("{}/{name}.yml", custom::DIR),
+        };
+        file.to_owned()
     }
 
     /// Every section in `cv`: the built-in ones, then user-defined ones.
@@ -95,6 +121,14 @@ impl Section {
                 .map_or("", |(_, n, _)| n),
         }
     }
+}
+
+/// The built-in section called `name` or one of its aliases (lowercase).
+fn built_in(name: &str) -> Option<&'static Section> {
+    BUILT_IN
+        .iter()
+        .find(|(_, n, aliases)| *n == name || aliases.contains(&name))
+        .map(|(section, _, _)| section)
 }
 
 impl fmt::Display for Section {
@@ -168,6 +202,11 @@ mod tests {
             (" papers ", Section::Publications),
             ("roles", Section::Service),
             ("skills", Section::Custom("skills".into())),
+            ("talk", Section::Presentations),
+            ("Paper", Section::Publications),
+            ("position", Section::Employment),
+            ("degree", Section::Education),
+            ("skill", Section::Custom("skills".into())),
         ];
         for (name, expected) in cases {
             assert_eq!(Section::parse(name, &cv).unwrap(), expected, "{name}");
@@ -200,6 +239,30 @@ mod tests {
         assert!(Section::is_reserved("talks"));
         assert!(Section::is_reserved("service"));
         assert!(!Section::is_reserved("skills"));
+        assert!(Section::is_reserved("talk"));
+        assert!(Section::is_reserved("position"));
+    }
+
+    #[test]
+    fn test_file_of_every_section() {
+        let cv = cv_with_skills();
+        let files: Vec<String> = Section::all(&cv).iter().map(Section::file).collect();
+        assert_eq!(
+            files,
+            [
+                "profile.yml",
+                "profile.yml",
+                "employment.yml",
+                "teaching.yml",
+                "publications.bib",
+                "presentations.yml",
+                "advising.yml",
+                "grants.yml",
+                "service.yml",
+                "sections/skills.yml",
+            ]
+        );
+        assert_eq!(cv.custom[0].file(), Section::Custom("skills".into()).file());
     }
 
     #[test]
