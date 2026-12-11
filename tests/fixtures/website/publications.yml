@@ -1,0 +1,54 @@
+# Publications, newest first.
+- title: "Does Spacing Help? A Study of Quiz Timing in CS1"
+  authors: [Ada Example, Jörg Müller, Lee Coauthor]
+  year: 2025
+  date: 2025-02
+  type: conference
+  venue: Proceedings of the 56th ACM Technical Symposium on Computer Science Education V. 1
+  venue_short: SIGCSE 2025
+  location: Pittsburgh, PA, USA
+  event_dates: February 26–March 1, 2025
+  publisher: ACM
+  pages: 43–49
+  doi: 10.1145/0000000.0000001
+  award: Best Paper, SIGCSE 2025
+
+- title: "Curricula & Complexity: 60 Programs"
+  authors: [Sam Student, Ada Example]
+  year: 2026
+  date: 2026-01
+  type: chapter
+  book: "Curriculum in Higher Education: A Handbook"
+  editors: Pat Editor and Kim Editor
+  chapter: 9
+  pages: 92–107
+  publisher: Example Press, Springfield
+  venue: "Curriculum in Higher Education"
+  doi: 10.4324/0000000-10
+
+- title: Quizzes at Scale
+  authors: [Ada Example]
+  year: 2024
+  date: 2024-03
+  type: abstract
+  venue: Proceedings of the 55th ACM Technical Symposium V. 2
+  venue_short: SIGCSE 2024
+  page_count: 2
+  short: true
+
+- title: Tutoring Workshops
+  authors: [Ada Example, Lee Coauthor]
+  year: 2020
+  date: 2020-10
+  type: workshop
+  venue: Workshop on Tutoring
+  review: true
+
+- title: A Journal Article
+  authors: [Ada Example]
+  year: 2018
+  date: 2018-06
+  type: journal
+  venue: Journal of Examples
+  volume: "12(3)"
+  pages: 1–20

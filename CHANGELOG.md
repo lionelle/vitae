@@ -10,3 +10,18 @@ All notable changes to this project are documented here. The format follows
 
 - Project scaffold: lint policy, pinned toolchain, pre-commit hooks, CI, and an
   empty `vitae` CLI with the global `--data` and `--no-hooks` flags.
+- The data model: `profile.yml`, `employment.yml`, `teaching.yml`,
+  `presentations.yml`, `service.yml`, `advising.yml`, `grants.yml`,
+  `private.yml`, user-defined `sections/*.yml` (`categories`, `list` and
+  `dated` layouts) and `publications.bib`, each validated with errors that
+  name the file, entry id and field.
+- One `Date` type for every section: `2026`, `2026-03`, `2026-03-15`,
+  `Mar 2026`, `Fall 2026`.
+- Stable entry ids, assigned on import and by `vitae fmt`.
+- `vitae init [--from DIR] [--name NAME]`: a new data folder, or a one-time
+  import of a website's `data/*.yml`, with `publications.yml` converted to
+  BibTeX and checked field by field.
+- `vitae check`, `vitae fmt`, `vitae list`/`query` (`--since`, `--text`,
+  `--json`), `vitae schema` (JSON Schema per file, referenced from each YAML
+  file for editor completion) and `vitae section new|list`.
+- Atomic writes under a lock file shared by every command.

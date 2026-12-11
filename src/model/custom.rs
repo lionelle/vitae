@@ -1,0 +1,329 @@
+//! `sections/*.yml`: user-defined sections such as "Programming Skills".
+//!
+//! Each file describes itself (title, layout, which CVs show it) and needs no
+//! code change. All layouts share one entry type with optional fields; the
+//! check makes sure each entry has the fields its layout needs.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use super::{Entry, check_ids, check_range, is_true, yes};
+use crate::date::Date;
+use crate::id;
+use crate::problem::{Checker, Problem};
+
+/// The folder, inside the data folder, that holds user-defined sections.
+pub const DIR: &str = "sections";
+
+/// A user-defined section. Its name is its file name without `.yml`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CustomSection {
+    /// The file stem (`programming-skills`); not stored in the file.
+    #[serde(skip)]
+    pub name: String,
+    /// The heading (`Programming Skills`).
+    pub title: String,
+    /// How entries are laid out.
+    pub layout: Layout,
+    /// Which CVs show the section.
+    #[serde(default = "long_only", skip_serializing_if = "is_long_only")]
+    pub forms: Vec<Form>,
+    /// The section it follows in the CV, unless `vitae.toml` sets the order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+    /// Include the section in `vitae export`.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub site: bool,
+    /// The entries, in the order shown.
+    #[serde(default)]
+    pub entries: Vec<CustomEntry>,
+}
+
+/// How a user-defined section lays out its entries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Layout {
+    /// A label and its items: "Languages: Rust, Python". Needs `label`, `items`.
+    Categories,
+    /// A title with optional details. Needs `title`.
+    List,
+    /// A title, organisation, dates and details, like a position. Needs
+    /// `title` and `date` or `start`.
+    Dated,
+}
+
+/// Which CV a section appears in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Form {
+    /// The full CV.
+    Long,
+    /// The two-page CV.
+    Short,
+}
+
+/// An entry in a user-defined section. Which fields it needs depends on the
+/// section's layout.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CustomEntry {
+    /// Stable id, assigned by vitae.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
+    /// The category label (`categories` layout).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// The category's items (`categories` layout).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<String>,
+    /// The entry's title (`list` and `dated` layouts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// The organisation (`dated` layout).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub org: Option<String>,
+    /// A single date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date: Option<Date>,
+    /// When it started.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<Date>,
+    /// When it ended; leave out while current.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<Date>,
+    /// Details, one line each.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub details: Vec<String>,
+    /// `true` forces it into the short CV, `false` out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short: Option<bool>,
+}
+
+/// The default for `forms`: the long CV only.
+fn long_only() -> Vec<Form> {
+    vec![Form::Long]
+}
+
+/// For `skip_serializing_if`: whether `forms` is the default.
+fn is_long_only(forms: &[Form]) -> bool {
+    forms == [Form::Long]
+}
+
+impl CustomSection {
+    /// The section's file, relative to the data folder.
+    #[must_use]
+    pub fn file(&self) -> String {
+        format!("{DIR}/{}.yml", self.name)
+    }
+
+    /// Records everything wrong with the section in `found`.
+    pub fn check(&self, found: &mut Vec<Problem>) {
+        let file = self.file();
+        let mut check = Checker::new(&file, found);
+        check.non_empty("", "title", &self.title);
+        if self.forms.is_empty() {
+            check.error("", "forms", "must list at least one of long, short");
+        }
+        for entry in &self.entries {
+            entry.check(self.layout, &mut check);
+        }
+        check_ids(&file, &self.entries, found);
+    }
+}
+
+impl CustomEntry {
+    /// Records the fields this entry is missing for `layout`.
+    fn check(&self, layout: Layout, check: &mut Checker<'_>) {
+        let id = self.id.as_str();
+        match layout {
+            Layout::Categories => {
+                require(check, id, "label", self.label.as_deref(), layout);
+                if self.items.is_empty() {
+                    check.error(id, "items", "a categories entry needs at least one item");
+                }
+            }
+            Layout::List => require(check, id, "title", self.title.as_deref(), layout),
+            Layout::Dated => {
+                require(check, id, "title", self.title.as_deref(), layout);
+                match self.start {
+                    Some(start) => check_range(check, id, start, self.end),
+                    None if self.date.is_none() => {
+                        check.error(id, "date", "a dated entry needs `date` or `start`");
+                    }
+                    None => {}
+                }
+            }
+        }
+    }
+}
+
+/// Records an error when a field `layout` needs is missing or blank.
+fn require(check: &mut Checker<'_>, id: &str, field: &str, value: Option<&str>, layout: Layout) {
+    if value.is_none_or(|v| v.trim().is_empty()) {
+        let layout = serde_json::to_value(layout).unwrap_or_default();
+        let layout = layout.as_str().unwrap_or_default();
+        check.error(id, field, format!("a {layout} entry needs `{field}`"));
+    }
+}
+
+impl Entry for CustomEntry {
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn set_id(&mut self, id: String) {
+        self.id = id;
+    }
+    fn id_base(&self) -> String {
+        let text = self
+            .label
+            .as_deref()
+            .or(self.title.as_deref())
+            .unwrap_or_default();
+        id::base(text, self.date().map(Date::year))
+    }
+    fn summary(&self) -> String {
+        if let Some(label) = &self.label {
+            return format!("{label}: {}", self.items.join(", "));
+        }
+        let title = self.title.as_deref().unwrap_or_default();
+        match &self.org {
+            Some(org) => format!("{title}, {org}"),
+            None => title.to_owned(),
+        }
+    }
+    fn date(&self) -> Option<Date> {
+        self.date.or(self.end).or(self.start)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A categories section in the long and short CVs.
+    const SKILLS: &str = "\
+title: Programming Skills
+layout: categories
+forms:
+- long
+- short
+after: teaching
+entries:
+- label: Languages
+  items:
+  - Rust
+  - Python
+";
+
+    /// Parses `yaml` as a section named `name`.
+    fn section(name: &str, yaml: &str) -> CustomSection {
+        let mut section: CustomSection = serde_norway::from_str(yaml).unwrap();
+        section.name = name.into();
+        section
+    }
+
+    /// The problems `section` reports, as text.
+    fn problems(section: &CustomSection) -> Vec<String> {
+        let mut found = Vec::new();
+        section.check(&mut found);
+        found.iter().map(ToString::to_string).collect()
+    }
+
+    #[test]
+    fn test_section_parses_and_round_trips() {
+        let skills = section("programming-skills", SKILLS);
+        assert_eq!(skills.file(), "sections/programming-skills.yml");
+        assert_eq!(serde_norway::to_string(&skills).unwrap(), SKILLS);
+        assert_eq!(problems(&skills), Vec::<String>::new());
+    }
+
+    #[test]
+    fn test_section_defaults_long_only_and_on_site() {
+        let s = section("x", "title: X\nlayout: list\n");
+        assert_eq!(s.forms, [Form::Long]);
+        assert!(s.site && s.entries.is_empty());
+        assert_eq!(
+            serde_norway::to_string(&s).unwrap(),
+            "title: X\nlayout: list\nentries: []\n"
+        );
+    }
+
+    #[test]
+    fn test_check_categories_needs_label_and_items() {
+        let s = section(
+            "s",
+            "title: S\nlayout: categories\nentries:\n- id: a\n  title: T\n",
+        );
+        assert_eq!(
+            problems(&s),
+            [
+                "sections/s.yml [a] label: a categories entry needs `label`",
+                "sections/s.yml [a] items: a categories entry needs at least one item",
+            ]
+        );
+    }
+
+    #[test]
+    fn test_check_list_and_dated_requirements() {
+        let list = section(
+            "l",
+            "title: L\nlayout: list\nentries:\n- id: a\n  label: x\n",
+        );
+        assert_eq!(
+            problems(&list),
+            ["sections/l.yml [a] title: a list entry needs `title`"]
+        );
+        let dated = section(
+            "d",
+            "title: D\nlayout: dated\nentries:\n- id: a\n  title: T\n",
+        );
+        assert_eq!(
+            problems(&dated),
+            ["sections/d.yml [a] date: a dated entry needs `date` or `start`"]
+        );
+        let range =
+            "title: D\nlayout: dated\nentries:\n- id: a\n  title: T\n  start: 2020\n  end: 2019\n";
+        assert_eq!(
+            problems(&section("d", range)),
+            ["sections/d.yml [a] end: is before start"]
+        );
+        let dated_ok = "title: D\nlayout: dated\nentries:\n- title: T\n  date: 2020\n";
+        assert_eq!(problems(&section("d", dated_ok)), Vec::<String>::new());
+    }
+
+    #[test]
+    fn test_check_empty_forms_and_title() {
+        let s = section("e", "title: ''\nlayout: list\nforms: []\n");
+        assert_eq!(
+            problems(&s),
+            [
+                "sections/e.yml title: must not be empty",
+                "sections/e.yml forms: must list at least one of long, short",
+            ]
+        );
+    }
+
+    #[test]
+    fn test_entry_methods_per_layout() {
+        let skills = section("s", SKILLS);
+        let entry = &skills.entries[0];
+        assert_eq!(entry.id_base(), "languages");
+        assert_eq!(entry.summary(), "Languages: Rust, Python");
+        let dated = CustomEntry {
+            title: Some("Member".into()),
+            org: Some("ACM".into()),
+            start: Some(Date::Year(2010)),
+            ..CustomEntry::default()
+        };
+        assert_eq!(dated.id_base(), "member-2010");
+        assert_eq!(dated.summary(), "Member, ACM");
+        assert_eq!(dated.date(), Some(Date::Year(2010)));
+        assert_eq!(CustomEntry::default().summary(), "");
+    }
+
+    #[test]
+    fn test_unknown_layout_is_rejected() {
+        assert!(serde_norway::from_str::<CustomSection>("title: X\nlayout: grid\n").is_err());
+    }
+}

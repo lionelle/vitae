@@ -1,0 +1,16 @@
+note: >-
+  I also present to faculty committees a few times a year.
+
+talks:
+  - type: Invited Presentation
+    speakers: Example, Ada
+    title: Spacing in Practice
+    quoted: true
+    event: Example Teaching Summit, Springfield
+    date: 2026-08-03
+
+  - type: Panelist
+    title: Bridge Programs
+    event: Example Consortium
+    date: 2024-11
+    when: November 7-9, 2024

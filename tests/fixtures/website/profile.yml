@@ -1,0 +1,33 @@
+# Who I am. Made-up person for tests.
+name: Ada Example
+suffix: Ph.D.
+orcid: 0000-0000-0000-0000
+openalex: A0000000001
+website: https://ada.example.com
+interests:
+  - Computing Education
+  - Curriculum Design
+
+teaching_summary: >-
+  Recent computer science experience only.
+teaching_topics: >-
+  Programming, data structures, and software design.
+
+education:
+  - degree: PhD
+    field: Computer Science
+    school: Example State University
+    date: Dec 2019
+    thesis_label: Dissertation
+    thesis: "Spacing and Recall in Introductory Programming"
+    focus: Learning Analytics
+    committee: Grace Advisor (advisor), Alan Member
+  - degree: BS
+    field: Mathematics
+    school: Example State University
+    date: May 2010
+
+certifications:
+  - name: Wilderness First Aid
+    issuer: Example Red Cross, Springfield
+    date: May 2015

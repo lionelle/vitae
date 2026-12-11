@@ -1,0 +1,106 @@
+//! JSON Schemas for the data files.
+//!
+//! `vitae` rewrites YAML without its comments, so field documentation lives
+//! in schemas instead: each written file points its editor at
+//! `.schema/<name>.json` through a `yaml-language-server` line, which gives
+//! completion, hover docs and validation while editing by hand.
+
+use schemars::{Schema, schema_for};
+
+use crate::config::Settings;
+use crate::error::{Error, Result};
+use crate::model::{
+    Advising, Course, CustomSection, Grants, Position, Presentations, Private, Profile,
+    ServiceGroup,
+};
+
+/// The folder, inside the data folder, that holds the schemas.
+pub const DIR: &str = ".schema";
+
+/// Every schema, by name. File `x.yml` uses schema `x`; user-defined
+/// sections use `section`, and `vitae.toml` uses `vitae`.
+pub const NAMES: [&str; 10] = [
+    "profile",
+    "employment",
+    "teaching",
+    "presentations",
+    "service",
+    "advising",
+    "grants",
+    "private",
+    "section",
+    "vitae",
+];
+
+/// The schema called `name`, as pretty-printed JSON.
+///
+/// # Errors
+///
+/// [`Error::Usage`] listing the names when there is no such schema.
+pub fn json(name: &str) -> Result<String> {
+    let schema = schema(name).ok_or_else(|| {
+        Error::Usage(format!(
+            "no schema `{name}`; schemas are: {}",
+            NAMES.join(", ")
+        ))
+    })?;
+    let mut text = serde_json::to_string_pretty(&schema).unwrap_or_default();
+    text.push('\n');
+    Ok(text)
+}
+
+/// The schema called `name`.
+fn schema(name: &str) -> Option<Schema> {
+    Some(match name {
+        "profile" => schema_for!(Profile),
+        "employment" => schema_for!(Vec<Position>),
+        "teaching" => schema_for!(Vec<Course>),
+        "presentations" => schema_for!(Presentations),
+        "service" => schema_for!(Vec<ServiceGroup>),
+        "advising" => schema_for!(Advising),
+        "grants" => schema_for!(Grants),
+        "private" => schema_for!(Private),
+        "section" => schema_for!(CustomSection),
+        "vitae" => schema_for!(Settings),
+        _ => return None,
+    })
+}
+
+/// The path of schema `name`, relative to the data folder.
+#[must_use]
+pub fn path(name: &str) -> String {
+    format!("{DIR}/{name}.json")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_every_schema_is_valid_json_with_properties() {
+        for name in NAMES {
+            let value: serde_json::Value = serde_json::from_str(&json(name).unwrap()).unwrap();
+            let text = value.to_string();
+            assert!(text.contains("\"properties\""), "{name} has no properties");
+        }
+    }
+
+    #[test]
+    fn test_schema_carries_field_docs_and_rejects_unknown_fields() {
+        let value: serde_json::Value = serde_json::from_str(&json("employment").unwrap()).unwrap();
+        let text = value.to_string();
+        assert!(text.contains("When it ended; leave out while current."));
+        assert!(text.contains("\"additionalProperties\":false"));
+    }
+
+    #[test]
+    fn test_unknown_schema_lists_names() {
+        let err = json("hobbies").unwrap_err().to_string();
+        assert!(err.contains("schemas are: profile, employment"), "{err}");
+    }
+
+    #[test]
+    fn test_path() {
+        assert_eq!(path("profile"), ".schema/profile.json");
+    }
+}

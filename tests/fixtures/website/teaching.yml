@@ -1,0 +1,24 @@
+- title: Intensive Foundations of CS
+  cv_code: CS 5001/5003
+  school: Example University
+  courses:
+    - code: CS5001
+      name: Intensive Foundations of CS
+      description: >-
+        Systematic problem solving through programming.
+  bullets:
+    - Graduate bridge course
+  offerings:
+    - term: Fall 2023
+      note: 40 students
+    - term: Spring 2024
+
+- title: Data Structures
+  cv_code: CS 200
+  school: Example State University
+  site: false
+  courses:
+    - code: CS200
+      name: Data Structures
+  offerings:
+    - term: Summer 2019

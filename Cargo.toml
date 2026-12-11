@@ -18,7 +18,17 @@ mcp = []
 
 [dependencies]
 anyhow = "1.0.105"
+biblatex = "0.12.0"
 clap = { version = "4.6.10", features = ["derive"] }
+deunicode = "1.6.2"
+dirs = "7.0.0"
+schemars = "1.2.3"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+serde_norway = "0.9.42"
+tempfile = "3.27.0"
+thiserror = "2.0.21"
+toml = "1.2.3"
 
 # Lints are declared here (rather than as inner attributes in source) so that
 # every target in the crate inherits the same policy. The pre-commit hook and CI
@@ -54,3 +64,6 @@ unreachable = "warn"
 
 [profile.release]
 strip = true
+
+[dev-dependencies]
+tempfile = "3.27.0"

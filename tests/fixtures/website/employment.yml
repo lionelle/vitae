@@ -1,0 +1,21 @@
+# Positions, newest first.
+- title: Associate Teaching Professor
+  org: Example University
+  unit: College of Computing
+  location: Springfield (remote)
+  start: 2021
+  site:
+    title: Associate Teaching Professor
+    org: College of Computing
+    url: /teaching/
+  bullets:
+    - Leads the introductory sequence
+    - Designs online courses
+
+- title: Instructor
+  org: Example State University
+  start: 2015
+  end: 2021
+  short: false
+  bullets:
+    - Taught CS1 and CS2

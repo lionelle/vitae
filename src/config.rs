@@ -1,0 +1,319 @@
+//! Where the data folder is, and the settings in its `vitae.toml`.
+
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::error::{Error, Result};
+use crate::model::{Cv, Section};
+use crate::problem::{Checker, Problem};
+
+/// The settings file inside the data folder.
+pub const SETTINGS_FILE: &str = "vitae.toml";
+
+/// The environment variable that names the data folder.
+pub const DIR_VAR: &str = "VITAE_DIR";
+
+/// The default `vitae.toml` that `vitae init` writes. Written once and never
+/// rewritten, so its comments stay.
+pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
+# Settings for vitae. Every key is optional.
+
+[cv]
+# Names to bold in author lists (defaults to the name in profile.yml).
+# self_names = ["Ada Example", "A. Example"]
+
+# The short CV keeps work from this many recent years.
+# recent_years = 5
+
+# Section order in the CV. Sections left out keep their default place;
+# a user-defined section without a place here goes after its `after:`.
+# order = ["education", "employment", "teaching", "publications",
+#          "presentations", "advising", "grants", "service"]
+
+[openalex]
+# Sent with OpenAlex requests to use its faster "polite pool".
+# email = "you@example.com"
+
+# Commands to run after a change. Each gets VITAE_EVENT, VITAE_SECTION,
+# VITAE_ID and VITAE_DIR. A failing hook is reported; the change stays.
+# [[hooks]]
+# on = ["change"]          # also "render", "export"
+# run = "vitae export --to ~/site/data/vitae.json"
+# timeout = 120            # seconds
+"#;
+
+/// `~/.config/vitae/config.toml`: settings for this machine, not for a CV.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UserConfig {
+    /// The data folder to use when neither `--data` nor `$VITAE_DIR` is set.
+    pub data_dir: Option<PathBuf>,
+}
+
+/// The data folder for this run: `--data`, then `$VITAE_DIR`, then
+/// `data_dir` in `~/.config/vitae/config.toml`, then `~/.local/share/vitae`.
+///
+/// # Errors
+///
+/// Returns an error when the config file exists but cannot be read or
+/// parsed, or when no home folder can be found for the default.
+pub fn data_dir(flag: Option<&Path>, env: Option<&OsStr>) -> Result<PathBuf> {
+    let user_config = match dirs::config_dir() {
+        Some(dir) => read_user_config(&dir.join("vitae").join("config.toml"))?,
+        None => None,
+    };
+    let default = dirs::data_dir().map(|dir| dir.join("vitae"));
+    resolve(flag, env, user_config, default, dirs::home_dir().as_deref())
+}
+
+/// The user config at `path`, or `None` when there is no such file.
+fn read_user_config(path: &Path) -> Result<Option<UserConfig>> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(Error::io(path, err)),
+    };
+    toml::from_str(&text)
+        .map(Some)
+        .map_err(|err| Error::format(path, err))
+}
+
+/// The first data folder given, in priority order, with `~` expanded.
+fn resolve(
+    flag: Option<&Path>,
+    env: Option<&OsStr>,
+    user_config: Option<UserConfig>,
+    default: Option<PathBuf>,
+    home: Option<&Path>,
+) -> Result<PathBuf> {
+    let env = env.filter(|value| !value.is_empty()).map(PathBuf::from);
+    let chosen = flag
+        .map(Path::to_path_buf)
+        .or(env)
+        .or(user_config.and_then(|c| c.data_dir));
+    let chosen = chosen
+        .or(default)
+        .ok_or_else(|| Error::Usage(format!("no data folder: pass --data or set ${DIR_VAR}")))?;
+    Ok(expand_home(&chosen, home))
+}
+
+/// `path` with a leading `~` replaced by `home`.
+fn expand_home(path: &Path, home: Option<&Path>) -> PathBuf {
+    match (path.strip_prefix("~"), home) {
+        (Ok(rest), Some(home)) => home.join(rest),
+        _ => path.to_path_buf(),
+    }
+}
+
+/// The data folder's `vitae.toml`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Settings {
+    /// How the CVs are built.
+    #[serde(default)]
+    pub cv: CvSettings,
+    /// OpenAlex requests.
+    #[serde(default)]
+    pub openalex: OpenAlexSettings,
+    /// Commands to run after changes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hooks: Vec<Hook>,
+}
+
+/// How the CVs are built.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CvSettings {
+    /// Names to bold in author lists; defaults to the profile's name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub self_names: Vec<String>,
+    /// The short CV keeps work from this many recent years.
+    #[serde(default = "default_recent_years")]
+    pub recent_years: u32,
+    /// Section order in the CV, by section name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub order: Vec<String>,
+}
+
+impl Default for CvSettings {
+    fn default() -> Self {
+        Self {
+            self_names: Vec::new(),
+            recent_years: default_recent_years(),
+            order: Vec::new(),
+        }
+    }
+}
+
+/// The default for `recent_years`.
+fn default_recent_years() -> u32 {
+    5
+}
+
+/// OpenAlex requests.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OpenAlexSettings {
+    /// Contact email for OpenAlex's polite pool.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+}
+
+/// A command to run after some events.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Hook {
+    /// The events that run it.
+    pub on: Vec<HookEvent>,
+    /// The shell command.
+    pub run: String,
+    /// Seconds before it is stopped.
+    #[serde(default = "default_timeout")]
+    pub timeout: u64,
+}
+
+/// The default hook timeout, in seconds.
+fn default_timeout() -> u64 {
+    120
+}
+
+/// When a hook runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum HookEvent {
+    /// After any change to the data.
+    Change,
+    /// After a CV is rendered.
+    Render,
+    /// After an export.
+    Export,
+}
+
+impl Settings {
+    /// Records everything wrong with the settings, given the CV they
+    /// describe, in `found`.
+    pub fn check(&self, cv: &Cv, found: &mut Vec<Problem>) {
+        let mut check = Checker::new(SETTINGS_FILE, found);
+        for name in &self.cv.order {
+            if Section::parse(name, cv).is_err() {
+                check.error("", "cv.order", format!("no section `{name}`"));
+            }
+        }
+        for hook in &self.hooks {
+            check.non_empty("", "hooks.run", &hook.run);
+            if hook.on.is_empty() {
+                check.error("", "hooks.on", "must list at least one event");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A home folder for expansion tests.
+    const HOME: &str = "/home/ada";
+
+    /// `resolve` with a home of [`HOME`] and a default of `/default`.
+    fn pick(flag: Option<&str>, env: Option<&str>, config: Option<&str>) -> PathBuf {
+        let config = config.map(|dir| UserConfig {
+            data_dir: Some(dir.into()),
+        });
+        let default = Some(PathBuf::from("/default"));
+        resolve(
+            flag.map(Path::new),
+            env.map(OsStr::new),
+            config,
+            default,
+            Some(Path::new(HOME)),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn test_resolve_priority_order() {
+        assert_eq!(
+            pick(Some("/flag"), Some("/env"), Some("/cfg")),
+            PathBuf::from("/flag")
+        );
+        assert_eq!(
+            pick(None, Some("/env"), Some("/cfg")),
+            PathBuf::from("/env")
+        );
+        assert_eq!(pick(None, None, Some("/cfg")), PathBuf::from("/cfg"));
+        assert_eq!(pick(None, None, None), PathBuf::from("/default"));
+    }
+
+    #[test]
+    fn test_resolve_ignores_empty_env_and_expands_home() {
+        assert_eq!(pick(None, Some(""), None), PathBuf::from("/default"));
+        assert_eq!(
+            pick(None, None, Some("~/cv")),
+            PathBuf::from("/home/ada/cv")
+        );
+        assert_eq!(pick(Some("~"), None, None), PathBuf::from(HOME));
+        assert_eq!(pick(Some("a/~b"), None, None), PathBuf::from("a/~b"));
+    }
+
+    #[test]
+    fn test_resolve_without_any_source_is_an_error() {
+        let err = resolve(None, None, None, None, None).unwrap_err();
+        assert!(err.to_string().contains("--data"));
+    }
+
+    #[test]
+    fn test_read_user_config_missing_present_and_bad() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        assert_eq!(read_user_config(&path).unwrap(), None);
+        std::fs::write(&path, "data_dir = \"/cv\"\n").unwrap();
+        assert_eq!(
+            read_user_config(&path).unwrap().unwrap().data_dir,
+            Some("/cv".into())
+        );
+        std::fs::write(&path, "data_dri = 1\n").unwrap();
+        assert!(
+            read_user_config(&path)
+                .unwrap_err()
+                .to_string()
+                .contains("config.toml")
+        );
+    }
+
+    #[test]
+    fn test_settings_template_parses_to_defaults() {
+        let settings: Settings = toml::from_str(SETTINGS_TEMPLATE).unwrap();
+        assert_eq!(settings, Settings::default());
+        assert_eq!(settings.cv.recent_years, 5);
+    }
+
+    #[test]
+    fn test_settings_hooks_parse_with_default_timeout() {
+        let text = "[[hooks]]\non = [\"change\", \"export\"]\nrun = \"echo hi\"\n";
+        let settings: Settings = toml::from_str(text).unwrap();
+        assert_eq!(settings.hooks[0].on, [HookEvent::Change, HookEvent::Export]);
+        assert_eq!(settings.hooks[0].timeout, 120);
+        assert!(toml::from_str::<Settings>("[cv]\nrecent = 3\n").is_err());
+    }
+
+    #[test]
+    fn test_settings_check_order_and_hooks() {
+        let text = "[cv]\norder = [\"teaching\", \"hobbies\"]\n[[hooks]]\non = []\nrun = \"\"\n";
+        let settings: Settings = toml::from_str(text).unwrap();
+        let mut found = Vec::new();
+        settings.check(&Cv::default(), &mut found);
+        let text: Vec<String> = found.iter().map(ToString::to_string).collect();
+        assert_eq!(
+            text,
+            [
+                "vitae.toml cv.order: no section `hobbies`",
+                "vitae.toml hooks.run: must not be empty",
+                "vitae.toml hooks.on: must list at least one event",
+            ]
+        );
+    }
+}

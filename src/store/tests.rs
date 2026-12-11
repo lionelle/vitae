@@ -1,0 +1,262 @@
+//! Tests for reading and writing a data folder.
+
+use super::*;
+use crate::model::Section;
+
+/// A data folder in a fresh temporary directory, with a profile.
+fn folder() -> (tempfile::TempDir, Store) {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path());
+    fs::write(store.path(profile::FILE), "name: Ada Example\n").unwrap();
+    (dir, store)
+}
+
+/// Writes `text` to `rel` in `store`.
+fn put(store: &Store, rel: &str, text: &str) {
+    let path = store.path(rel);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+/// The problems `store` reports, as text.
+fn problems(store: &Store) -> Vec<String> {
+    store
+        .diagnose()
+        .problems
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+#[test]
+fn test_diagnose_missing_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path().join("nope"));
+    let text = problems(&store);
+    assert_eq!(text.len(), 1);
+    assert!(
+        text[0].ends_with("does not exist; create it with `vitae init`"),
+        "{text:?}"
+    );
+    assert!(store.load().is_err());
+}
+
+#[test]
+fn test_diagnose_minimal_folder_is_clean() {
+    let (_dir, store) = folder();
+    assert_eq!(problems(&store), Vec::<String>::new());
+    let loaded = store.load().unwrap();
+    assert_eq!(loaded.cv.profile.name, "Ada Example");
+    assert_eq!(loaded.settings, Settings::default());
+}
+
+#[test]
+fn test_diagnose_missing_profile_is_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = problems(&Store::new(dir.path()));
+    assert_eq!(text, ["profile.yml: is missing; every CV needs a name"]);
+}
+
+#[test]
+fn test_blank_and_comment_only_files_are_empty_sections() {
+    let (_dir, store) = folder();
+    put(&store, employment::FILE, "");
+    put(&store, teaching::FILE, "# nothing yet\n\n");
+    let loaded = store.load().unwrap();
+    assert_eq!(loaded.cv.employment, []);
+    assert_eq!(loaded.cv.teaching, []);
+}
+
+#[test]
+fn test_parse_errors_name_file_and_line_and_block_load() {
+    let (_dir, store) = folder();
+    put(
+        &store,
+        employment::FILE,
+        "- title: T\n  org: O\n  start: 2020\n  boss: X\n",
+    );
+    put(&store, SETTINGS_FILE, "[cv]\nrecent = 1\n");
+    let text = problems(&store);
+    assert_eq!(text.len(), 2, "{text:?}");
+    assert!(
+        text[0].starts_with("employment.yml: [0]: unknown field `boss`")
+            || text[0].contains("line 4"),
+        "{text:?}"
+    );
+    assert!(text[1].starts_with("vitae.toml:"), "{text:?}");
+    let err = store.load().unwrap_err().to_string();
+    assert!(err.starts_with("2 problems in the data folder"), "{err}");
+}
+
+#[test]
+fn test_missing_ids_are_assigned_with_a_warning() {
+    let (_dir, store) = folder();
+    put(
+        &store,
+        employment::FILE,
+        "- title: Engineer\n  org: Acme\n  start: 2020\n",
+    );
+    let loaded = store.load().unwrap();
+    assert_eq!(loaded.cv.employment[0].id, "engineer-2020");
+    let text: Vec<String> = loaded.problems.iter().map(ToString::to_string).collect();
+    assert_eq!(
+        text,
+        ["warning: data folder: 1 entries have no id yet; `vitae fmt` writes them"]
+    );
+}
+
+#[test]
+fn test_bib_problems_are_collected() {
+    let (_dir, store) = folder();
+    put(&store, bib::FILE, "@article{k, title={T}, year={2020}}\n");
+    assert_eq!(
+        problems(&store),
+        ["publications.bib [k] author: is missing"]
+    );
+}
+
+#[test]
+fn test_custom_sections_are_read_sorted_and_named() {
+    let (_dir, store) = folder();
+    put(
+        &store,
+        "sections/skills.yml",
+        "title: Skills\nlayout: list\n",
+    );
+    put(
+        &store,
+        "sections/honors.yml",
+        "title: Honors\nlayout: list\n",
+    );
+    put(&store, "sections/notes.txt", "ignored");
+    let loaded = store.load().unwrap();
+    let names: Vec<&str> = loaded.cv.custom.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["honors", "skills"]);
+    assert_eq!(
+        Section::parse("skills", &loaded.cv).unwrap(),
+        Section::Custom("skills".into())
+    );
+}
+
+#[test]
+fn test_bad_custom_sections_are_problems() {
+    let (_dir, store) = folder();
+    put(&store, "sections/empty.yml", "# todo\n");
+    put(&store, "sections/bad.yml", "title: X\nlayout: grid\n");
+    put(
+        &store,
+        "sections/talks.yml",
+        "title: Talks\nlayout: list\nafter: hobbies\n",
+    );
+    let text = problems(&store);
+    assert_eq!(text.len(), 4, "{text:?}");
+    assert!(
+        text[0].starts_with("sections/bad.yml: layout: unknown variant `grid`"),
+        "{text:?}"
+    );
+    assert_eq!(
+        text[1],
+        "sections/empty.yml: is empty; it needs at least `title` and `layout`"
+    );
+    assert_eq!(
+        text[2],
+        "sections/talks.yml name: `talks` is a built-in section; rename the file"
+    );
+    assert_eq!(text[3], "sections/talks.yml after: names no other section");
+}
+
+#[test]
+fn test_save_then_load_round_trips_and_writes_headers() {
+    let (_dir, store) = folder();
+    put(
+        &store,
+        employment::FILE,
+        "- title: Engineer\n  org: Acme\n  start: 2020\n",
+    );
+    put(
+        &store,
+        "sections/skills.yml",
+        "title: Skills\nlayout: categories\nentries:\n- label: L\n  items: [Rust]\n",
+    );
+    let loaded = store.load().unwrap();
+    let changed = store.save(&loaded.cv).unwrap();
+    assert!(changed.contains(&employment::FILE.to_owned()));
+    let text = fs::read_to_string(store.path(employment::FILE)).unwrap();
+    assert!(text.starts_with("# yaml-language-server: $schema=.schema/employment.json\n"));
+    assert!(text.contains("- id: engineer-2020\n"));
+    let section = fs::read_to_string(store.path("sections/skills.yml")).unwrap();
+    assert!(section.starts_with("# yaml-language-server: $schema=../.schema/section.json\n"));
+    assert!(store.path(".schema/employment.json").exists());
+    let reloaded = store.load().unwrap();
+    assert_eq!(reloaded.cv, loaded.cv);
+    assert_eq!(reloaded.problems, []);
+    assert_eq!(store.save(&reloaded.cv).unwrap(), Vec::<String>::new());
+}
+
+#[test]
+fn test_write_text_reports_change_and_creates_folders() {
+    let (_dir, store) = folder();
+    assert!(store.write_text("a/b/c.txt", "one").unwrap());
+    assert!(!store.write_text("a/b/c.txt", "one").unwrap());
+    assert!(store.write_text("a/b/c.txt", "two").unwrap());
+    assert_eq!(fs::read_to_string(store.path("a/b/c.txt")).unwrap(), "two");
+}
+
+#[test]
+fn test_write_schemas_writes_every_schema() {
+    let (_dir, store) = folder();
+    store.write_schemas().unwrap();
+    for name in schema::NAMES {
+        assert!(store.path(&schema::path(name)).exists(), "{name}");
+    }
+}
+
+#[test]
+fn test_private_missing_blank_present_and_bad() {
+    let (_dir, store) = folder();
+    assert_eq!(store.load_private().unwrap(), None);
+    put(&store, private::FILE, "# none\n");
+    assert_eq!(store.load_private().unwrap(), Some(Private::default()));
+    let private = Private {
+        phone: Some("555-0100".into()),
+        ..Private::default()
+    };
+    store.save_private(&private).unwrap();
+    assert_eq!(store.load_private().unwrap(), Some(private));
+    put(&store, private::FILE, "fax: 1\n");
+    assert!(
+        store
+            .load_private()
+            .unwrap_err()
+            .to_string()
+            .contains("private.yml")
+    );
+}
+
+#[test]
+fn test_lock_can_be_taken_again_after_drop() {
+    let (_dir, store) = folder();
+    let lock = store.lock().unwrap();
+    drop(lock);
+    let _again = store.lock().unwrap();
+    assert!(store.path(LOCK_FILE).exists());
+}
+
+#[test]
+fn test_badly_named_section_file_is_a_problem() {
+    let (_dir, store) = folder();
+    put(&store, "sections/My Skills.yml", "title: S\nlayout: list\n");
+    let text = problems(&store);
+    assert_eq!(text.len(), 1);
+    assert!(
+        text[0].starts_with("sections/My Skills.yml: `My Skills` is not a section name"),
+        "{text:?}"
+    );
+}
+
+#[test]
+fn test_is_blank() {
+    assert!(is_blank(""));
+    assert!(is_blank("  \n# x\n\t# y"));
+    assert!(!is_blank("# x\na: 1"));
+}

@@ -1,0 +1,19 @@
+- group: Example University
+  roles:
+    - name: Curriculum Committee
+      level: College
+      role: Chair
+      start: 2022
+      notes:
+        - "Meets monthly"
+    - name: Hiring Committee
+      level: College
+      start: 2021
+      end: 2023
+- group: Community
+  roles:
+    - name: Coding Club
+      level: Community
+      role: Mentor
+      start: 2016
+      site: false

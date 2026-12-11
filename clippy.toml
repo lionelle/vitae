@@ -13,3 +13,7 @@ allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true
 allow-indexing-slicing-in-tests = true
+
+# Proper names that `doc_markdown` would otherwise want in backticks. `..`
+# keeps clippy's own list (`GitHub`, `JavaScript`, …).
+doc-valid-idents = ["OpenAlex", "BibTeX", "BibLaTeX", "ORCID", "YAML", ".."]

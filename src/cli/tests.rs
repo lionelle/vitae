@@ -1,0 +1,255 @@
+//! Tests for argument parsing and each command's output.
+
+use super::*;
+use clap::CommandFactory;
+
+/// Parses `args` after `vitae`.
+fn parse(args: &[&str]) -> Cli {
+    Cli::try_parse_from(std::iter::once("vitae").chain(args.iter().copied())).unwrap()
+}
+
+/// Runs `vitae --data <dir> args…` and returns the exit code and output.
+fn vitae(dir: &std::path::Path, args: &[&str]) -> (ExitCode, String) {
+    let data = dir.to_string_lossy().into_owned();
+    let mut full = vec!["--data", data.as_str()];
+    full.extend_from_slice(args);
+    let mut out = Vec::new();
+    let code = run(&parse(&full), &mut out).unwrap();
+    (code, String::from_utf8(out).unwrap())
+}
+
+/// Like [`vitae`], for a command expected to fail; returns the error text.
+fn vitae_err(dir: &std::path::Path, args: &[&str]) -> String {
+    let data = dir.to_string_lossy().into_owned();
+    let mut full = vec!["--data", data.as_str()];
+    full.extend_from_slice(args);
+    run(&parse(&full), &mut Vec::new()).unwrap_err().to_string()
+}
+
+/// The entry count `vitae list` prints for `section`.
+fn count(out: &str, section: &str) -> Option<usize> {
+    let line = out
+        .lines()
+        .find(|line| line.split_whitespace().next() == Some(section))?;
+    line.split_whitespace().nth(1)?.parse().ok()
+}
+
+/// A data folder imported from the made-up website fixture.
+fn imported() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/website");
+    let (code, out) = vitae(dir.path(), &["init", "--from", fixture.to_str().unwrap()]);
+    assert_eq!(code, ExitCode::SUCCESS);
+    assert_eq!(count(&out, "publications"), Some(5), "{out}");
+    dir
+}
+
+#[test]
+fn test_cli_debug_assert() {
+    Cli::command().debug_assert();
+}
+
+#[test]
+fn test_cli_global_flags_work_after_subcommand() {
+    let cli = parse(&["check", "--data", "/tmp/cv", "--no-hooks"]);
+    assert_eq!(cli.data, Some(PathBuf::from("/tmp/cv")));
+    assert!(cli.no_hooks);
+    assert!(matches!(cli.command, Command::Check));
+}
+
+#[test]
+fn test_cli_requires_a_command_and_parses_query_alias() {
+    assert!(Cli::try_parse_from(["vitae"]).is_err());
+    let cli = parse(&["query", "talks", "--since", "2020", "--text", "x", "--json"]);
+    let Command::List(args) = cli.command else {
+        panic!("not list")
+    };
+    assert_eq!(
+        (args.since, args.text.as_deref(), args.json),
+        (Some(2020), Some("x"), true)
+    );
+}
+
+#[test]
+fn test_cli_section_new_parses_enums_and_rejects_bad_ones() {
+    let cli = parse(&[
+        "section",
+        "new",
+        "skills",
+        "--title",
+        "S",
+        "--layout",
+        "categories",
+        "--forms",
+        "long,short",
+    ]);
+    let Command::Section(SectionCommand::New { layout, forms, .. }) = cli.command else {
+        panic!()
+    };
+    assert_eq!(layout, Layout::Categories);
+    assert_eq!(forms, [Form::Long, Form::Short]);
+    let bad = Cli::try_parse_from([
+        "vitae", "section", "new", "s", "--title", "S", "--layout", "grid",
+    ]);
+    assert!(bad.is_err());
+}
+
+#[test]
+fn test_cli_schema_needs_name_or_write_not_both() {
+    assert!(Cli::try_parse_from(["vitae", "schema"]).is_err());
+    assert!(Cli::try_parse_from(["vitae", "schema", "profile", "--write"]).is_err());
+    parse(&["schema", "--write"]);
+}
+
+#[test]
+fn test_check_reports_ok_and_errors() {
+    let dir = imported();
+    let (code, out) = vitae(dir.path(), &["check"]);
+    assert_eq!(code, ExitCode::SUCCESS);
+    assert!(
+        out.contains("warning: publications.bib [example2020tutoring]"),
+        "{out}"
+    );
+    assert!(
+        out.lines()
+            .last()
+            .unwrap()
+            .starts_with("ok: 19 entries, 1 warning"),
+        "{out}"
+    );
+    std::fs::write(dir.path().join("grants.yml"), "items: 3\n").unwrap();
+    let (code, out) = vitae(dir.path(), &["check"]);
+    assert_eq!(code, ExitCode::FAILURE);
+    assert!(out.contains("grants.yml: "), "{out}");
+    assert!(
+        out.lines()
+            .last()
+            .unwrap()
+            .starts_with("1 error, 1 warning"),
+        "{out}"
+    );
+}
+
+#[test]
+fn test_list_overview_section_and_json() {
+    let dir = imported();
+    let (_, out) = vitae(dir.path(), &["list"]);
+    assert_eq!(count(&out, "presentations"), Some(2), "{out}");
+    let (_, out) = vitae(dir.path(), &["list", "talks", "--since", "2025"]);
+    assert_eq!(out.lines().count(), 1, "{out}");
+    assert!(
+        out.starts_with(
+            "spacing-practice-2026  2026-08-03   Invited Presentation: Spacing in Practice"
+        ),
+        "{out}"
+    );
+    let (_, out) = vitae(
+        dir.path(),
+        &["query", "papers", "--text", "müller", "--json"],
+    );
+    let value: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(value[0]["id"], "example2025spacing");
+    assert_eq!(value[0]["entry"]["award"], "Best Paper, SIGCSE 2025");
+    let (_, out) = vitae(dir.path(), &["list", "--json"]);
+    assert!(out.trim_start().starts_with('['), "{out}");
+}
+
+#[test]
+fn test_list_unknown_section_is_an_error() {
+    let dir = imported();
+    let err = vitae_err(dir.path(), &["list", "hobbies"]);
+    assert!(err.contains("no section `hobbies`"), "{err}");
+}
+
+#[test]
+fn test_fmt_reports_nothing_to_change_after_init() {
+    let dir = imported();
+    let (_, out) = vitae(dir.path(), &["fmt"]);
+    assert_eq!(out, "Nothing to change\n");
+    std::fs::write(
+        dir.path().join("grants.yml"),
+        "items:\n- title: New\n  year: 2021\n",
+    )
+    .unwrap();
+    let (_, out) = vitae(dir.path(), &["fmt"]);
+    assert_eq!(out, "Rewrote grants.yml\n");
+}
+
+#[test]
+fn test_schema_prints_and_writes() {
+    let dir = imported();
+    let (_, out) = vitae(dir.path(), &["schema", "employment"]);
+    assert!(out.contains("\"$schema\""), "{out}");
+    std::fs::remove_dir_all(dir.path().join(".schema")).unwrap();
+    let (_, out) = vitae(dir.path(), &["schema", "--write"]);
+    assert!(out.starts_with("Wrote "), "{out}");
+    assert!(dir.path().join(".schema/section.json").exists());
+    assert!(vitae_err(dir.path(), &["schema", "nope"]).contains("no schema"));
+}
+
+#[test]
+fn test_section_new_then_list() {
+    let dir = imported();
+    let args = [
+        "section",
+        "new",
+        "programming-skills",
+        "--title",
+        "Programming Skills",
+        "--layout",
+        "categories",
+    ];
+    let (_, out) = vitae(dir.path(), &args);
+    assert_eq!(out, "Created sections/programming-skills.yml\n");
+    let (_, out) = vitae(dir.path(), &["section", "list"]);
+    assert_eq!(out, "programming-skills     0  (Programming Skills)\n");
+    let err = vitae_err(
+        dir.path(),
+        &[
+            "section", "new", "Bad Name", "--title", "X", "--layout", "list",
+        ],
+    );
+    assert!(err.contains("not a section name"), "{err}");
+}
+
+#[test]
+fn test_init_empty_folder_with_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("cv");
+    let (_, out) = vitae(&target, &["init", "--name", "Ada Example"]);
+    assert!(out.starts_with("Created "), "{out}");
+    let (code, _) = vitae(&target, &["check"]);
+    assert_eq!(code, ExitCode::SUCCESS);
+}
+
+#[test]
+fn test_commands_on_missing_folder_fail_clearly() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("none");
+    let err = vitae_err(&missing, &["list"]);
+    assert!(
+        err.contains("does not exist; create it with `vitae init`"),
+        "{err}"
+    );
+    let (code, out) = vitae(&missing, &["check"]);
+    assert_eq!(code, ExitCode::FAILURE);
+    assert!(out.contains("does not exist"), "{out}");
+}
+
+#[test]
+fn test_parse_enum() {
+    assert_eq!(parse_enum::<Layout>("dated"), Ok(Layout::Dated));
+    assert!(
+        parse_enum::<Form>("medium")
+            .unwrap_err()
+            .contains("unknown variant")
+    );
+}
+
+#[test]
+fn test_plural() {
+    assert_eq!(plural(1, "entry"), "1 entry");
+    assert_eq!(plural(0, "entry"), "0 entries");
+    assert_eq!(plural(2, "warning"), "2 warnings");
+    assert_eq!(plural(1, "error"), "1 error");
+}

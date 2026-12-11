@@ -1,23 +1,20 @@
-//! Smoke tests for the `vitae` binary: parse, run, exit code.
+//! Smoke tests for the `vitae` binary: parse, run, exit code, stdout/stderr.
 
 use std::process::{Command, Output};
 
-/// Runs the built `vitae` binary with `args`.
+/// Runs the built `vitae` binary with `args`, with no `$VITAE_DIR`.
 fn vitae(args: &[&str]) -> std::io::Result<Output> {
     Command::new(env!("CARGO_BIN_EXE_vitae"))
         .args(args)
+        .env_remove("VITAE_DIR")
         .output()
 }
 
 #[test]
-fn test_main_no_args_exits_success() {
+fn test_main_no_args_is_a_usage_error() {
     let out = vitae(&[]).unwrap();
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert_eq!(String::from_utf8_lossy(&out.stdout), "");
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Usage: vitae"));
 }
 
 #[test]
@@ -35,5 +32,38 @@ fn test_main_version_prints_package_version() {
     assert!(
         stdout.contains(env!("CARGO_PKG_VERSION")),
         "stdout: {stdout}"
+    );
+}
+
+#[test]
+fn test_main_error_goes_to_stderr_with_exit_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("none");
+    let out = vitae(&["--data", missing.to_str().unwrap(), "list"]).unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.starts_with("error: 1 problem in the data folder"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn test_main_init_then_check_succeeds() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("cv");
+    let data = data.to_str().unwrap();
+    assert!(
+        vitae(&["--data", data, "init", "--name", "Ada Example"])
+            .unwrap()
+            .status
+            .success()
+    );
+    let out = vitae(&["--data", data, "check"]).unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
     );
 }

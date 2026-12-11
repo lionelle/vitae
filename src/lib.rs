@@ -7,3 +7,16 @@
 //! dispatches, and everything with logic lives in the modules it calls.
 
 pub mod cli;
+pub mod config;
+pub mod date;
+pub mod edit;
+pub mod error;
+pub mod id;
+pub mod import;
+pub mod init;
+pub mod model;
+pub mod problem;
+pub mod query;
+pub mod schema;
+pub mod store;
+pub mod tools;
