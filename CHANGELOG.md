@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Hooks: `[[hooks]]` in `vitae.toml` run after a change, a render or an
+  export, once per command, with `VITAE_EVENT`, `VITAE_SECTION`, `VITAE_ID`,
+  `VITAE_DIR` and `VITAE_FILE`, a time limit, and their output on stderr; a
+  failure is reported without undoing the change. `--no-hooks` skips them,
+  `vitae hooks run` runs them by hand, and they never fire inside a hook.
 - `vitae export [--to PATH]`: the public JSON snapshot for a website, with
   `schema_version` 1 and preformatted citations, leaving out `private.yml`,
   `site: false` entries and sections, entries to review, and service notes;

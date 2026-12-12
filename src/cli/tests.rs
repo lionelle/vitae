@@ -11,19 +11,36 @@ fn parse(args: &[&str]) -> Cli {
 }
 
 /// Runs `vitae --data <dir> args…` with `http` for the web and `ask` for
-/// questions; returns the exit code and output, or the error.
+/// questions; returns the exit code, the output and the log (hooks'
+/// output and warnings), or the error.
+fn vitae_logged<'a>(
+    dir: &std::path::Path,
+    args: &[&str],
+    http: &'a dyn Http,
+    ask: Option<&'a mut dyn Ask>,
+) -> anyhow::Result<(ExitCode, String, String)> {
+    let data = dir.to_string_lossy().into_owned();
+    let mut full = vec!["--data", data.as_str()];
+    full.extend_from_slice(args);
+    let (mut out, mut log) = (Vec::new(), Vec::new());
+    let context = Context {
+        http,
+        ask,
+        log: &mut log,
+    };
+    let code = run_with(&parse(&full), &mut out, context)?;
+    let text = |bytes: Vec<u8>| String::from_utf8(bytes).unwrap();
+    Ok((code, text(out), text(log)))
+}
+
+/// [`vitae_logged`] without the log.
 fn vitae_with<'a>(
     dir: &std::path::Path,
     args: &[&str],
     http: &'a dyn Http,
     ask: Option<&'a mut dyn Ask>,
 ) -> anyhow::Result<(ExitCode, String)> {
-    let data = dir.to_string_lossy().into_owned();
-    let mut full = vec!["--data", data.as_str()];
-    full.extend_from_slice(args);
-    let mut out = Vec::new();
-    let code = run_with(&parse(&full), &mut out, Context { http, ask })?;
-    Ok((code, String::from_utf8(out).unwrap()))
+    vitae_logged(dir, args, http, ask).map(|(code, out, _)| (code, out))
 }
 
 /// Runs `vitae --data <dir> args…` with no one to ask and no network, and
@@ -564,4 +581,86 @@ fn test_schema_export_describes_the_snapshot() {
     assert!(schema.contains("\"schema_version\""), "{schema}");
     let err = vitae_err(dir.path(), &["schema", "nope"]);
     assert!(err.ends_with(", vitae, export"), "{err}");
+}
+
+/// An imported folder whose `vitae.toml` has a hook on `events` that
+/// appends its environment to `hooks.log`, and one that fails.
+fn hooked(events: &str) -> tempfile::TempDir {
+    let dir = imported();
+    let record = r#"echo \"$VITAE_EVENT|$VITAE_SECTION|$VITAE_ID|$VITAE_FILE\" >> hooks.log"#;
+    let toml = format!(
+        "[[hooks]]\non = {events}\nrun = \"{record}\"\n\n[[hooks]]\non = [\"export\"]\nrun = \"echo broken >&2; exit 4\"\n"
+    );
+    std::fs::write(dir.path().join("vitae.toml"), toml).unwrap();
+    dir
+}
+
+/// The lines hooks have written to `hooks.log` in `dir`.
+fn hook_log(dir: &std::path::Path) -> Vec<String> {
+    let text = std::fs::read_to_string(dir.join("hooks.log")).unwrap_or_default();
+    text.lines().map(str::to_owned).collect()
+}
+
+#[cfg(unix)]
+#[test]
+fn test_hooks_fire_once_per_change_with_the_change() {
+    let dir = hooked(r#"["change"]"#);
+    let add =
+        "add;talk;--no-prompt;--set;type=Panel;--set;title=Hooked;--set;event=E;--set;date=2026";
+    ok(dir.path(), add);
+    ok(dir.path(), "edit;talks;hooked-2026;--set;when=Soon");
+    ok(dir.path(), "fmt");
+    let skipped = [
+        "--no-hooks",
+        "edit",
+        "talks",
+        "hooked-2026",
+        "--set",
+        "when=Later",
+    ];
+    assert_eq!(vitae(dir.path(), &skipped).0, ExitCode::SUCCESS);
+    assert_eq!(
+        hook_log(dir.path()),
+        [
+            "change|presentations|hooked-2026|",
+            "change|presentations|hooked-2026|"
+        ]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn test_hooks_fire_on_export_and_report_failures_without_failing() {
+    let dir = hooked(r#"["export"]"#);
+    let file = dir.path().join("site.json");
+    let args = ["export", "--to", file.to_str().unwrap()];
+    let (code, _, log) = vitae_logged(dir.path(), &args, &Recorded::default(), None).unwrap();
+    assert_eq!(code, ExitCode::SUCCESS);
+    assert_eq!(
+        hook_log(dir.path()),
+        [format!("export|||{}", file.display())]
+    );
+    assert_eq!(
+        log,
+        "broken\nwarning: hook `echo broken >&2; exit 4` failed: exit 4\n"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn test_hooks_run_by_hand() {
+    let dir = hooked(r#"["render"]"#);
+    let (code, out, _) =
+        vitae_logged(dir.path(), &["hooks", "run"], &Recorded::default(), None).unwrap();
+    assert_eq!(
+        (code, out.as_str()),
+        (ExitCode::SUCCESS, "No hooks run on `change`\n")
+    );
+    assert_eq!(
+        vitae(dir.path(), &["hooks", "run", "--event", "render"]).0,
+        ExitCode::SUCCESS
+    );
+    assert_eq!(hook_log(dir.path()), ["render|||"]);
+    let (code, _) = vitae(dir.path(), &["hooks", "run", "--event", "export"]);
+    assert_eq!(code, ExitCode::FAILURE);
 }

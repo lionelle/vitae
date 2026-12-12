@@ -63,6 +63,7 @@ vitae --data samples/resume render resume --contact
 | `vitae pubs import [--openalex ID] [--since YEAR] [--select] [--dry-run]` | Import your works from OpenAlex into `publications.bib` |
 | `vitae pubs sync` | The same, asking nothing: every new work |
 | `vitae export [--to PATH]` | The public JSON snapshot for a website (`vitae schema export` describes it) |
+| `vitae hooks run [--event change\|render\|export]` | Run the hooks in `vitae.toml` now |
 
 Sections take their names, aliases or singulars: `talk`, `paper`, `position`,
 `role`, `skill`. Values are text as typed, except `true`/`false` and YAML
@@ -99,6 +100,27 @@ both as styled spans and as plain text. The JSON starts with
 `"schema_version": 1`, raised on any change a reader could trip over. A
 position's `site_role: {title, org, url}` puts it in the website's list of
 roles (older files say `site:`; `vitae fmt` renames it).
+
+## Hooks
+
+`vitae.toml` can run commands after every change (`add`, `edit`, `end`,
+`fmt`, `section new`, `pubs import`), render or export, for instance to
+keep a website's copy of the export current:
+
+```toml
+[[hooks]]
+on = ["change"]
+run = "vitae export --to ~/site/data/vitae.json && cd ~/site && git commit -qam 'Update CV data'"
+timeout = 120   # seconds; the default
+```
+
+A hook runs in the data folder with `VITAE_EVENT`, `VITAE_SECTION`,
+`VITAE_ID` (the entries changed, comma-separated), `VITAE_DIR` and
+`VITAE_FILE` (what a render or an export wrote) set. It fires once per
+command, however many entries changed. Its output goes to stderr. A hook
+that fails or runs past its time is reported and stopped (with anything it
+started), and the change stays made. `--no-hooks` skips them, and they never
+fire from inside a hook, so a hook that runs `vitae` cannot loop.
 
 ## Rendering
 

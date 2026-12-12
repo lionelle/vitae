@@ -323,14 +323,15 @@ pub struct NewSection {
     pub after: Option<String>,
 }
 
-/// Creates a user-defined section and returns its file. `after` is stored
-/// under the section's canonical name (`talks` becomes `presentations`).
+/// Creates a user-defined section, and returns what changed (its name, and
+/// its file). `after` is stored under the section's canonical name (`talks`
+/// becomes `presentations`).
 ///
 /// # Errors
 ///
 /// [`Error::Usage`] when the name is not a lowercase slug, is taken or
 /// reserved, or `after` names no section; and any read or write error.
-pub fn new_section(store: &Store, new: NewSection) -> Result<String> {
+pub fn new_section(store: &Store, new: NewSection) -> Result<Changed> {
     check_name(&new.name).map_err(Error::Usage)?;
     let lock = store.lock()?;
     let loaded = store.load()?;
@@ -355,7 +356,11 @@ pub fn new_section(store: &Store, new: NewSection) -> Result<String> {
         entries: Vec::new(),
     };
     store.save_section(&lock, &section)?;
-    Ok(section.file())
+    Ok(Changed {
+        files: vec![section.file()],
+        section: section.name,
+        ids: Vec::new(),
+    })
 }
 
 #[cfg(test)]

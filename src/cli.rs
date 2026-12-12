@@ -14,6 +14,7 @@ use crate::date::Date;
 use crate::edit::fields::{Fields, Op, parse_assignment};
 use crate::edit::{self, Changed, NewSection};
 use crate::fetch::{Http, Web, Work};
+use crate::hooks::{self, Event, HookEvent, Ran};
 use crate::model::custom::{Form, Layout};
 use crate::model::{EntryView, Section};
 use crate::problem::plural;
@@ -70,6 +71,20 @@ pub enum Command {
     Pubs(PubsCommand),
     /// Write the public JSON snapshot for a website (never `private.yml`).
     Export(ExportArgs),
+    /// Run the hooks in `vitae.toml` by hand.
+    #[command(subcommand)]
+    Hooks(HooksCommand),
+}
+
+/// `vitae hooks …`.
+#[derive(Debug, Subcommand)]
+pub enum HooksCommand {
+    /// Run the hooks for an event now, as if it had just happened.
+    Run {
+        /// The event: `change`, `render` or `export`.
+        #[arg(long, default_value = "change", value_parser = parse_enum::<HookEvent>)]
+        event: HookEvent,
+    },
 }
 
 /// `vitae export`.
@@ -243,11 +258,13 @@ fn parse_enum<T: DeserializeOwned>(text: &str) -> Result<T, String> {
 /// What a command can reach beyond its arguments: the web, and someone to
 /// ask questions (`None` when not at a terminal, so nothing ever waits on
 /// an answer that cannot come).
-pub struct Context<'a> {
+pub struct Context<'a, 'b> {
     /// Makes web requests.
     pub http: &'a dyn Http,
     /// Asks questions.
     pub ask: Option<&'a mut dyn Ask>,
+    /// Where hooks' output and warnings go (stderr, never the output).
+    pub log: &'b mut dyn Write,
 }
 
 /// Runs the command the user asked for, printing to `out`. Questions are
@@ -266,7 +283,17 @@ pub fn run(cli: &Cli, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
         None
     };
     let http = Web::default();
-    run_with(cli, out, Context { http: &http, ask })
+    let mut log = std::io::stderr().lock();
+    let log: &mut dyn Write = &mut log;
+    run_with(
+        cli,
+        out,
+        Context {
+            http: &http,
+            ask,
+            log,
+        },
+    )
 }
 
 /// [`run`], reaching the web and asking questions through `context`.
@@ -274,44 +301,90 @@ pub fn run(cli: &Cli, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
 /// # Errors
 ///
 /// As [`run`].
-pub fn run_with(cli: &Cli, out: &mut dyn Write, context: Context<'_>) -> anyhow::Result<ExitCode> {
+pub fn run_with(
+    cli: &Cli,
+    out: &mut dyn Write,
+    context: Context<'_, '_>,
+) -> anyhow::Result<ExitCode> {
     let dir = config::data_dir(cli.data.as_deref(), std::env::var_os(DIR_VAR).as_deref())?;
     let store = Store::new(dir);
-    match &cli.command {
-        Command::Init(args) => run_init(&store, args, out),
-        Command::Check => run_check(&store, out),
-        Command::Fmt => run_fmt(&store, out),
-        Command::List(args) => run_list(&store, args, out),
-        Command::Schema(args) => run_schema(&store, args, out),
-        Command::Section(command) => run_section(&store, command, out),
-        Command::Add(args) => run_add(&store, args, context, out),
-        Command::Edit(args) => run_edit(&store, args, out),
-        Command::End(args) => run_end(&store, args, out),
-        Command::Render(args) => run_render(&store, args, out),
-        Command::Pubs(command) => run_pubs(&store, command, context, out),
-        Command::Export(args) => run_export(&store, args, out),
+    let Context { http, ask, log } = context;
+    let event = match &cli.command {
+        Command::Init(args) => return run_init(&store, args, out),
+        Command::Check => return run_check(&store, out),
+        Command::List(args) => return run_list(&store, args, out),
+        Command::Schema(args) => return run_schema(&store, args, out),
+        Command::Hooks(HooksCommand::Run { event }) => return run_hooks(&store, *event, out, log),
+        Command::Fmt => run_fmt(&store, out)?,
+        Command::Section(command) => run_section(&store, command, out)?,
+        Command::Add(args) => run_add(&store, args, http, ask, out)?,
+        Command::Edit(args) => run_edit(&store, args, out)?,
+        Command::End(args) => run_end(&store, args, out)?,
+        Command::Render(args) => run_render(&store, args, out)?,
+        Command::Pubs(command) => run_pubs(&store, command, http, ask, out)?,
+        Command::Export(args) => run_export(&store, args, out)?,
+    };
+    if let Some(event) = event.filter(|_| !cli.no_hooks) {
+        report(&hooks::fire(&store, &event), log)?;
     }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// What a command that changes or writes something returns: the event its
+/// hooks fire on, if it did anything.
+type Fired = anyhow::Result<Option<Event>>;
+
+/// `vitae hooks run`: the hooks for `event`, run now.
+fn run_hooks(
+    store: &Store,
+    event: HookEvent,
+    out: &mut dyn Write,
+    log: &mut dyn Write,
+) -> anyhow::Result<ExitCode> {
+    let runs = hooks::fire(store, &Event::new(event));
+    if runs.is_empty() {
+        writeln!(out, "No hooks run on `{}`", event.name())?;
+    }
+    report(&runs, log)?;
+    let failed = runs.iter().any(|r| !r.succeeded());
+    Ok(if failed {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    })
+}
+
+/// Shows each hook's output, and a warning for one that did not succeed.
+fn report(runs: &[Ran], log: &mut dyn Write) -> std::io::Result<()> {
+    for ran in runs {
+        log.write_all(ran.stdout.as_bytes())?;
+        log.write_all(ran.stderr.as_bytes())?;
+        if !ran.succeeded() {
+            writeln!(log, "warning: {ran}")?;
+        }
+    }
+    Ok(())
 }
 
 /// `vitae export`.
-fn run_export(store: &Store, args: &ExportArgs, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
-    match &args.to {
-        Some(path) => {
-            export::write_to(store, path)?;
-            writeln!(out, "Wrote {}", path.display())?;
-        }
-        None => write!(out, "{}", export::snapshot(store)?)?,
-    }
-    Ok(ExitCode::SUCCESS)
+fn run_export(store: &Store, args: &ExportArgs, out: &mut dyn Write) -> Fired {
+    let Some(path) = &args.to else {
+        write!(out, "{}", export::snapshot(store)?)?;
+        return Ok(Some(Event::new(HookEvent::Export)));
+    };
+    export::write_to(store, path)?;
+    writeln!(out, "Wrote {}", path.display())?;
+    Ok(Some(Event::wrote(HookEvent::Export, path)))
 }
 
 /// `vitae pubs …`.
 fn run_pubs(
     store: &Store,
     command: &PubsCommand,
-    context: Context<'_>,
+    http: &dyn Http,
+    ask: Option<&mut dyn Ask>,
     out: &mut dyn Write,
-) -> anyhow::Result<ExitCode> {
+) -> Fired {
     let options = match command {
         PubsCommand::Import(args) => pubs::Options {
             author: args.openalex.as_deref(),
@@ -321,7 +394,7 @@ fn run_pubs(
         },
         PubsCommand::Sync => pubs::Options::default(),
     };
-    match pubs::run(store, context.http, context.ask, &options)? {
+    match pubs::run(store, http, ask, &options)? {
         Outcome::NothingNew(found) => {
             let found = plural(found, "work");
             writeln!(
@@ -331,9 +404,12 @@ fn run_pubs(
         }
         Outcome::NonePicked(new) => writeln!(out, "Nothing imported: none of {new} picked")?,
         Outcome::Preview(text) => write!(out, "{text}")?,
-        Outcome::Imported(changed, works) => print_imported(&changed, &works, out)?,
+        Outcome::Imported(changed, works) => {
+            print_imported(&changed, &works, out)?;
+            return Ok(Some(Event::change(&changed)));
+        }
     }
-    Ok(ExitCode::SUCCESS)
+    Ok(None)
 }
 
 /// One line per imported work, then how many are left to review.
@@ -352,16 +428,17 @@ fn print_imported(changed: &Changed, works: &[Work], out: &mut dyn Write) -> std
 fn run_add(
     store: &Store,
     args: &AddArgs,
-    context: Context<'_>,
+    http: &dyn Http,
+    ask: Option<&mut dyn Ask>,
     out: &mut dyn Write,
-) -> anyhow::Result<ExitCode> {
+) -> Fired {
     let mut fields: Fields = args.set.iter().cloned().collect();
-    let ask = context.ask.filter(|_| !args.no_prompt);
+    let ask = ask.filter(|_| !args.no_prompt);
     if let Some(doi) = &args.doi {
         if let Some(ask) = ask.filter(|_| fields.is_empty()) {
             prompt::ask_paper_extras(ask, &mut fields)?;
         }
-        let changed = edit::add_doi(store, context.http, &args.section, doi, fields)?;
+        let changed = edit::add_doi(store, http, &args.section, doi, fields)?;
         return print_changed(("Added", "to"), &changed, out);
     }
     if let Some(ask) = ask {
@@ -377,7 +454,7 @@ fn run_add(
 }
 
 /// `vitae edit`.
-fn run_edit(store: &Store, args: &EditArgs, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
+fn run_edit(store: &Store, args: &EditArgs, out: &mut dyn Write) -> Fired {
     let sets = args.set.iter().map(|(f, v)| Op::Set(f.clone(), v.clone()));
     let unsets = args.unset.iter().map(|f| Op::Unset(f.clone()));
     let pushes = args
@@ -393,7 +470,7 @@ fn run_edit(store: &Store, args: &EditArgs, out: &mut dyn Write) -> anyhow::Resu
 }
 
 /// `vitae end`.
-fn run_end(store: &Store, args: &EndArgs, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
+fn run_end(store: &Store, args: &EndArgs, out: &mut dyn Write) -> Fired {
     let date = args.date.unwrap_or_else(|| Date::Year(this_year()));
     let changed = edit::end(store, &args.section, &args.id, date)?;
     print_changed(("Ended", "in"), &changed, out)
@@ -406,14 +483,10 @@ fn this_year() -> i32 {
 
 /// One line saying what a change did, from a verb and a preposition:
 /// `Added data-2025 to presentations.yml`.
-fn print_changed(
-    (verb, place): (&str, &str),
-    changed: &Changed,
-    out: &mut dyn Write,
-) -> anyhow::Result<ExitCode> {
+fn print_changed((verb, place): (&str, &str), changed: &Changed, out: &mut dyn Write) -> Fired {
     let (ids, files) = (changed.ids.join(", "), changed.files.join(", "));
     writeln!(out, "{verb} {ids} {place} {files}")?;
-    Ok(ExitCode::SUCCESS)
+    Ok(Some(Event::change(changed)))
 }
 
 /// `vitae init`.
@@ -440,7 +513,7 @@ fn run_check(store: &Store, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
 }
 
 /// `vitae render`.
-fn run_render(store: &Store, args: &RenderArgs, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
+fn run_render(store: &Store, args: &RenderArgs, out: &mut dyn Write) -> Fired {
     let loaded = store.load()?;
     let options = render::Options {
         template: args.template.clone(),
@@ -451,19 +524,20 @@ fn run_render(store: &Store, args: &RenderArgs, out: &mut dyn Write) -> anyhow::
     };
     let written = render::render(store, &loaded, &options)?;
     writeln!(out, "Wrote {}", written.display())?;
-    Ok(ExitCode::SUCCESS)
+    Ok(Some(Event::wrote(HookEvent::Render, &written)))
 }
 
 /// `vitae fmt`.
-fn run_fmt(store: &Store, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
+fn run_fmt(store: &Store, out: &mut dyn Write) -> Fired {
     let changed = edit::format(store)?;
     if changed.is_empty() {
         writeln!(out, "Nothing to change")?;
+        return Ok(None);
     }
     for file in changed {
         writeln!(out, "Rewrote {file}")?;
     }
-    Ok(ExitCode::SUCCESS)
+    Ok(Some(Event::new(HookEvent::Change)))
 }
 
 /// `vitae list` / `vitae query`.
@@ -496,11 +570,7 @@ fn run_schema(store: &Store, args: &SchemaArgs, out: &mut dyn Write) -> anyhow::
 }
 
 /// `vitae section …`.
-fn run_section(
-    store: &Store,
-    command: &SectionCommand,
-    out: &mut dyn Write,
-) -> anyhow::Result<ExitCode> {
+fn run_section(store: &Store, command: &SectionCommand, out: &mut dyn Write) -> Fired {
     match command {
         SectionCommand::New {
             name,
@@ -516,7 +586,9 @@ fn run_section(
                 forms: forms.clone(),
                 after: after.clone(),
             };
-            writeln!(out, "Created {}", edit::new_section(store, new)?)?;
+            let changed = edit::new_section(store, new)?;
+            writeln!(out, "Created {}", changed.files.join(", "))?;
+            return Ok(Some(Event::change(&changed)));
         }
         SectionCommand::List => {
             let loaded = store.load()?;
@@ -527,7 +599,7 @@ fn run_section(
             print_overview(&custom, out)?;
         }
     }
-    Ok(ExitCode::SUCCESS)
+    Ok(None)
 }
 
 /// Prints `value` as JSON when `json`, else with `human`.

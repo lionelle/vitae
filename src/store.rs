@@ -159,6 +159,13 @@ impl Store {
         Ok(loaded)
     }
 
+    /// `vitae.toml`, or the defaults when it is missing or cannot be read
+    /// (`vitae check` reports why).
+    #[must_use]
+    pub fn settings(&self) -> Settings {
+        self.read_settings(&mut Vec::new())
+    }
+
     /// Reads `private.yml`, or `None` when there is none.
     ///
     /// # Errors

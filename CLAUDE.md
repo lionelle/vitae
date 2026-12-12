@@ -121,7 +121,11 @@ goes through the same validation and fires the same hooks.
 - `src/export.rs` — the public JSON snapshot (`schema_version`, cited
   entries, what `site: false` and `cvreview` leave out); never reads
   `private.yml`. `tests/privacy.rs` guards that with sentinel values.
-- `src/hooks.rs`, `src/mcp/` — steps 5b and 6.
+- `src/hooks.rs` — runs `vitae.toml`'s hooks for an `Event` (`fire`): the
+  environment, a time limit (the process group is killed), output
+  captured, nothing fired while `VITAE_HOOK` is set. The CLI fires them from
+  `run_with`: commands that change or write something return the `Event`.
+- `src/mcp/` — step 6.
 
 In templates every printed value is TeX-escaped (auto-escape is on in a TeX
 mode of its own); only macro output, `| rich` and `| url` print as TeX. Keep

@@ -53,8 +53,9 @@ fn test_format_missing_folder_says_init() {
 #[test]
 fn test_new_section_creates_file_with_defaults() {
     let (_dir, store) = folder();
-    let file = new_section(&store, request("skills")).unwrap();
-    assert_eq!(file, "sections/skills.yml");
+    let changed = new_section(&store, request("skills")).unwrap();
+    assert_eq!(changed.files, ["sections/skills.yml"]);
+    assert_eq!(changed.section, "skills");
     let loaded = store.load().unwrap();
     let section = &loaded.cv.custom[0];
     assert_eq!(section.forms, [Form::Long]);

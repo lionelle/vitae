@@ -43,8 +43,11 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 # email = "you@example.com"
 # api_key = "..."
 
-# Commands to run after a change. Each gets VITAE_EVENT, VITAE_SECTION,
-# VITAE_ID and VITAE_DIR. A failing hook is reported; the change stays.
+# Commands to run after a change, a render or an export, in this folder.
+# Each gets VITAE_EVENT, VITAE_SECTION, VITAE_ID (comma-separated),
+# VITAE_DIR and VITAE_FILE (what a render or export wrote). Their output
+# goes to stderr; a failing hook is reported and the change stays. Hooks
+# do not fire inside a hook. `vitae hooks run --event change` tries them.
 # [[hooks]]
 # on = ["change"]          # also "render", "export"
 # run = "vitae export --to ~/site/data/vitae.json"
@@ -214,6 +217,18 @@ pub enum HookEvent {
     Render,
     /// After an export.
     Export,
+}
+
+impl HookEvent {
+    /// The event's name, as `vitae.toml` and `VITAE_EVENT` give it.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Change => "change",
+            Self::Render => "render",
+            Self::Export => "export",
+        }
+    }
 }
 
 impl Settings {

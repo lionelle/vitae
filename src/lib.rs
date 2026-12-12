@@ -16,6 +16,7 @@ pub mod error;
 pub mod export;
 pub mod fetch;
 mod fsutil;
+pub mod hooks;
 pub mod id;
 pub mod import;
 pub mod init;
