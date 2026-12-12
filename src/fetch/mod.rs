@@ -54,7 +54,7 @@ pub trait Http {
 
 /// The network, through `ureq`: `User-Agent: vitae/<version>`, a time limit
 /// per request, redirects followed.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Web {
     /// The HTTP client.
     agent: ureq::Agent,
@@ -162,7 +162,7 @@ pub fn doi_bibtex(http: &dyn Http, doi: &str) -> Result<String> {
 }
 
 /// What a service says about a work: enough to write its `.bib` entry.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Work {
     /// What kind of publication.
     pub kind: PubKind,

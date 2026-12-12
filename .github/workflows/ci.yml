@@ -30,6 +30,11 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked --all-targets --all-features -- -D warnings
 
+      # The library and CLI must build without the MCP server and its
+      # async dependencies.
+      - name: Clippy without default features
+        run: cargo clippy --locked --all-targets --no-default-features -- -D warnings
+
       - name: Tests
         run: cargo test --locked --all-features
 

@@ -13,8 +13,8 @@ publish = false
 
 [features]
 default = ["mcp"]
-# The MCP server (`vitae mcp`). Its dependencies arrive in build step 6.
-mcp = []
+# The MCP server (`vitae mcp`).
+mcp = ["dep:rmcp", "dep:tokio"]
 
 [dependencies]
 anyhow = "1.0.105"
@@ -25,12 +25,14 @@ deunicode = "1.6.2"
 dialoguer = { version = "0.12.1", default-features = false }
 dirs = "7.0.0"
 minijinja = { version = "3.1.0", features = ["serde"] }
+rmcp = { version = "3.13.0", features = ["server", "transport-io", "macros"], optional = true }
 schemars = "1.2.3"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 serde_norway = "0.9.42"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
+tokio = { version = "1.54.2", features = ["io-std", "macros", "rt", "time"], optional = true }
 toml = "1.2.3"
 ureq = "3.6.0"
 

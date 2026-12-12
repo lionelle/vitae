@@ -186,6 +186,12 @@ impl Date {
     }
 }
 
+/// The current year, from the local clock.
+#[must_use]
+pub fn this_year() -> i32 {
+    chrono::Datelike::year(&chrono::Local::now())
+}
+
 /// A span of dates as the CVs and lists show it: `2018 – 2022`, or
 /// `2022 – Current` while it has no end.
 #[must_use]

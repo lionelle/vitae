@@ -21,6 +21,8 @@ pub mod id;
 pub mod import;
 pub mod init;
 mod latex;
+#[cfg(feature = "mcp")]
+pub mod mcp;
 pub mod model;
 pub mod problem;
 pub mod prompt;

@@ -1,0 +1,147 @@
+//! `vitae mcp` end to end: JSON-RPC over the binary's stdin and stdout. A
+//! hook that writes to stdout must not corrupt the stream; its output comes
+//! back inside the tool result instead.
+#![cfg(feature = "mcp")]
+
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{Receiver, channel};
+use std::time::Duration;
+
+use serde_json::{Value, json};
+
+/// A data folder with one noisy hook on every change.
+fn folder() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let status = Command::new(env!("CARGO_BIN_EXE_vitae"))
+        .args([
+            "--data",
+            dir.path().to_str().unwrap(),
+            "init",
+            "--name",
+            "Ada Example",
+        ])
+        .env_remove("VITAE_HOOK")
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let hook = "[[hooks]]\non = [\"change\"]\nrun = \"echo NOISY-STDOUT; echo NOISY-STDERR >&2\"\n";
+    std::fs::write(dir.path().join("vitae.toml"), hook).unwrap();
+    dir
+}
+
+/// The server, its stdin, and its stdout's lines arriving on a channel.
+struct Server {
+    /// The process.
+    child: Child,
+    /// Where requests go.
+    stdin: ChildStdin,
+    /// Every line it writes to stdout.
+    lines: Receiver<String>,
+}
+
+impl Server {
+    /// Starts `vitae mcp` on `dir`.
+    fn start(dir: &std::path::Path) -> Self {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_vitae"))
+            .args(["--data", dir.to_str().unwrap(), "mcp"])
+            .env_remove("VITAE_HOOK")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let stdin = child.stdin.take().unwrap();
+        let stdout = BufReader::new(child.stdout.take().unwrap());
+        let (send, lines) = channel();
+        std::thread::spawn(move || {
+            for line in stdout.lines().map_while(Result::ok) {
+                let _ = send.send(line);
+            }
+        });
+        Self {
+            child,
+            stdin,
+            lines,
+        }
+    }
+
+    /// Sends one JSON-RPC message.
+    fn send(&mut self, message: &Value) {
+        writeln!(self.stdin, "{message}").unwrap();
+        self.stdin.flush().unwrap();
+    }
+
+    /// Sends request `id` calling `method`, and returns its response. Every
+    /// line read on the way must be JSON-RPC.
+    fn call(&mut self, id: u64, method: &str, params: &Value) -> Value {
+        self.send(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}));
+        loop {
+            let line = self.lines.recv_timeout(Duration::from_secs(20)).unwrap();
+            let message: Value = serde_json::from_str(&line)
+                .unwrap_or_else(|err| panic!("not JSON-RPC on stdout: {line:?} ({err})"));
+            assert_eq!(message["jsonrpc"], "2.0", "{line}");
+            if message["id"] == id {
+                return message;
+            }
+        }
+    }
+}
+
+/// A started, initialised server on `dir`.
+fn ready(dir: &std::path::Path) -> Server {
+    let mut server = Server::start(dir);
+    let client = json!({"name": "vitae-test", "version": "0"});
+    let params = json!({"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": client});
+    let init = server.call(1, "initialize", &params);
+    assert_eq!(init["result"]["serverInfo"]["name"], "vitae", "{init}");
+    server.send(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
+    server
+}
+
+#[test]
+fn test_mcp_lists_its_tools() {
+    let dir = folder();
+    let mut server = ready(dir.path());
+    let listed = server.call(2, "tools/list", &json!({}));
+    let names: Vec<&str> = listed["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    for tool in [
+        "check",
+        "query",
+        "add_entry",
+        "update_entry",
+        "pubs_import",
+        "export",
+    ] {
+        assert!(names.contains(&tool), "{tool} missing from {names:?}");
+    }
+    drop(server.stdin);
+    server.child.wait().unwrap();
+}
+
+#[test]
+fn test_mcp_change_keeps_a_noisy_hook_off_stdout() {
+    let dir = folder();
+    let mut server = ready(dir.path());
+    let fields = json!({"type": "Panel", "title": "Over MCP", "event": "Expo", "date": "2026-04"});
+    let params = json!({"name": "add_entry", "arguments": {"section": "talk", "fields": fields}});
+    let response = server.call(2, "tools/call", &params);
+    let result = &response["result"]["structuredContent"];
+    assert_eq!(
+        result["changed"]["ids"],
+        json!(["over-mcp-2026"]),
+        "{response}"
+    );
+    assert_eq!(result["hooks"][0]["stdout"], "NOISY-STDOUT\n");
+    assert_eq!(result["hooks"][0]["stderr"], "NOISY-STDERR\n");
+    let bad = json!({"name": "get_entry", "arguments": {"section": "talks", "id": "nope"}});
+    let error = server.call(3, "tools/call", &bad);
+    assert_eq!(error["result"]["isError"], true, "{error}");
+    drop(server.stdin);
+    server.child.wait().unwrap();
+}

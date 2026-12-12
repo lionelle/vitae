@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `vitae mcp`: an MCP server over stdio (rmcp) with tools to check, list,
+  describe and query sections, add, update and end entries, create
+  sections, add papers by DOI, import from OpenAlex, render and export.
+  Every change is validated like the CLI's and fires the hooks, whose output
+  comes back in the result; stdout carries only JSON-RPC. The server is the
+  default `mcp` feature; the rest builds without it.
 - Hooks: `[[hooks]]` in `vitae.toml` run after a change, a render or an
   export, once per command, with `VITAE_EVENT`, `VITAE_SECTION`, `VITAE_ID`,
   `VITAE_DIR` and `VITAE_FILE`, a time limit, and their output on stderr; a

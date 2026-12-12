@@ -62,6 +62,10 @@ pub enum Command {
     /// Run the hooks in `vitae.toml` by hand.
     #[command(subcommand)]
     Hooks(HooksCommand),
+    /// Serve the CV over MCP on stdin/stdout, for an assistant
+    /// (`claude mcp add vitae -- vitae mcp`).
+    #[cfg(feature = "mcp")]
+    Mcp,
 }
 
 /// `vitae hooks …`.

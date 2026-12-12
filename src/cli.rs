@@ -11,7 +11,7 @@ use serde::Serialize;
 pub use args::*;
 
 use crate::config::{self, DIR_VAR};
-use crate::date::Date;
+use crate::date::{Date, this_year};
 use crate::edit::fields::{Fields, Op};
 use crate::edit::{self, Changed, NewSection};
 use crate::error::Error;
@@ -98,19 +98,39 @@ pub fn run_with(
         Command::Hooks(HooksCommand::Run { event }) => {
             return run_hooks(&store, *event, hooks_on, out, log);
         }
-        Command::Fmt => run_fmt(&store, out)?,
-        Command::Section(command) => run_section(&store, command, out)?,
-        Command::Add(args) => run_add(&store, args, http, ask, out)?,
-        Command::Edit(args) => run_edit(&store, args, out)?,
-        Command::End(args) => run_end(&store, args, out)?,
-        Command::Render(args) => run_render(&store, args, out)?,
-        Command::Pubs(command) => run_pubs(&store, command, http, ask, out)?,
-        Command::Export(args) => run_export(&store, args, out)?,
+        #[cfg(feature = "mcp")]
+        Command::Mcp => {
+            crate::mcp::run(store, hooks_on)?;
+            return Ok(ExitCode::SUCCESS);
+        }
+        command => run_changing(&store, command, http, ask, out)?,
     };
     if let Some(event) = event.filter(|_| hooks_on) {
         fire(&store, &event, log);
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// Runs a command that may change or write something, and returns the
+/// event its hooks fire on. (The others are dispatched in [`run_with`].)
+fn run_changing(
+    store: &Store,
+    command: &Command,
+    http: &dyn Http,
+    ask: Option<&mut dyn Ask>,
+    out: &mut dyn Write,
+) -> Fired {
+    match command {
+        Command::Fmt => run_fmt(store, out),
+        Command::Section(command) => run_section(store, command, out),
+        Command::Add(args) => run_add(store, args, http, ask, out),
+        Command::Edit(args) => run_edit(store, args, out),
+        Command::End(args) => run_end(store, args, out),
+        Command::Render(args) => run_render(store, args, out),
+        Command::Pubs(command) => run_pubs(store, command, http, ask, out),
+        Command::Export(args) => run_export(store, args, out),
+        _ => Ok(None),
+    }
 }
 
 /// Fires the hooks for `event` after a command, reporting to `log`. A
@@ -284,11 +304,6 @@ fn run_end(store: &Store, args: &EndArgs, out: &mut dyn Write) -> Fired {
     let date = args.date.unwrap_or_else(|| Date::Year(this_year()));
     let changed = edit::end(store, &args.section, &args.id, date)?;
     print_changed(("Ended", "in"), &changed, out)
-}
-
-/// The current year, from the local clock.
-fn this_year() -> i32 {
-    chrono::Datelike::year(&chrono::Local::now())
 }
 
 /// One line saying what a change did, from a verb and a preposition:

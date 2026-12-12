@@ -64,6 +64,7 @@ vitae --data samples/resume render resume --contact
 | `vitae pubs sync` | The same, asking nothing: every new work |
 | `vitae export [--to PATH]` | The public JSON snapshot for a website (`vitae schema export` describes it) |
 | `vitae hooks run [--event change\|render\|export]` | Run the hooks in `vitae.toml` now |
+| `vitae mcp` | Serve the CV to an assistant over MCP (stdio) |
 
 Sections take their names, aliases or singulars: `talk`, `paper`, `position`,
 `role`, `skill`. Values are text as typed, except `true`/`false` and YAML
@@ -124,6 +125,24 @@ after its `timeout` (1 to 86400 seconds) is stopped, with anything it
 started. `--no-hooks` skips them, and they never fire from inside a hook, so
 a hook that runs `vitae` cannot loop. `vitae hooks run` exits with 3 when a
 hook fails.
+
+## MCP
+
+`vitae mcp` serves the data folder to an assistant over the Model Context
+Protocol on stdin and stdout. Install vitae (`cargo install --path .`), then
+register it, for instance with Claude Code:
+
+```bash
+claude mcp add vitae -- vitae mcp            # or: vitae --data ~/cv mcp
+```
+
+Its tools: `check`, `list_sections`, `describe_section` (an entry's fields),
+`query`, `get_entry`, `add_entry`, `update_entry`, `end_entry`,
+`create_section`, `add_paper_from_doi`, `pubs_import` (with `dry_run` to list
+new OpenAlex works first), `pubs_sync`, `render` and `export`. Changes go
+through the same validation as the CLI and fire the same hooks; a hook's
+output comes back in the tool's result, since stdout carries the protocol.
+Nothing but `render` with `contact` reads `private.yml`.
 
 ## Rendering
 
