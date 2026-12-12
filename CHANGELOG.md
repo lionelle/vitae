@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `vitae export [--to PATH]`: the public JSON snapshot for a website, with
+  `schema_version` 1 and preformatted citations, leaving out `private.yml`,
+  `site: false` entries and sections, entries to review, and service notes;
+  `vitae schema export` prints its JSON Schema. Integration tests check that
+  `private.yml`'s values reach no output but a `--contact` render.
+
 - `vitae add <section>` (asks for each field at a terminal, generated from the
   entry's JSON Schema, or takes `--set field=value`), `vitae add semester`,
   `vitae edit <section> <id> --set/--unset/--push`, and `vitae end`. Section
@@ -56,6 +62,12 @@ All notable changes to this project are documented here. The format follows
 - `[cv]` settings used by render: `self_names`, `recent_years`, `order`.
 - `samples/academic` and `samples/resume`: complete data folders for made-up
   people, rendered by the LaTeX tests.
+
+### Changed
+
+- A position's website role is now `site_role:` (the old `site:` still
+  reads, and `vitae fmt` rewrites it), so `site` means one thing everywhere:
+  `false` leaves an entry or section out of the export.
 
 ### Security
 

@@ -21,7 +21,7 @@ use crate::prompt::Ask;
 use crate::pubs::Outcome;
 use crate::query::{self, Filter, SectionSummary};
 use crate::store::Store;
-use crate::{check, init, prompt, pubs, render, schema};
+use crate::{check, export, init, prompt, pubs, render, schema};
 
 /// Keep a CV as data; render it, export it, and serve it over MCP.
 #[derive(Debug, Parser)]
@@ -68,6 +68,16 @@ pub enum Command {
     /// Import publications from OpenAlex.
     #[command(subcommand)]
     Pubs(PubsCommand),
+    /// Write the public JSON snapshot for a website (never `private.yml`).
+    Export(ExportArgs),
+}
+
+/// `vitae export`.
+#[derive(Debug, Args)]
+pub struct ExportArgs {
+    /// Write the JSON to this file instead of printing it.
+    #[arg(long, value_name = "PATH")]
+    pub to: Option<PathBuf>,
 }
 
 /// `vitae pubs …`.
@@ -191,7 +201,8 @@ pub struct ListArgs {
 /// `vitae schema`.
 #[derive(Debug, Args)]
 pub struct SchemaArgs {
-    /// The schema (`profile`, `employment`, …, `section`, `vitae`).
+    /// The schema (`profile`, `employment`, …, `section`, `vitae`, or
+    /// `export` for `vitae export`'s JSON).
     #[arg(required_unless_present = "write")]
     pub name: Option<String>,
     /// Write every schema into the data folder's `.schema/`.
@@ -278,7 +289,20 @@ pub fn run_with(cli: &Cli, out: &mut dyn Write, context: Context<'_>) -> anyhow:
         Command::End(args) => run_end(&store, args, out),
         Command::Render(args) => run_render(&store, args, out),
         Command::Pubs(command) => run_pubs(&store, command, context, out),
+        Command::Export(args) => run_export(&store, args, out),
     }
+}
+
+/// `vitae export`.
+fn run_export(store: &Store, args: &ExportArgs, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
+    match &args.to {
+        Some(path) => {
+            export::write_to(store, path)?;
+            writeln!(out, "Wrote {}", path.display())?;
+        }
+        None => write!(out, "{}", export::snapshot(store)?)?,
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 /// `vitae pubs …`.

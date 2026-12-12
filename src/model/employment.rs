@@ -37,9 +37,11 @@ pub struct Position {
     /// positions are in it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub short: Option<bool>,
-    /// Puts the position in the website's list of roles.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub site: Option<SiteRole>,
+    /// Puts the position in the website's list of roles. (Read under its
+    /// old name `site:` too; `vitae fmt` rewrites it. `site` alone means
+    /// "in the export or not" in every other section.)
+    #[serde(default, alias = "site", skip_serializing_if = "Option::is_none")]
+    pub site_role: Option<SiteRole>,
     /// What the job involved; the short CV keeps the first three.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bullets: Vec<String>,
@@ -106,7 +108,7 @@ mod tests {
 - title: Teaching Professor
   org: Example University
   start: 2022
-  site:
+  site_role:
     title: Professor
     org: Example
     url: /x/
@@ -154,8 +156,20 @@ mod tests {
     }
 
     #[test]
-    fn test_position_rejects_unknown_site_field() {
-        let yaml = "title: T\norg: O\nstart: 2020\nsite: {title: a, org: b, link: c}\n";
+    fn test_position_rejects_unknown_site_role_field() {
+        let yaml = "title: T\norg: O\nstart: 2020\nsite_role: {title: a, org: b, link: c}\n";
         assert!(serde_norway::from_str::<Position>(yaml).is_err());
+    }
+
+    #[test]
+    fn test_site_role_reads_old_name_and_writes_new_one() {
+        let old = "title: T\norg: O\nstart: 2020\nsite: {title: Prof, org: U, url: /u/}\n";
+        let position: Position = serde_norway::from_str(old).unwrap();
+        assert_eq!(position.site_role.as_ref().unwrap().title, "Prof");
+        let written = serde_norway::to_string(&position).unwrap();
+        assert!(
+            written.contains("site_role:") && !written.contains("\nsite:"),
+            "{written}"
+        );
     }
 }

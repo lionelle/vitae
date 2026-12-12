@@ -544,3 +544,24 @@ fn test_end_without_date_on_a_position_started_this_year() {
     let out = ok(dir.path(), &format!("end;positions;fellow-{year}"));
     assert_eq!(out, format!("Ended fellow-{year} in employment.yml\n"));
 }
+
+#[test]
+fn test_export_prints_or_writes_the_snapshot() {
+    let dir = imported();
+    let printed = ok(dir.path(), "export");
+    let json: serde_json::Value = serde_json::from_str(&printed).unwrap();
+    assert_eq!(json["schema_version"], crate::export::SCHEMA_VERSION);
+    let file = dir.path().join("public/site.json");
+    let out = ok(dir.path(), &format!("export;--to;{}", file.display()));
+    assert_eq!(out, format!("Wrote {}\n", file.display()));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), printed);
+}
+
+#[test]
+fn test_schema_export_describes_the_snapshot() {
+    let dir = imported();
+    let schema = ok(dir.path(), "schema;export");
+    assert!(schema.contains("\"schema_version\""), "{schema}");
+    let err = vitae_err(dir.path(), &["schema", "nope"]);
+    assert!(err.ends_with(", vitae, export"), "{err}");
+}

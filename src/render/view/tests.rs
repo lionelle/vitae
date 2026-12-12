@@ -307,7 +307,7 @@ fn test_person_header_links_and_headline() {
 #[test]
 fn test_resume_headline_falls_back_to_first_current_position() {
     let mut cv = cv();
-    cv.employment[0].site = None;
+    cv.employment[0].site_role = None;
     let doc = doc(&cv, Form::Resume);
     assert_eq!(
         doc.person.headline,

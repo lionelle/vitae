@@ -146,6 +146,19 @@ pub struct CvSettings {
     pub order: Vec<String>,
 }
 
+impl CvSettings {
+    /// The names to bold in author lists: `self_names`, else the name in
+    /// `profile`.
+    #[must_use]
+    pub fn self_names(&self, profile: &crate::model::Profile) -> Vec<String> {
+        if self.self_names.is_empty() {
+            vec![profile.name.clone()]
+        } else {
+            self.self_names.clone()
+        }
+    }
+}
+
 impl Default for CvSettings {
     fn default() -> Self {
         Self {

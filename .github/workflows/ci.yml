@@ -14,7 +14,7 @@ jobs:
     name: fmt + clippy + test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # Installs exactly what rust-toolchain.toml names, components included,
       # so CI and local builds cannot drift onto different clippy lints.
@@ -37,7 +37,7 @@ jobs:
     name: PDF builds
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install pinned toolchain
         run: rustup toolchain install
       - name: Cache cargo
@@ -64,7 +64,7 @@ jobs:
     env:
       RUSTDOCFLAGS: "-D warnings"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install pinned toolchain
         run: rustup toolchain install
       - name: Cache cargo

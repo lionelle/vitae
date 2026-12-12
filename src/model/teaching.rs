@@ -26,7 +26,7 @@ pub struct Course {
     pub cv_code: Option<String>,
     /// Where it was taught; the CV groups courses by school.
     pub school: String,
-    /// `false` keeps the course off the website.
+    /// `false` leaves the course out of `vitae export` (and off the website).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub site: Option<bool>,
     /// The catalogue courses, as the website lists them.

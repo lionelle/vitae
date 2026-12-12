@@ -6,7 +6,7 @@
   unit: Department of Computer Science
   location: Riverside, ZZ
   start: 2019
-  site:
+  site_role:
     title: Associate Professor
     org: Riverside State University
     url: https://cs.riverside-state.example.edu/

@@ -17,8 +17,9 @@ use crate::model::{
 /// The folder, inside the data folder, that holds the schemas.
 pub const DIR: &str = ".schema";
 
-/// Every schema, by name. File `x.yml` uses schema `x`; user-defined
-/// sections use `section`, and `vitae.toml` uses `vitae`.
+/// The schemas of the data folder's files, by name. File `x.yml` uses
+/// schema `x`; user-defined sections use `section`, and `vitae.toml` uses
+/// `vitae`.
 pub const NAMES: [&str; 10] = [
     "profile",
     "employment",
@@ -32,6 +33,10 @@ pub const NAMES: [&str; 10] = [
     "vitae",
 ];
 
+/// The schema of `vitae export`'s JSON, for a website to check against. It
+/// is not one of [`NAMES`], which describe the data folder's files.
+pub const EXPORT: &str = "export";
+
 /// The schema called `name`, as pretty-printed JSON.
 ///
 /// # Errors
@@ -40,7 +45,7 @@ pub const NAMES: [&str; 10] = [
 pub fn json(name: &str) -> Result<String> {
     let schema = schema(name).ok_or_else(|| {
         Error::Usage(format!(
-            "no schema `{name}`; schemas are: {}",
+            "no schema `{name}`; schemas are: {}, {EXPORT}",
             NAMES.join(", ")
         ))
     })?;
@@ -63,6 +68,7 @@ fn schema(name: &str) -> Option<Schema> {
         "private" => schema_for!(Private),
         "section" => schema_for!(CustomSection),
         "vitae" => schema_for!(Settings),
+        EXPORT => schema_for!(crate::export::Export),
         _ => return None,
     })
 }

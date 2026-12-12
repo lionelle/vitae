@@ -420,7 +420,7 @@ fn headline(inputs: &Inputs<'_>) -> Vec<String> {
     }
     let current = inputs.cv.employment.iter().filter(|p| p.is_current());
     let roles: Vec<String> = current
-        .filter_map(|p| match (&p.site, inputs.form) {
+        .filter_map(|p| match (&p.site_role, inputs.form) {
             (Some(site), _) => Some(format!("{}, {}", site.title, site.org)),
             (None, Form::Resume) => Some(format!("{}, {}", p.title, p.org)),
             (None, _) => None,
@@ -674,12 +674,7 @@ fn kept_publications<'a>(inputs: &Inputs<'a>) -> Vec<&'a Publication> {
 
 /// The names to bold in author lists.
 fn self_names(inputs: &Inputs<'_>) -> Vec<String> {
-    let names = &inputs.settings.cv.self_names;
-    if names.is_empty() {
-        vec![inputs.cv.profile.name.clone()]
-    } else {
-        names.clone()
-    }
+    inputs.settings.cv.self_names(&inputs.cv.profile)
 }
 
 /// Talks; the short CV keeps recent ones.

@@ -41,7 +41,7 @@ pub struct Role {
     /// When it ended; leave out while current.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end: Option<Date>,
-    /// `false` keeps the role off the website.
+    /// `false` leaves the role out of `vitae export` (and off the website).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub site: Option<bool>,
     /// `true` forces it into the short CV, `false` out; otherwise current roles are in.

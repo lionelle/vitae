@@ -62,6 +62,7 @@ vitae --data samples/resume render resume --contact
 | `vitae add paper --doi DOI [--set venueshort=…]` | Add a paper by DOI: BibTeX from doi.org, or built from Crossref |
 | `vitae pubs import [--openalex ID] [--since YEAR] [--select] [--dry-run]` | Import your works from OpenAlex into `publications.bib` |
 | `vitae pubs sync` | The same, asking nothing: every new work |
+| `vitae export [--to PATH]` | The public JSON snapshot for a website (`vitae schema export` describes it) |
 
 Sections take their names, aliases or singulars: `talk`, `paper`, `position`,
 `role`, `skill`. Values are text as typed, except `true`/`false` and YAML
@@ -89,6 +90,15 @@ line. `--select` asks which works to import, so it needs a terminal.
 OpenAlex answers without an account, but requests then share a small daily
 budget; a free key (`api_key` under `[openalex]` in `vitae.toml`) gives you
 your own. vitae never prints the key, even in errors.
+
+`vitae export` holds everything except `private.yml` (never read for it) and
+what you keep off the website: `site: false` on a course, a service role or a
+user-defined section; publications still marked `cvreview`; and service roles'
+`notes`. Publications and talks carry their citation as the CVs format it,
+both as styled spans and as plain text. The JSON starts with
+`"schema_version": 1`, raised on any change a reader could trip over. A
+position's `site_role: {title, org, url}` puts it in the website's list of
+roles (older files say `site:`; `vitae fmt` renames it).
 
 ## Rendering
 

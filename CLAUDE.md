@@ -118,7 +118,10 @@ goes through the same validation and fires the same hooks.
   environment, overrides); templates `macros`, `cv` (the long/short layout),
   `long`, `short`, `resume`.
 - `src/tools.rs` — external programs on `PATH`.
-- `src/export.rs`, `src/hooks.rs`, `src/mcp/` — steps 5 and 6.
+- `src/export.rs` — the public JSON snapshot (`schema_version`, cited
+  entries, what `site: false` and `cvreview` leave out); never reads
+  `private.yml`. `tests/privacy.rs` guards that with sentinel values.
+- `src/hooks.rs`, `src/mcp/` — steps 5b and 6.
 
 In templates every printed value is TeX-escaped (auto-escape is on in a TeX
 mode of its own); only macro output, `| rich` and `| url` print as TeX. Keep

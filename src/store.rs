@@ -9,6 +9,8 @@
 
 mod write;
 
+pub(crate) use write::write_atomic;
+
 use std::collections::HashSet;
 use std::fs::File;
 use std::path::{Path, PathBuf};

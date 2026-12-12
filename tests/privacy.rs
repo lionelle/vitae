@@ -1,0 +1,118 @@
+//! `private.yml` stays private: its values reach a rendered CV only with
+//! `--contact`, and never reach `vitae export`, `vitae list` or any other
+//! output. The folder is the academic sample with sentinel contact details.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// Contact details no other file contains.
+const SENTINELS: [&str; 3] = [
+    "PHONE-SENTINEL-4242",
+    "email-sentinel@nowhere.invalid",
+    "ADDRESS-SENTINEL-LINE",
+];
+
+/// A copy of the academic sample whose `private.yml` holds the sentinels.
+fn folder() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("samples/academic");
+    copy(&sample, dir.path());
+    let [phone, email, address] = SENTINELS;
+    let private = format!("phone: {phone}\nemail: {email}\naddress:\n- {address}\n");
+    std::fs::write(dir.path().join("private.yml"), private).unwrap();
+    dir
+}
+
+/// Copies the data files of `from` into `to`, recursively.
+fn copy(from: &Path, to: &Path) {
+    for entry in std::fs::read_dir(from).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap();
+        if name == "out" || name == ".schema" || name == ".vitae.lock" {
+            continue;
+        }
+        let target = to.join(name);
+        if path.is_dir() {
+            std::fs::create_dir_all(&target).unwrap();
+            copy(&path, &target);
+        } else {
+            std::fs::copy(&path, &target).unwrap();
+        }
+    }
+}
+
+/// Runs `vitae --data <data> args…`, expecting success; returns stdout and
+/// stderr together.
+fn vitae(data: &Path, args: &[&str]) -> String {
+    let out = Command::new(env!("CARGO_BIN_EXE_vitae"))
+        .arg("--data")
+        .arg(data)
+        .args(args)
+        .env("XDG_CONFIG_HOME", data.join("no-config"))
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{args:?}: {stderr}");
+    format!("{}{stderr}", String::from_utf8_lossy(&out.stdout))
+}
+
+/// Fails naming the sentinel when `text` (from `what`) holds any.
+fn assert_private(text: &str, what: &str) {
+    for sentinel in SENTINELS {
+        assert!(!text.contains(sentinel), "{sentinel} leaked into {what}");
+    }
+}
+
+#[test]
+fn test_export_and_list_never_hold_private_details() {
+    let dir = folder();
+    assert_private(&vitae(dir.path(), &["export"]), "export");
+    let file = dir.path().join("site.json");
+    vitae(dir.path(), &["export", "--to", file.to_str().unwrap()]);
+    assert_private(&std::fs::read_to_string(&file).unwrap(), "export --to");
+    for section in [
+        "",
+        "education",
+        "employment",
+        "teaching",
+        "publications",
+        "talks",
+    ] {
+        let args: Vec<&str> = ["list", section, "--json"]
+            .into_iter()
+            .filter(|a| !a.is_empty())
+            .collect();
+        assert_private(&vitae(dir.path(), &args), "list");
+    }
+    assert_private(&vitae(dir.path(), &["check"]), "check");
+}
+
+/// The `.tex` `vitae render <template> --tex-only [extra]` writes.
+fn tex(data: &Path, template: &str, extra: &[&str]) -> String {
+    let out_dir: PathBuf = data.join("out-tex");
+    let mut args = vec![
+        "render",
+        template,
+        "--tex-only",
+        "--out",
+        out_dir.to_str().unwrap(),
+    ];
+    args.extend_from_slice(extra);
+    let printed = vitae(data, &args);
+    let path = printed.trim().strip_prefix("Wrote ").unwrap().to_owned();
+    std::fs::read_to_string(path).unwrap()
+}
+
+#[test]
+fn test_render_holds_contact_details_only_with_contact() {
+    let dir = folder();
+    for template in ["long", "short", "resume"] {
+        assert_private(&tex(dir.path(), template, &[]), template);
+        let with = tex(dir.path(), template, &["--contact"]);
+        let [phone, ..] = SENTINELS;
+        assert!(
+            with.contains(phone),
+            "--contact left the phone out of {template}"
+        );
+    }
+}
