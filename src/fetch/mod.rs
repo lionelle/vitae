@@ -11,7 +11,8 @@ use std::time::Duration;
 
 use crate::date::Date;
 use crate::error::{Error, Result};
-use crate::model::bib::{self, BibEntry, PubKind};
+use crate::model::bib::entry::NEW_KEY;
+use crate::model::bib::{self, BibEntry, PubKind, field};
 
 /// The `Accept` header that asks doi.org for BibTeX.
 const BIBTEX: &str = "application/x-bibtex";
@@ -87,8 +88,14 @@ impl Http for Web {
 fn failed(url: &str, err: impl fmt::Display) -> Error {
     Error::External {
         tool: host(url).to_owned(),
-        message: err.to_string(),
+        message: err.to_string().replace(url, without_query(url)),
     }
+}
+
+/// `url` without its query, which can hold an API key or an email address
+/// that must not reach messages or logs.
+fn without_query(url: &str) -> &str {
+    url.split('?').next().unwrap_or(url)
 }
 
 /// The host part of `url` (`doi.org`), for messages.
@@ -108,9 +115,10 @@ fn get_ok(http: &dyn Http, url: &str, accept: &str) -> Result<String> {
     if response.is_ok() {
         return Ok(response.body);
     }
+    let shown = without_query(url);
     Err(failed(
         url,
-        format_args!("HTTP {} for {url}", response.status),
+        format_args!("HTTP {} for {shown}", response.status),
     ))
 }
 
@@ -150,7 +158,7 @@ pub fn doi_bibtex(http: &dyn Http, doi: &str) -> Result<String> {
         return Ok(response.body);
     }
     let work = crossref::work(http, &doi)?;
-    Ok(work.to_entry("new").to_bibtex())
+    Ok(work.to_entry(NEW_KEY).to_bibtex())
 }
 
 /// What a service says about a work: enough to write its `.bib` entry.
@@ -206,12 +214,7 @@ impl Work {
         let mut entry = BibEntry::new(entry_type, key);
         entry.push("title", self.title.as_str());
         entry.push("author", self.authors.join(" and "));
-        let venue = match self.kind {
-            PubKind::Journal => "journal",
-            PubKind::Other => "howpublished",
-            _ => "booktitle",
-        };
-        entry.push_opt(venue, self.venue.as_deref());
+        entry.push_opt(self.kind.venue_field(), self.venue.as_deref());
         if let Some(date) = self.date {
             entry.push_date(date);
         }
@@ -220,30 +223,36 @@ impl Work {
             ("number", &self.number),
             ("pages", &self.pages),
             ("publisher", &self.publisher),
-            ("doi", &self.doi),
-            ("openalex", &self.openalex),
+            (field::DOI, &self.doi),
+            (field::OPENALEX, &self.openalex),
         ] {
             entry.push_opt(name, value.as_deref());
         }
-        entry.push_opt("cvtype", cvtype);
+        entry.push_opt(field::CVTYPE, cvtype);
         entry
     }
 }
 
-/// A title as a CV shows it: markup tags removed, whitespace collapsed, and
-/// no trailing full stop.
+/// A title as a CV shows it: markup tags (`<i>`, `</sub>`) removed,
+/// whitespace collapsed, and no trailing full stop. A `<` that starts no
+/// tag (`n < 1000`) stays.
 #[must_use]
 pub fn clean_title(title: &str) -> String {
     let mut text = String::with_capacity(title.len());
-    let mut in_tag = false;
-    for c in title.chars() {
-        match c {
-            '<' => in_tag = true,
-            '>' if in_tag => in_tag = false,
-            _ if !in_tag => text.push(c),
-            _ => {}
+    let mut rest = title;
+    while let Some(at) = rest.find('<') {
+        let (before, from) = rest.split_at(at);
+        text.push_str(before);
+        let after = from.get(1..).unwrap_or_default();
+        let opens_tag = after.starts_with(|c: char| c.is_ascii_alphabetic() || c == '/');
+        if let Some(end) = after.find('>').filter(|_| opens_tag) {
+            rest = after.get(end + 1..).unwrap_or_default();
+        } else {
+            text.push('<');
+            rest = after;
         }
     }
+    text.push_str(rest);
     let words: Vec<&str> = text.split_whitespace().collect();
     words.join(" ").trim_end_matches('.').to_owned()
 }
@@ -262,6 +271,8 @@ pub(crate) mod recorded {
         responses: Vec<(String, Response)>,
         /// Every URL asked for, in order.
         pub(crate) asked: RefCell<Vec<String>>,
+        /// URLs whose requests fail with no response.
+        unreachable: Vec<String>,
     }
 
     impl Recorded {
@@ -304,6 +315,12 @@ pub(crate) mod recorded {
                 )
         }
 
+        /// Makes requests for `url` fail as if the network were down.
+        pub(crate) fn unreachable(mut self, url: &str) -> Self {
+            self.unreachable.push(url.to_owned());
+            self
+        }
+
         /// Adds a response with `status` and an empty body for `url`.
         pub(crate) fn status(self, url: &str, status: u16) -> Self {
             self.text(url, status, "")
@@ -313,6 +330,9 @@ pub(crate) mod recorded {
     impl Http for Recorded {
         fn get(&self, url: &str, _: &str) -> Result<Response> {
             self.asked.borrow_mut().push(url.to_owned());
+            if self.unreachable.iter().any(|u| u == url) {
+                return Err(super::failed(url, "connection refused"));
+            }
             let found = self.responses.iter().find(|(u, _)| u == url);
             let not_found = Response {
                 status: 404,

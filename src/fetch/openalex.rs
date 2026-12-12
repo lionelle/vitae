@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use serde::Deserialize;
 
-use super::{Http, JSON, Work, get_ok, percent_encode};
+use super::{Http, JSON, Work, failed, get_ok, percent_encode};
 use crate::date::Date;
 use crate::error::{Error, Result};
 use crate::id;
@@ -20,9 +20,9 @@ const SELECT: &str = "id,doi,title,publication_year,publication_date,type,type_c
 /// Works per page (OpenAlex's maximum).
 const PER_PAGE: u32 = 200;
 
-/// At most this many pages are read, so a wrong id cannot page forever.
-/// (Numbered pages, unlike cursors, need no API key, up to 10,000 works.)
-const MAX_PAGES: u64 = 25;
+/// At most this many pages are read: OpenAlex serves numbered pages (which,
+/// unlike cursors, need no API key) up to its first 10,000 results.
+const MAX_PAGES: u64 = 50;
 
 /// Which works to ask OpenAlex for, and how to ask.
 #[derive(Clone, Copy, Debug, Default)]
@@ -51,7 +51,6 @@ struct Page {
 #[derive(Debug, Deserialize)]
 struct Meta {
     /// How many works match, over every page.
-    #[serde(default)]
     count: u64,
 }
 
@@ -152,28 +151,39 @@ pub fn author_id(text: &str) -> Result<String> {
 ///
 /// # Errors
 ///
-/// [`Error::Usage`] for a bad author id, and [`Error::External`] when
-/// OpenAlex fails or answers with something unexpected.
+/// [`Error::Usage`] for a bad author id or more works than OpenAlex pages
+/// through, and [`Error::External`] when OpenAlex fails or answers with
+/// something unexpected.
 pub fn works(http: &dyn Http, query: &Query<'_>) -> Result<Vec<Work>> {
     let author = author_id(query.author)?;
     let mut works = Vec::new();
     let mut seen = 0;
     for number in 1..=MAX_PAGES {
-        let body = get_ok(http, &page_url(query, &author, number), JSON)?;
-        let page: Page = serde_json::from_str(&body).map_err(|err| Error::External {
-            tool: "api.openalex.org".into(),
-            message: format!("unexpected response: {err}"),
-        })?;
+        let page = read_page(http, &page_url(query, &author, number), number)?;
         seen += page.results.len() as u64;
-        let last = page.results.is_empty() || seen >= page.meta.count;
+        let done = page.results.is_empty() || seen >= page.meta.count;
         works.extend(page.results.into_iter().filter_map(OpenAlexWork::into_work));
-        if last {
-            break;
+        if done {
+            let mut merged = merge_versions(works);
+            merged.sort_by_key(|w| std::cmp::Reverse(w.date.map(Date::sort_key)));
+            return Ok(merged);
         }
     }
-    let mut merged = merge_versions(works);
-    merged.sort_by_key(|w| std::cmp::Reverse(w.date.map(Date::sort_key)));
-    Ok(merged)
+    let most = MAX_PAGES * u64::from(PER_PAGE);
+    Err(Error::Usage(format!(
+        "{author} has more than {most} works on OpenAlex; narrow them with --since"
+    )))
+}
+
+/// Page `number` of works, read from `url`.
+fn read_page(http: &dyn Http, url: &str, number: u64) -> Result<Page> {
+    let body = get_ok(http, url, JSON)?;
+    serde_json::from_str(&body).map_err(|err| {
+        failed(
+            url,
+            format_args!("page {number} is not the JSON expected: {err}"),
+        )
+    })
 }
 
 /// The URL of page `number` (from 1) of `author`'s works.

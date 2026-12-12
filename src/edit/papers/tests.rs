@@ -62,7 +62,7 @@ fn test_add_refuses_bad_kind_values_and_incomplete_entries() {
     assert!(add("", &bad_date, &HashSet::new()).is_err());
     let untitled = object(json!({"author": "A B", "date": "2020"}));
     let err = add("", &untitled, &HashSet::new()).unwrap_err().to_string();
-    assert_eq!(err, "publications: `title` is missing");
+    assert_eq!(err, "publications: the new entry: `title` is missing");
 }
 
 #[test]
@@ -74,7 +74,8 @@ fn test_update_changes_one_entry_and_keeps_the_rest() {
         Op::Unset("booktitle".into()),
         Op::Set("note".into(), Value::Null),
     ];
-    let text = update(SRC, "example2020tests", &ops).unwrap();
+    let (text, key) = update(SRC, "example2020tests", &ops).unwrap();
+    assert_eq!(key, "example2020tests");
     assert!(text.starts_with("% Kept as is\n@inproceedings{example2020tests,\n"));
     assert!(text.contains("  title  = {On Tests},\n"), "{text}");
     assert!(
@@ -105,12 +106,13 @@ fn test_update_refuses_missing_entries_pushes_and_bad_files() {
 
 #[test]
 fn test_text_of_values() {
-    assert_eq!(text_of(&json!("a")).unwrap(), "a");
-    assert_eq!(text_of(&json!(12)).unwrap(), "12");
-    assert_eq!(text_of(&json!(true)).unwrap(), "true");
-    assert_eq!(text_of(&json!(["A", "B"])).unwrap(), "A and B");
-    assert!(text_of(&json!({"a": 1})).is_err());
-    assert!(text_of(&json!([{"a": 1}])).is_err());
+    assert_eq!(text_of("f", &json!("a")).unwrap(), "a");
+    assert_eq!(text_of("f", &json!(12)).unwrap(), "12");
+    assert_eq!(text_of("f", &json!(true)).unwrap(), "true");
+    assert_eq!(text_of("f", &json!(["A", "B"])).unwrap(), "A and B");
+    let err = text_of("note", &json!({"a": 1})).unwrap_err().to_string();
+    assert_eq!(err, r#"publications: `note`: `{"a":1}` is not text"#);
+    assert!(text_of("f", &json!([{"a": 1}])).is_err());
 }
 
 /// doi.org's BibTeX for the recorded conference paper.
@@ -177,4 +179,27 @@ fn test_month_number_names_only() {
     assert_eq!(month_number("{September}"), Some(9));
     assert_eq!(month_number("3"), None);
     assert_eq!(month_number("{3}"), None);
+    assert_eq!(month_number("Fall"), None);
+}
+
+#[test]
+fn test_update_renames_the_key_and_refuses_removing_it() {
+    let rename = [Op::Set(ID.into(), json!("renamed"))];
+    let (text, key) = update(SRC, "example2020tests", &rename).unwrap();
+    assert_eq!(key, "renamed");
+    assert!(text.contains("@inproceedings{renamed,"), "{text}");
+    assert!(!text.contains("key"), "{text}");
+    let err = update(SRC, "example2020tests", &[Op::Unset(KEY.into())]).unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "publications: `example2020tests`: the key cannot be removed"
+    );
+}
+
+#[test]
+fn test_add_all_keys_avoid_each_other() {
+    let entries = vec![(fetched(), Fields::new()), (fetched(), Fields::new())];
+    let (text, keys) = add_all("", &entries, &HashSet::<String>::new()).unwrap();
+    assert_eq!(keys, ["example2024testing", "example2024testing-2"]);
+    assert_eq!(bib::parse(&text).publications.len(), 2);
 }

@@ -21,6 +21,7 @@ All notable changes to this project are documented here. The format follows
   skipping works already there (by OpenAlex id, DOI, or title and year),
   merging preprint and published versions, and marking each new entry
   `cvreview`. `vitae.toml` takes an optional OpenAlex `api_key`.
+- `vitae check` warns when two publications share a DOI.
 - Publications can be added and edited too (`vitae add paper`, `vitae edit
   papers KEY`), by BibTeX field name plus `kind` and `date`; the change
   replaces only that entry's text in `publications.bib`.

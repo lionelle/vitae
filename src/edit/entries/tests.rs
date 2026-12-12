@@ -220,12 +220,132 @@ fn test_update_service_group_moves_role_and_drops_empty_group() {
 
 #[test]
 fn test_schema_and_field_names() {
-    let cv = cv();
-    let names = field_names(&cv, &Section::Presentations).unwrap();
+    let names = field_names(&Section::Presentations).unwrap();
     assert_eq!(names[..3], ["id", "type", "speakers"]);
-    let roles = field_names(&cv, &Section::Service).unwrap();
+    let roles = field_names(&Section::Service).unwrap();
     assert!(roles.contains(&"end".to_owned()) && !roles.contains(&GROUP.to_owned()));
-    let schema = schema(&cv, &Section::Teaching).unwrap();
+    let schema = schema(&Section::Teaching).unwrap();
     assert_eq!(schema["title"], "Course");
-    assert!(field_names(&cv, &Section::Publications).is_err());
+    assert!(field_names(&Section::Publications).is_err());
+}
+
+#[test]
+fn test_add_reaches_certifications_advising_and_grants() {
+    let mut cv = Cv::default();
+    let cert = object(json!({"name": "Safety", "issuer": "Example Board", "date": 2021}));
+    assert_eq!(
+        add(&mut cv, &Section::Certifications, cert).unwrap(),
+        "safety"
+    );
+    let committee = object(json!({"student": "Jo Doe", "degree": "PhD", "role": "Member"}));
+    add(&mut cv, &Section::Advising, committee).unwrap();
+    assert_eq!(cv.advising.committees[0].student, "Jo Doe");
+    let grant = object(json!({"title": "Seed Grant", "year": 2022}));
+    assert_eq!(
+        add(&mut cv, &Section::Grants, grant).unwrap(),
+        "seed-grant-2022"
+    );
+}
+
+#[test]
+fn test_group_for_a_missing_role_is_not_found() {
+    let mut groups = cv().service;
+    let err = group(&mut groups, Target::Entry("nope")).unwrap_err();
+    assert_eq!(err.to_string(), "no entry with id `nope` in service");
+}
+
+/// A position from `start` to `end` (ongoing without one).
+fn position(id: &str, start: i32, end: Option<i32>) -> crate::model::Position {
+    let mut fields = object(json!({"title": id, "org": "Acme", "start": start}));
+    if let Some(end) = end {
+        fields.insert("end".into(), json!(end));
+    }
+    let mut position: crate::model::Position = fields::build(&fields).unwrap();
+    position.id = id.into();
+    position
+}
+
+#[test]
+fn test_insert_at_puts_ongoing_entries_first() {
+    let jobs = vec![
+        position("now", 2020, None),
+        position("before", 2012, Some(2019)),
+    ];
+    assert_eq!(insert_at(&jobs, &position("ended", 2015, Some(2023))), 1);
+    assert_eq!(insert_at(&jobs, &position("newer", 2024, None)), 0);
+    assert_eq!(insert_at(&jobs, &position("same", 2012, Some(2019))), 2);
+    assert_eq!(insert_at(&jobs, &position("old", 2001, Some(2002))), 2);
+}
+
+/// The service groups of `cv`, each with its role ids in order.
+fn group_ids(cv: &Cv) -> Vec<(&str, Vec<&str>)> {
+    let mut groups = Vec::new();
+    for group in &cv.service {
+        let ids = group.roles.iter().map(|r| r.id.as_str()).collect();
+        groups.push((group.group.as_str(), ids));
+    }
+    groups
+}
+
+/// Fields for a service role in `group`.
+fn role(group: &str, role: Value) -> Fields {
+    let mut fields = object(role);
+    fields.insert(GROUP.into(), json!(group));
+    fields
+}
+
+#[test]
+fn test_update_service_group_moves_role_into_date_order() {
+    let mut cv = cv();
+    let board = json!({"name": "Board", "level": "Community", "start": 2010, "end": 2012});
+    add(&mut cv, &Section::Service, role("Community", board)).unwrap();
+    let club = json!({"name": "Club", "level": "Community", "start": 2024});
+    add(&mut cv, &Section::Service, role("Elsewhere", club)).unwrap();
+    let to = [Op::Set(GROUP.into(), json!("Community"))];
+    update(&mut cv, &Section::Service, "senate", &to).unwrap();
+    let expected = [
+        ("Community", vec!["senate", "board-2010"]),
+        ("Elsewhere", vec!["club-2024"]),
+    ];
+    assert_eq!(group_ids(&cv), expected);
+}
+
+#[test]
+fn test_add_offering_keeps_terms_newest_first() {
+    let course = "- {id: cs-1, title: Intro, school: U, offerings: [{term: Fall 2026}, {term: Fall 2024}]}\n";
+    let mut cv = Cv {
+        teaching: serde_norway::from_str(course).unwrap(),
+        ..Cv::default()
+    };
+    add_offering(&mut cv, "cs-1", &object(json!({"term": "Spring 2025"}))).unwrap();
+    add_offering(&mut cv, "cs-1", &object(json!({"term": "Spring 2027"}))).unwrap();
+    let terms: Vec<String> = cv.teaching[0]
+        .offerings
+        .iter()
+        .map(|o| o.term.to_string())
+        .collect();
+    assert_eq!(
+        terms,
+        ["Spring 2027", "Fall 2026", "Spring 2025", "Fall 2024"]
+    );
+    let missing = add_offering(&mut cv, "nope", &object(json!({"term": "Fall 2020"})));
+    assert!(matches!(missing, Err(Error::NotFound { .. })));
+    let bad = add_offering(&mut cv, "cs-1", &object(json!({"term": "Autumn"}))).unwrap_err();
+    assert!(bad.to_string().starts_with("teaching: `cs-1`:"), "{bad}");
+}
+
+#[test]
+fn test_update_errors_name_the_entry() {
+    let mut cv = cv();
+    let err = update(
+        &mut cv,
+        &Section::Presentations,
+        "old",
+        &[Op::Unset("event".into())],
+    );
+    let err = err.unwrap_err().to_string();
+    assert!(
+        err.starts_with("presentations: `old`: missing field `event`"),
+        "{err}"
+    );
 }

@@ -244,14 +244,15 @@ pub(crate) fn yes() -> bool {
     true
 }
 
-/// Records an error when `end` is before `start`.
+/// Records an error when `end` is before `start` (at the precision both
+/// have, so a bare-year end in the start's year is fine).
 pub(crate) fn check_range(
     check: &mut crate::problem::Checker<'_>,
     id: &str,
     start: Date,
     end: Option<Date>,
 ) {
-    if end.is_some_and(|end| end.sort_key() < start.sort_key()) {
+    if end.is_some_and(|end| end.is_before(start)) {
         check.error(id, "end", "is before start");
     }
 }

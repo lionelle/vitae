@@ -62,6 +62,23 @@ fn test_get_ok_names_host_and_status() {
 }
 
 #[test]
+fn test_get_ok_leaves_query_out_of_messages() {
+    let url = "https://api.openalex.org/works?api_key=secret&mailto=me@example.com";
+    let err = get_ok(&Recorded::default(), url, JSON)
+        .unwrap_err()
+        .to_string();
+    assert_eq!(
+        err,
+        "api.openalex.org failed:\nHTTP 404 for https://api.openalex.org/works"
+    );
+    let echoed = failed(url, format_args!("could not reach {url}")).to_string();
+    assert!(
+        !echoed.contains("secret") && !echoed.contains("me@"),
+        "{echoed}"
+    );
+}
+
+#[test]
 fn test_response_is_ok_range() {
     let response = |status| Response {
         status,
@@ -78,6 +95,9 @@ fn test_clean_title() {
         ("  Spaced\n  out  ", "Spaced out"),
         ("Ends with dots...", "Ends with dots"),
         ("x > y", "x > y"),
+        ("Sorting n < 1000 Items", "Sorting n < 1000 Items"),
+        ("a <b>bold</b> and x<y", "a bold and x<y"),
+        ("open <tag never closed", "open <tag never closed"),
     ];
     for (raw, clean) in cases {
         assert_eq!(clean_title(raw), clean, "{raw}");
@@ -112,6 +132,10 @@ fn test_work_to_entry_per_kind() {
 }
 
 #[test]
-fn test_web_default_builds() {
-    let _ = Web::default();
+fn test_doi_bibtex_reports_an_unreachable_network() {
+    let http = Recorded::default().unreachable(DOI_ORG);
+    let err = doi_bibtex(&http, "10.5555/2024.1001")
+        .unwrap_err()
+        .to_string();
+    assert_eq!(err, "doi.org failed:\nconnection refused");
 }

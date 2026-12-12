@@ -6,8 +6,6 @@ pub mod entries;
 pub mod fields;
 pub mod papers;
 
-use std::collections::HashSet;
-
 use serde::Serialize;
 use serde_json::Value;
 
@@ -16,16 +14,30 @@ use crate::error::{Error, Result};
 use crate::fetch::{self, Http};
 use crate::model::custom::{CustomSection, Form, Layout, check_name, long_only};
 use crate::model::{Cv, Section, bib};
-use crate::problem::Problem;
-use crate::store::{Loaded, Lock, Store};
+use crate::store::{Loaded, Lock, Store, refuse_errors};
 use fields::{Fields, Op};
 
-/// The pseudo-section `vitae add` takes for a term taught: it adds an
-/// offering to a course.
-pub const SEMESTER: &str = "semester";
+pub use crate::model::section::SEMESTER;
 
 /// The field naming a semester's course, by id.
 pub const COURSE: &str = "course";
+
+/// The field `vitae end` sets.
+const END: &str = "end";
+
+/// Whether `section` names the pseudo-section [`SEMESTER`].
+#[must_use]
+pub fn is_semester(section: &str) -> bool {
+    section.trim().eq_ignore_ascii_case(SEMESTER)
+}
+
+/// [`Error::NotFound`] for `id` in `section`.
+pub(crate) fn not_found(section: &Section, id: &str) -> Error {
+    Error::NotFound {
+        section: section.name().to_owned(),
+        id: id.to_owned(),
+    }
+}
 
 /// What a change touched: printed by the CLI, returned by the MCP tools, and
 /// passed to hooks.
@@ -50,7 +62,7 @@ pub struct Changed {
 /// missing or bad; [`Error::Invalid`] when the result fails `vitae check`;
 /// and any read or write error.
 pub fn add(store: &Store, section: &str, mut fields: Fields) -> Result<Changed> {
-    if section.trim().eq_ignore_ascii_case(SEMESTER) {
+    if is_semester(section) {
         let Some(Value::String(course)) = fields.remove(COURSE) else {
             let message =
                 format!("{SEMESTER}: needs a `{COURSE}`, a course id from `vitae list teaching`");
@@ -84,14 +96,17 @@ pub fn end(store: &Store, section: &str, id: &str, date: Date) -> Result<Changed
 }
 
 /// Adds a term (`term`, and an optional `note`) to the offerings of the
-/// course `course`.
+/// course `course`, keeping them newest first.
 ///
 /// # Errors
 ///
 /// As [`update`].
 pub fn add_semester(store: &Store, course: &str, offering: Fields) -> Result<Changed> {
-    let push = Op::Push("offerings".into(), Value::Object(offering));
-    update(store, Section::Teaching.name(), course, &[push])
+    change(
+        store,
+        Section::Teaching.name(),
+        Edit::Semester(course, offering),
+    )
 }
 
 /// Adds the publication with DOI `doi` to `section` (which must be the
@@ -156,6 +171,8 @@ enum Edit<'a> {
     Update(&'a str, &'a [Op]),
     /// Setting this entry's `end` to this date.
     End(&'a str, Value),
+    /// A term, from these fields, taught in the course with this id.
+    Semester(&'a str, Fields),
 }
 
 /// Takes the lock, reads the folder, makes the change, checks the result,
@@ -187,12 +204,12 @@ fn apply(cv: &mut Cv, section: &Section, edit: Edit<'_>) -> Result<String> {
         Edit::AddBibtex(_) => Err(Error::Usage(format!("{section}: BibTeX is for papers"))),
         Edit::Update(id, ops) => entries::update(cv, section, id, ops),
         Edit::End(id, date) => {
-            let names = entries::field_names(cv, section)?;
-            if !names.iter().any(|f| f == "end") {
+            if !entries::field_names(section)?.iter().any(|f| f == END) {
                 return Err(no_end(section));
             }
-            entries::update(cv, section, id, &[Op::Set("end".into(), date)])
+            entries::update(cv, section, id, &[Op::Set(END.into(), date)])
         }
+        Edit::Semester(course, fields) => entries::add_offering(cv, course, &fields),
     }
 }
 
@@ -210,23 +227,22 @@ fn change_bib(
     edit: Edit<'_>,
 ) -> Result<Vec<String>> {
     let src = crate::fsutil::read_optional(&store.path(bib::FILE))?.unwrap_or_default();
-    let taken: HashSet<String> = loaded
-        .cv
-        .publications
-        .iter()
-        .map(|p| p.key.clone())
-        .collect();
+    let taken = bib::keys(&loaded.cv.publications);
     let (text, keys) = match edit {
         Edit::Add(fields) => {
             let (text, key) = papers::add(&src, &fields, &taken)?;
             (text, vec![key])
         }
         Edit::AddBibtex(entries) => papers::add_all(&src, &entries, &taken)?,
-        Edit::Update(key, ops) => (papers::update(&src, key, ops)?, vec![key.to_owned()]),
+        Edit::Update(key, ops) => {
+            let (text, key) = papers::update(&src, key, ops)?;
+            (text, vec![key])
+        }
         Edit::End(..) => return Err(no_end(&Section::Publications)),
+        Edit::Semester(..) => return Err(Error::Usage("publications: no semesters".into())),
     };
-    loaded.cv.publications = read_bib(&text)?;
-    refuse_repeated_dois(&loaded.cv.publications, &keys)?;
+    let before = std::mem::replace(&mut loaded.cv.publications, read_bib(&text)?);
+    refuse_repeated_dois(&before, &loaded.cv.publications, &keys)?;
     loaded.validate()?;
     store.write_text(lock, bib::FILE, &text)?;
     Ok(keys)
@@ -239,32 +255,43 @@ fn change_bib(
 /// [`Error::Invalid`] listing what does not read.
 fn read_bib(text: &str) -> Result<Vec<bib::Publication>> {
     let parsed = bib::parse(text);
-    let errors: Vec<Problem> = parsed
-        .problems
-        .into_iter()
-        .filter(Problem::is_error)
-        .collect();
-    if errors.is_empty() {
-        Ok(parsed.publications)
-    } else {
-        Err(Error::Invalid(errors))
-    }
+    refuse_errors(&parsed.problems)?;
+    Ok(parsed.publications)
 }
 
-/// Fails when a publication among `keys` has the DOI of another one.
-fn refuse_repeated_dois(publications: &[bib::Publication], keys: &[String]) -> Result<()> {
-    for publication in publications.iter().filter(|p| keys.contains(&p.key)) {
+/// Fails when the change made a DOI repeat: one of the entries in `keys`
+/// shares its DOI with more entries `after` the change than `before` it
+/// (so DOIs already repeated by hand do not block unrelated edits).
+fn refuse_repeated_dois(
+    before: &[bib::Publication],
+    after: &[bib::Publication],
+    keys: &[String],
+) -> Result<()> {
+    for publication in after.iter().filter(|p| keys.contains(&p.key)) {
         let Some(doi) = publication.doi.as_deref().map(bib::doi_key) else {
             continue;
         };
-        let same = |p: &&bib::Publication| p.doi.as_deref().map(bib::doi_key) == Some(doi.clone());
-        let other = publications
-            .iter()
-            .filter(|p| p.key != publication.key)
-            .find(same);
-        if let Some(other) = other {
-            return Err(doi_taken(&doi, &other.key));
+        let has_doi =
+            |p: &&bib::Publication| p.doi.as_deref().map(bib::doi_key) == Some(doi.clone());
+        if after.iter().filter(has_doi).count() > before.iter().filter(has_doi).count().max(1) {
+            let other = after
+                .iter()
+                .filter(|p| p.key != publication.key)
+                .find(has_doi);
+            return Err(doi_taken(&doi, other.map_or("", |p| p.key.as_str())));
         }
+    }
+    Ok(())
+}
+
+/// Fails when `name` is a section in `cv` already, or reserved for vitae.
+fn refuse_taken(cv: &Cv, name: &str) -> Result<()> {
+    if Section::parse(name, cv).is_ok() {
+        return Err(Error::Usage(format!("there is already a section `{name}`")));
+    }
+    if Section::is_reserved(name) {
+        let message = format!("`{name}` is reserved for vitae; pick another name");
+        return Err(Error::Usage(message));
     }
     Ok(())
 }
@@ -301,18 +328,13 @@ pub struct NewSection {
 ///
 /// # Errors
 ///
-/// [`Error::Usage`] when the name is not a lowercase slug, is taken, or
-/// `after` names no section; and any read or write error.
+/// [`Error::Usage`] when the name is not a lowercase slug, is taken or
+/// reserved, or `after` names no section; and any read or write error.
 pub fn new_section(store: &Store, new: NewSection) -> Result<String> {
     check_name(&new.name).map_err(Error::Usage)?;
     let lock = store.lock()?;
     let loaded = store.load()?;
-    if Section::parse(&new.name, &loaded.cv).is_ok() {
-        return Err(Error::Usage(format!(
-            "there is already a section `{}`",
-            new.name
-        )));
-    }
+    refuse_taken(&loaded.cv, &new.name)?;
     let after = new
         .after
         .as_deref()

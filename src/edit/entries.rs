@@ -10,9 +10,12 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::fields::{self, Fields, Op};
+use super::not_found;
 use crate::error::{Error, Result};
 use crate::id;
+use crate::model::custom::CustomEntry;
 use crate::model::service::{Role, ServiceGroup};
+use crate::model::teaching::Offering;
 use crate::model::{Cv, Entry, Section};
 
 /// The pseudo-field that names a service role's group.
@@ -62,9 +65,10 @@ fn dispatch<V: Visit>(
             Some(group) => visit.visit(&mut group.roles),
             None => visit.visit(&mut Vec::<Role>::new()),
         },
-        Section::Custom(name) => match cv.custom.iter_mut().find(|s| s.name == *name) {
-            Some(custom) => visit.visit(&mut custom.entries),
-            None => return Err(not_found(section, name)),
+        Section::Custom(name) => match (cv.custom.iter_mut().find(|s| s.name == *name), target) {
+            (Some(custom), _) => visit.visit(&mut custom.entries),
+            (None, Target::Any) => visit.visit(&mut Vec::<CustomEntry>::new()),
+            (None, _) => return Err(not_found(section, name)),
         },
         Section::Publications => return Err(Error::Usage("publications are not YAML".into())),
     };
@@ -97,14 +101,6 @@ fn group<'a>(
     Ok(groups.get_mut(index))
 }
 
-/// [`Error::NotFound`] for `id` in `section`.
-fn not_found(section: &Section, id: &str) -> Error {
-    Error::NotFound {
-        section: section.name().to_owned(),
-        id: id.to_owned(),
-    }
-}
-
 /// Builds an entry from fields and inserts it.
 struct Add {
     /// The new entry's fields.
@@ -128,15 +124,21 @@ impl Visit for Add {
 }
 
 /// Where `entry` goes so a newest-first list stays that way: before the
-/// first entry dated earlier, or last when it has no date.
-fn insert_at<E: Entry>(entries: &[E], entry: &E) -> usize {
-    let Some(date) = entry.date() else {
+/// first entry that sorts after it, or last when it has no date.
+pub(crate) fn insert_at<E: Entry>(entries: &[E], entry: &E) -> usize {
+    let Some(key) = order_key(entry) else {
         return entries.len();
     };
-    entries
+    let later = entries
         .iter()
-        .position(|e| e.date().is_some_and(|d| d.sort_key() < date.sort_key()))
-        .unwrap_or(entries.len())
+        .position(|e| order_key(e).is_some_and(|k| k < key));
+    later.unwrap_or(entries.len())
+}
+
+/// How a newest-first list orders `entry`: ongoing entries (a current job)
+/// above ended ones, then by date; `None` when it has no date.
+fn order_key<E: Entry>(entry: &E) -> Option<(bool, (i32, u8, u8))> {
+    entry.date().map(|date| (entry.ongoing(), date.sort_key()))
 }
 
 /// Applies field changes to one entry.
@@ -153,7 +155,8 @@ impl Visit for Update<'_> {
     fn visit<E: Item>(self, entries: &mut Vec<E>) -> Result<String, String> {
         let entry = entries.iter_mut().find(|e| e.id() == self.id);
         let entry = entry.ok_or_else(|| format!("no entry with id `{}`", self.id))?;
-        let mut changed: E = fields::apply(entry, self.ops)?;
+        let changed = fields::apply(entry, self.ops);
+        let mut changed: E = changed.map_err(|err| format!("`{}`: {err}", self.id))?;
         if changed.id().is_empty() {
             changed.set_id(self.id.to_owned());
         }
@@ -170,7 +173,7 @@ impl Visit for Schema {
     type Out = Value;
 
     fn visit<E: Item>(self, _: &mut Vec<E>) -> Result<Value, String> {
-        serde_json::to_value(schemars::schema_for!(E)).map_err(|err| err.to_string())
+        Ok(fields::schema::<E>())
     }
 }
 
@@ -180,8 +183,8 @@ impl Visit for Schema {
 /// # Errors
 ///
 /// [`Error::Usage`] for publications, which are not YAML.
-pub fn schema(cv: &Cv, section: &Section) -> Result<Value> {
-    dispatch(&mut cv.clone(), section, Target::Any, Schema)
+pub fn schema(section: &Section) -> Result<Value> {
+    dispatch(&mut Cv::default(), section, Target::Any, Schema)
 }
 
 /// Adds an entry built from `fields` to `section` in `cv`, and returns its
@@ -200,6 +203,31 @@ pub fn add(cv: &mut Cv, section: &Section, mut fields: Fields) -> Result<String>
         (_, None) => String::new(),
     };
     dispatch(cv, section, Target::Group(&group), Add { fields, taken })
+}
+
+/// Adds a term built from `fields` (`term`, and an optional `note`) to the
+/// offerings of the course `course` in `cv`, newest first. Returns the
+/// course's id.
+///
+/// # Errors
+///
+/// [`Error::NotFound`] when there is no such course, and [`Error::Usage`]
+/// when a field is unknown, missing or bad.
+pub fn add_offering(cv: &mut Cv, course: &str, fields: &Fields) -> Result<String> {
+    let teaching = Section::Teaching;
+    let found = cv.teaching.iter_mut().find(|c| c.id == course);
+    let found = found.ok_or_else(|| not_found(&teaching, course))?;
+    let offering: Offering = fields::build(fields)
+        .map_err(|err| Error::Usage(format!("{teaching}: `{course}`: {err}")))?;
+    let term = offering.term.sort_key();
+    let at = found
+        .offerings
+        .iter()
+        .position(|o| o.term.sort_key() < term);
+    found
+        .offerings
+        .insert(at.unwrap_or(found.offerings.len()), offering);
+    Ok(found.id.clone())
 }
 
 /// The message for a service role added without a group.
@@ -237,18 +265,23 @@ pub fn update(cv: &mut Cv, section: &Section, id: &str, ops: &[Op]) -> Result<St
     }
 }
 
-/// Moves the role `id` to the group `name` (created when new), dropping a
-/// group it leaves empty. Returns the id.
+/// Moves the role `id` to the group `name` (created when new) in date
+/// order, dropping the group it left if that is now empty. Returns the id.
 fn move_role(groups: &mut Vec<ServiceGroup>, id: &str, name: &str) -> Result<String> {
-    let mut moved = None;
-    for group in groups.iter_mut().filter(|g| g.group != name) {
-        if let Some(at) = group.roles.iter().position(|r| r.id == id) {
-            moved = Some(group.roles.remove(at));
-        }
+    let holds = |g: &ServiceGroup| g.group != name && g.roles.iter().any(|r| r.id == id);
+    let Some(from) = groups.iter().position(holds) else {
+        return Ok(id.to_owned());
+    };
+    let role = groups.get_mut(from).and_then(|g| {
+        let at = g.roles.iter().position(|r| r.id == id)?;
+        Some(g.roles.remove(at))
+    });
+    if groups.get(from).is_some_and(|g| g.roles.is_empty()) {
+        groups.remove(from);
     }
-    groups.retain(|g| !g.roles.is_empty() || g.group == name);
-    if let (Some(role), Some(target)) = (moved, group(groups, Target::Group(name))?) {
-        target.roles.push(role);
+    if let (Some(role), Some(target)) = (role, group(groups, Target::Group(name))?) {
+        let at = insert_at(&target.roles, &role);
+        target.roles.insert(at, role);
     }
     Ok(id.to_owned())
 }
@@ -258,8 +291,8 @@ fn move_role(groups: &mut Vec<ServiceGroup>, id: &str, name: &str) -> Result<Str
 /// # Errors
 ///
 /// [`Error::Usage`] for publications, which are not YAML.
-pub fn field_names(cv: &Cv, section: &Section) -> Result<Vec<String>> {
-    Ok(fields::property_names(&schema(cv, section)?))
+pub fn field_names(section: &Section) -> Result<Vec<String>> {
+    Ok(fields::property_names(&schema(section)?))
 }
 
 #[cfg(test)]

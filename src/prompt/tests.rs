@@ -1,60 +1,9 @@
-use std::collections::VecDeque;
-
 use serde_json::json;
 
+use super::script::Script;
 use super::*;
+use crate::edit::SEMESTER;
 use crate::model::presentations::Talk;
-
-/// Answers questions from a script, and records the prompts it was shown.
-#[derive(Default)]
-struct Script {
-    /// The answers, in order: text, `yes`/`no`, or an option's index.
-    answers: VecDeque<&'static str>,
-    /// Every prompt shown.
-    asked: Vec<String>,
-}
-
-impl Script {
-    /// A script giving `answers` in order.
-    fn new(answers: &[&'static str]) -> Self {
-        Self {
-            answers: answers.iter().copied().collect(),
-            asked: Vec::new(),
-        }
-    }
-
-    /// The next answer, recording `prompt`.
-    fn next(&mut self, prompt: &str) -> Result<&'static str> {
-        self.asked.push(prompt.to_owned());
-        self.answers
-            .pop_front()
-            .ok_or_else(|| Error::Usage(format!("no answer for {prompt}")))
-    }
-}
-
-impl Ask for Script {
-    fn text(&mut self, prompt: &str, _: bool, check: &dyn Fn(&str) -> bool) -> Result<String> {
-        loop {
-            let answer = self.next(prompt)?;
-            if answer.is_empty() || check(answer) {
-                return Ok(answer.to_owned());
-            }
-        }
-    }
-
-    fn confirm(&mut self, prompt: &str) -> Result<bool> {
-        Ok(self.next(prompt)? == "yes")
-    }
-
-    fn choose(&mut self, prompt: &str, _: &[String]) -> Result<usize> {
-        Ok(self.next(prompt)?.parse().unwrap())
-    }
-
-    fn choose_many(&mut self, prompt: &str, _: &[String]) -> Result<Vec<usize>> {
-        let answer = self.next(prompt)?;
-        Ok(answer.split(',').map(|i| i.parse().unwrap()).collect())
-    }
-}
 
 /// The JSON Schema of a talk.
 fn talk_schema() -> Value {
@@ -219,4 +168,21 @@ fn test_ask_entry_paper_asks_bibtex_fields() {
         json!({"kind": "journal", "title": "On Tests", "author": "Example, Ada", "date": "2024", "journal": "J. Tests"})
     );
     assert!(script.asked[0].starts_with("kind (conference, abstract,"));
+}
+
+#[test]
+fn test_ask_entry_custom_section_uses_its_entry_fields() {
+    let mut cv = cv();
+    cv.custom = serde_norway::from_str::<Vec<crate::model::CustomSection>>("[]").unwrap();
+    let skills: crate::model::CustomSection =
+        serde_norway::from_str("title: Skills\nlayout: categories\n").unwrap();
+    cv.custom.push(crate::model::CustomSection {
+        name: "skills".into(),
+        ..skills
+    });
+    let mut script = Script::new(&["Languages", "Rust", "", "", "", "", "", "", ""]);
+    let mut fields = Fields::new();
+    ask_entry(&mut script, &cv, "skill", &mut fields, false).unwrap();
+    assert_eq!(fields["label"], "Languages");
+    assert_eq!(fields["items"], json!(["Rust"]));
 }

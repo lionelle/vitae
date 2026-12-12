@@ -9,6 +9,9 @@ use biblatex::{RawBibliography, RawEntry};
 
 use crate::date::Date;
 
+/// The citation key a new entry has until the key scheme gives it one.
+pub const NEW_KEY: &str = "new";
+
 /// Fields BibTeX keeps verbatim: written unescaped, and read back as is.
 const VERBATIM: [&str; 7] = ["doi", "eprint", "file", "pdf", "uri", "url", "urlraw"];
 
@@ -245,6 +248,20 @@ mod tests {
         );
         assert_eq!(locate(SRC, "nope").unwrap(), None);
         assert!(locate("@misc{x, title={", "x").is_err());
+    }
+
+    #[test]
+    fn test_locate_skips_strings_comments_and_prefix_keys() {
+        let src = "@string{acm = {ACM}}\n@comment{a}\n@preamble{\"x\"}\n\
+                   @misc{ab, title={Longer}}\n@misc{a, title={Short}, note=\"a } in quotes\"}";
+        let found = locate(src, "a").unwrap().unwrap();
+        assert_eq!(
+            &src[found.range.clone()],
+            "@misc{a, title={Short}, note=\"a } in quotes\"}"
+        );
+        let longer = locate(src, "ab").unwrap().unwrap();
+        assert!(src[longer.range].starts_with("@misc{ab,"));
+        assert_eq!(locate(src, "acm").unwrap(), None);
     }
 
     #[test]

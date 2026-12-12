@@ -264,3 +264,64 @@ fn test_add_bibtex_refuses_a_doi_added_twice_in_one_change() {
     let yaml = change(&store, "talks", Edit::AddBibtex(vec![])).unwrap_err();
     assert_eq!(yaml.to_string(), "presentations: BibTeX is for papers");
 }
+
+#[test]
+fn test_update_refuses_an_id_already_taken() {
+    let (_dir, store) = folder();
+    let talk = |title: &str| {
+        object(serde_json::json!({"type": "Panel", "title": title, "event": "E", "date": 2020}))
+    };
+    add(&store, "talks", talk("First")).unwrap();
+    add(&store, "talks", talk("Second")).unwrap();
+    let rename = [Op::Set("id".into(), serde_json::json!("first-2020"))];
+    let err = update(&store, "talks", "second-2020", &rename).unwrap_err();
+    assert!(err.to_string().contains("first-2020"), "{err}");
+}
+
+/// A `.bib` with two hand-written entries sharing a DOI, and a third.
+const TWINS: &str = "@misc{a, title={A}, author={A B}, year={2020}, doi={10.1/x}}\n\
+                     @misc{b, title={B}, author={A B}, year={2020}, doi={10.1/X}}\n\
+                     @misc{c, title={C}, author={A B}, year={2021}}\n";
+
+#[test]
+fn test_repeated_dois_warn_and_only_new_repeats_are_refused() {
+    let (_dir, store) = folder();
+    std::fs::write(store.path("publications.bib"), TWINS).unwrap();
+    let warnings = store.load().unwrap().problems;
+    assert!(
+        warnings.iter().any(|p| p.message == "has the DOI of `a`"),
+        "{warnings:?}"
+    );
+    let award = [Op::Set("award".into(), serde_json::json!("Best"))];
+    update(&store, "papers", "b", &award).unwrap();
+    let copy = [Op::Set("doi".into(), serde_json::json!("10.1/x"))];
+    let err = update(&store, "papers", "c", &copy)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("10.1/x is already there"), "{err}");
+}
+
+#[test]
+fn test_add_paper_with_a_bad_key_is_invalid_and_leaves_file() {
+    let (_dir, store) = folder();
+    std::fs::write(store.path("publications.bib"), TWINS).unwrap();
+    let paper =
+        object(serde_json::json!({"key": "a b", "title": "T", "author": "A B", "date": "2020"}));
+    assert!(matches!(
+        add(&store, "papers", paper),
+        Err(Error::Invalid(_))
+    ));
+    assert_eq!(read(&store, "publications.bib"), TWINS);
+}
+
+#[test]
+fn test_new_section_refuses_the_semester_name() {
+    let (_dir, store) = folder();
+    for name in ["semester", "semesters"] {
+        let err = new_section(&store, request(name)).unwrap_err().to_string();
+        assert!(
+            err.contains("already a section") || err.contains("reserved"),
+            "{err}"
+        );
+    }
+}

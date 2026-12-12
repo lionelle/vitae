@@ -7,11 +7,13 @@ use serde_json::Value;
 
 use crate::date::Date;
 use crate::edit::entries::{self, GROUP};
+use crate::edit::fields;
 use crate::edit::fields::Fields;
+use crate::edit::papers::ID;
 use crate::edit::papers::KIND;
-use crate::edit::{COURSE, SEMESTER};
+use crate::edit::{COURSE, is_semester};
 use crate::error::{Error, Result};
-use crate::model::bib::PubKind;
+use crate::model::bib::{PubKind, field};
 use crate::model::teaching::Offering;
 use crate::model::{Cv, Entry, Section};
 
@@ -81,8 +83,9 @@ pub trait Ask {
 
 /// The questions for an entry whose JSON Schema is `schema`, in field
 /// order. The `id` is left out, and so are fields that are not text, dates,
-/// flags or lists of text (nested objects, and optional flags, which
-/// override defaults and are set with `vitae edit`).
+/// plain flags or lists of text: nested objects, and three-way flags
+/// (`short`, `site`: unset, true or false), which override a default and are
+/// set with `vitae edit`.
 #[must_use]
 pub fn questions(schema: &Value) -> Vec<Question> {
     let required: Vec<&str> = schema
@@ -92,7 +95,7 @@ pub fn questions(schema: &Value) -> Vec<Question> {
     let properties = schema.get("properties").and_then(Value::as_object);
     let properties = properties.into_iter().flatten();
     properties
-        .filter(|(field, _)| *field != "id")
+        .filter(|(field, _)| *field != ID)
         .filter_map(|(field, property)| {
             Some(Question {
                 field: field.clone(),
@@ -117,11 +120,14 @@ fn kind(property: &Value) -> Option<Kind> {
     let one = |name: &str| types == Some(&Value::from(name));
     let nullable = |name: &str| types == Some(&serde_json::json!([name, "null"]));
     let items = property.pointer("/items/type");
-    match () {
-        () if one("string") || nullable("string") => Some(Kind::Text),
-        () if one("boolean") => Some(Kind::Flag),
-        () if one("array") && items == Some(&Value::from("string")) => Some(Kind::List),
-        () => None,
+    if one("string") || nullable("string") {
+        Some(Kind::Text)
+    } else if one("boolean") {
+        Some(Kind::Flag)
+    } else if one("array") && items == Some(&Value::from("string")) {
+        Some(Kind::List)
+    } else {
+        None
     }
 }
 
@@ -201,10 +207,9 @@ pub fn ask_entry(
     fields: &mut Fields,
     required_only: bool,
 ) -> Result<()> {
-    let schema = if section.eq_ignore_ascii_case(SEMESTER) {
+    let schema = if is_semester(section) {
         pick_course(ask, cv, fields)?;
-        serde_json::to_value(schemars::schema_for!(Offering))
-            .map_err(|err| Error::Usage(err.to_string()))?
+        fields::schema::<Offering>()
     } else {
         let section = Section::parse(section, cv)?;
         if section == Section::Publications {
@@ -213,7 +218,7 @@ pub fn ask_entry(
         if section == Section::Service {
             pick_group(ask, cv, fields)?;
         }
-        entries::schema(cv, &section)?
+        entries::schema(&section)?
     };
     interview(ask, &questions(&schema), fields, required_only)
 }
@@ -232,22 +237,21 @@ const PAPER_FIELDS: [(&str, &str, bool, Kind); 9] = [
     ("booktitle", "The proceedings or book", false, Kind::Text),
     ("journal", "The journal", false, Kind::Text),
     (
-        "venueshort",
+        field::VENUESHORT,
         "The venue's short name (SIGCSE 2026)",
         false,
         Kind::Text,
     ),
     ("pages", "The page range", false, Kind::Text),
-    ("doi", "The DOI", false, Kind::Text),
-    ("award", "An award (Best Paper)", false, Kind::Text),
+    (field::DOI, "The DOI", false, Kind::Text),
+    (field::AWARD, "An award (Best Paper)", false, Kind::Text),
 ];
 
 /// The questions for a new publication: its kind, then [`PAPER_FIELDS`].
 fn paper_questions() -> Vec<Question> {
-    let kinds: Vec<&str> = PubKind::ALL.iter().map(|k| k.name()).collect();
     let kind = Question {
         field: KIND.into(),
-        help: kinds.join(", "),
+        help: PubKind::names(),
         required: true,
         kind: Kind::Text,
     };
@@ -271,7 +275,7 @@ fn paper_questions() -> Vec<Question> {
 pub fn ask_paper_extras(ask: &mut dyn Ask, fields: &mut Fields) -> Result<()> {
     let extras = paper_questions().into_iter();
     let extras: Vec<Question> = extras
-        .filter(|q| ["venueshort", "award"].contains(&q.field.as_str()))
+        .filter(|q| [field::VENUESHORT, field::AWARD].contains(&q.field.as_str()))
         .collect();
     interview(ask, &extras, fields, false)
 }
@@ -327,10 +331,10 @@ impl Ask for Terminal {
             .allow_empty(!required)
             .validate_with(|text: &String| -> Result<(), &str> {
                 let empty = text.trim().is_empty();
-                match () {
-                    () if empty && !required => Ok(()),
-                    () if !empty && check(text) => Ok(()),
-                    () => Err("that does not fit; try again"),
+                if (empty && !required) || (!empty && check(text)) {
+                    Ok(())
+                } else {
+                    Err("that does not fit; try again")
                 }
             })
             .interact_text()
@@ -356,6 +360,68 @@ impl Ask for Terminal {
             .defaults(&picked)
             .interact()
             .map_err(|err| not_asked(&err))
+    }
+}
+
+/// Scripted answers, for tests.
+#[cfg(test)]
+pub(crate) mod script {
+    use std::collections::VecDeque;
+
+    use super::Ask;
+    use crate::error::{Error, Result};
+
+    /// Answers questions from a script, and records the prompts it was shown.
+    #[derive(Default)]
+    pub(crate) struct Script {
+        /// The answers, in order: text, `yes`/`no`, an option's index, or
+        /// indexes separated by commas (none for an empty answer).
+        answers: VecDeque<&'static str>,
+        /// Every prompt shown.
+        pub(crate) asked: Vec<String>,
+    }
+
+    impl Script {
+        /// A script giving `answers` in order.
+        pub(crate) fn new(answers: &[&'static str]) -> Self {
+            Self {
+                answers: answers.iter().copied().collect(),
+                asked: Vec::new(),
+            }
+        }
+
+        /// The next answer, recording `prompt`.
+        fn next(&mut self, prompt: &str) -> Result<&'static str> {
+            self.asked.push(prompt.to_owned());
+            self.answers
+                .pop_front()
+                .ok_or_else(|| Error::Usage(format!("no answer for {prompt}")))
+        }
+    }
+
+    impl Ask for Script {
+        fn text(&mut self, prompt: &str, _: bool, check: &dyn Fn(&str) -> bool) -> Result<String> {
+            loop {
+                let answer = self.next(prompt)?;
+                if answer.is_empty() || check(answer) {
+                    return Ok(answer.to_owned());
+                }
+            }
+        }
+
+        fn confirm(&mut self, prompt: &str) -> Result<bool> {
+            Ok(self.next(prompt)? == "yes")
+        }
+
+        fn choose(&mut self, prompt: &str, _: &[String]) -> Result<usize> {
+            Ok(self.next(prompt)?.parse().unwrap())
+        }
+
+        fn choose_many(&mut self, prompt: &str, _: &[String]) -> Result<Vec<usize>> {
+            let answer = self.next(prompt)?;
+            let picked = answer.split(',').filter(|i| !i.is_empty());
+            Ok(picked.map(|i| i.parse().unwrap()).collect())
+        }
     }
 }
 

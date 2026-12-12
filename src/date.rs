@@ -162,6 +162,18 @@ impl Date {
         }
     }
 
+    /// Whether this date is before `other`, at the precision both have: a
+    /// bare year is compared by year only, so `2026` is not before
+    /// `2026-03` (an end in 2026 is fine for a start in March 2026).
+    #[must_use]
+    pub fn is_before(self, other: Self) -> bool {
+        if matches!(self, Self::Year(_)) || matches!(other, Self::Year(_)) {
+            self.year() < other.year()
+        } else {
+            self.sort_key() < other.sort_key()
+        }
+    }
+
     /// The date as a reader expects it: `March 15, 2026`, `March 2026`, or
     /// the written form for years, named months and terms.
     #[must_use]
@@ -448,6 +460,23 @@ mod tests {
         let err = serde_norway::from_str::<Date>("2026-13").unwrap_err();
         assert!(err.to_string().contains("is not a date"));
         assert!(serde_norway::from_str::<Date>("true").is_err());
+    }
+
+    #[test]
+    fn test_is_before_compares_years_when_either_is_a_year() {
+        let date = |text: &str| Date::parse(text).unwrap();
+        let cases = [
+            ("2026", "2026-03", false),
+            ("2026-03", "2026", false),
+            ("2025", "2026-03", true),
+            ("2026-02", "2026-03", true),
+            ("Fall 2026", "2026-03", false),
+            ("Spring 2026", "Fall 2026", true),
+            ("2026-03-02", "2026-03-01", false),
+        ];
+        for (a, b, expected) in cases {
+            assert_eq!(date(a).is_before(date(b)), expected, "{a} before {b}");
+        }
     }
 
     #[test]

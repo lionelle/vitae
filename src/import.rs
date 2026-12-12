@@ -14,7 +14,7 @@ use serde::Deserialize;
 use crate::date::Date;
 use crate::error::{Error, Result};
 use crate::fsutil::read_optional;
-use crate::model::bib::{self, BibEntry, PubKind, Publication};
+use crate::model::bib::{self, BibEntry, PubKind, Publication, field};
 use crate::model::{Cv, Private};
 use crate::store::Store;
 
@@ -205,31 +205,34 @@ impl LegacyPublication {
         self.push_venue(&mut entry);
         self.push_details(&mut entry);
         entry.push_date(date);
-        entry.push_opt("doi", self.doi.as_deref());
-        entry.push_opt("award", self.award.as_deref());
-        entry.push_opt("cvtype", cvtype);
-        entry.push_opt("cvshort", self.short.map(|s| s.to_string()));
+        entry.push_opt(field::DOI, self.doi.as_deref());
+        entry.push_opt(field::AWARD, self.award.as_deref());
+        entry.push_opt(field::CVTYPE, cvtype);
+        entry.push_opt(field::CVSHORT, self.short.map(|s| s.to_string()));
         entry.push_opt(
-            "cvreview",
+            field::CVREVIEW,
             self.review.filter(|r| *r).map(|r| r.to_string()),
         );
         Ok(entry)
     }
 
-    /// The venue fields: `journal` or `booktitle`, plus `cvvenue` when a
-    /// chapter's venue differs from its book.
+    /// The venue fields: the kind's venue field (`journal`, `booktitle`,
+    /// `howpublished`), or for a chapter its book plus `cvvenue` when the
+    /// chapter's venue differs from the book.
     fn push_venue(&self, entry: &mut BibEntry) {
         match (self.kind.as_str(), &self.book) {
-            ("journal", _) => entry.push("journal", self.venue.as_str()),
             ("chapter", Some(book)) => {
                 entry.push("booktitle", book.as_str());
                 if *book != self.venue {
-                    entry.push("cvvenue", self.venue.as_str());
+                    entry.push(field::CVVENUE, self.venue.as_str());
                 }
             }
-            _ => entry.push("booktitle", self.venue.as_str()),
+            (kind, _) => {
+                let kind = PubKind::from_name(kind).unwrap_or(PubKind::Other);
+                entry.push(kind.venue_field(), self.venue.as_str());
+            }
         }
-        entry.push_opt("venueshort", self.venue_short.as_deref());
+        entry.push_opt(field::VENUESHORT, self.venue_short.as_deref());
     }
 
     /// Editors, numbers, pages, publisher and event details.

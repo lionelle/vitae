@@ -1,8 +1,9 @@
 //! `vitae pubs import` and `vitae pubs sync`: an author's works from
 //! OpenAlex into the `.bib`. A work already there (same OpenAlex id, same
-//! DOI, or same title and year) is skipped; a new one is written from
-//! doi.org's BibTeX when it has a DOI, else from OpenAlex's record, and is
-//! marked `cvreview` until the user has looked at it.
+//! DOI, or same title within a year) is skipped. A new one is written from
+//! doi.org's BibTeX when it has a DOI (Crossref's metadata when doi.org has
+//! none), else from OpenAlex's own record, and is marked `cvreview` until
+//! the user has looked at it.
 
 use std::collections::HashSet;
 
@@ -14,7 +15,8 @@ use crate::edit::{self, Changed, papers};
 use crate::error::{Error, Result};
 use crate::fetch::openalex::{self, Query, title_key};
 use crate::fetch::{self, Http, Work};
-use crate::model::bib::{self, Publication};
+use crate::model::bib::entry::NEW_KEY;
+use crate::model::bib::{self, Publication, field};
 use crate::prompt::Ask;
 use crate::store::Store;
 
@@ -74,7 +76,8 @@ pub fn new_works(candidates: Vec<Candidate>) -> Vec<Work> {
 
 /// The key of the publication that is `work`: the same OpenAlex id, the
 /// same DOI, or the same title (case, accents, punctuation and braces
-/// ignored) and year.
+/// ignored) within a year, which also catches a preprint imported before
+/// its published version.
 fn existing(publications: &[Publication], work: &Work) -> Option<String> {
     let id = work.openalex.as_deref();
     let by_id = publications
@@ -87,7 +90,8 @@ fn existing(publications: &[Publication], work: &Work) -> Option<String> {
     };
     let (title, year) = (title_key(&work.title), work.date.map(Date::year));
     let by_title = || {
-        let same = |p: &&Publication| title_key(&p.title) == title && Some(p.date.year()) == year;
+        let near = |p: &Publication| year.is_some_and(|y| p.date.year().abs_diff(y) <= 1);
+        let same = |p: &&Publication| title_key(&p.title) == title && near(p);
         publications.iter().find(same)
     };
     by_id
@@ -127,7 +131,8 @@ pub fn select(ask: &mut dyn Ask, works: Vec<Work>) -> Result<Vec<Work>> {
 
 /// The BibTeX for each of `works`, with the fields to set on it: the
 /// OpenAlex id, and `cvreview`. doi.org's BibTeX (or Crossref's metadata)
-/// when the work has a DOI and they answer; OpenAlex's record otherwise.
+/// when the work has a DOI, they answer, and the answer reads as a
+/// publication; OpenAlex's record otherwise.
 #[must_use]
 pub fn bibtex(http: &dyn Http, works: &[Work]) -> Vec<(String, Fields)> {
     let entry = |work: &Work| {
@@ -135,15 +140,22 @@ pub fn bibtex(http: &dyn Http, works: &[Work]) -> Vec<(String, Fields)> {
             .doi
             .as_deref()
             .and_then(|doi| fetch::doi_bibtex(http, doi).ok());
-        let bibtex = fetched.unwrap_or_else(|| work.to_entry("new").to_bibtex());
+        let fetched = fetched.filter(|text| reads_as_publication(text));
+        let bibtex = fetched.unwrap_or_else(|| work.to_entry(NEW_KEY).to_bibtex());
         let mut fields = Fields::new();
-        fields.insert("cvreview".into(), Value::from("true"));
+        fields.insert(field::CVREVIEW.into(), Value::from("true"));
         if let Some(id) = &work.openalex {
-            fields.insert("openalex".into(), Value::from(id.as_str()));
+            fields.insert(field::OPENALEX.into(), Value::from(id.as_str()));
         }
         (bibtex, fields)
     };
     works.iter().map(entry).collect()
+}
+
+/// Whether `bibtex` holds an entry vitae can add: it parses, and has a
+/// title, authors and a date.
+fn reads_as_publication(bibtex: &str) -> bool {
+    papers::add_bibtex("", bibtex, &Fields::new(), &HashSet::<String>::new()).is_ok()
 }
 
 /// Imports `works` into the `.bib` in one change.
@@ -163,9 +175,72 @@ pub fn import(store: &Store, http: &dyn Http, works: &[Work]) -> Result<Changed>
 /// When the folder cannot be read or an entry does not read back as a
 /// publication.
 pub fn preview(store: &Store, http: &dyn Http, works: &[Work]) -> Result<String> {
-    let cv = store.load()?.cv;
-    let taken: HashSet<String> = cv.publications.iter().map(|p| p.key.clone()).collect();
+    let taken = bib::keys(&store.load()?.cv.publications);
     Ok(papers::add_all("", &bibtex(http, works), &taken)?.0)
+}
+
+/// What `vitae pubs import` is asked to do.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Options<'a> {
+    /// The OpenAlex author id; `None` takes the one in `profile.yml`.
+    pub author: Option<&'a str>,
+    /// Only works published in this year or later.
+    pub since: Option<i32>,
+    /// Ask which of the new works to import.
+    pub select: bool,
+    /// Show the BibTeX that would be added, and write nothing.
+    pub dry_run: bool,
+}
+
+/// What an import found and did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// Every work OpenAlex lists (this many) is in the `.bib` already.
+    NothingNew(usize),
+    /// There were this many new works, and none was picked.
+    NonePicked(usize),
+    /// The BibTeX a dry run would add.
+    Preview(String),
+    /// The works added, and what changed.
+    Imported(Changed, Vec<Work>),
+}
+
+/// Imports an author's new works: lists them, lets `ask` pick among them
+/// when `options.select`, then previews or adds them.
+///
+/// # Errors
+///
+/// [`Error::Usage`] when `select` is asked for with no one to ask, and as
+/// [`candidates`] and [`import`].
+pub fn run(
+    store: &Store,
+    http: &dyn Http,
+    ask: Option<&mut dyn Ask>,
+    options: &Options<'_>,
+) -> Result<Outcome> {
+    let ask = match ask {
+        None if options.select => {
+            return Err(Error::Usage("--select needs a terminal to ask at".into()));
+        }
+        ask => ask.filter(|_| options.select),
+    };
+    let candidates = candidates(store, http, options.author, options.since)?;
+    let found = candidates.len();
+    let mut works = new_works(candidates);
+    if works.is_empty() {
+        return Ok(Outcome::NothingNew(found));
+    }
+    if let Some(ask) = ask {
+        let new = works.len();
+        works = select(ask, works)?;
+        if works.is_empty() {
+            return Ok(Outcome::NonePicked(new));
+        }
+    }
+    if options.dry_run {
+        return Ok(Outcome::Preview(preview(store, http, &works)?));
+    }
+    Ok(Outcome::Imported(import(store, http, &works)?, works))
 }
 
 #[cfg(test)]

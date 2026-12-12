@@ -33,6 +33,10 @@ pub enum Section {
     Custom(String),
 }
 
+/// The pseudo-section `vitae add` takes for a term taught: it adds an
+/// offering to a course. Reserved, so no user-defined section takes it.
+pub const SEMESTER: &str = "semester";
+
 /// Built-in sections with their names and accepted aliases, in CV order.
 const BUILT_IN: [(Section, &str, &[&str]); 9] = [
     (Section::Education, "education", &["degrees"]),
@@ -76,11 +80,12 @@ impl Section {
         )))
     }
 
-    /// Whether `name` is taken by a built-in section or alias, or is the
-    /// singular of one.
+    /// Whether `name` is taken by a built-in section or alias, the singular
+    /// of one, or [`SEMESTER`].
     #[must_use]
     pub fn is_reserved(name: &str) -> bool {
-        built_in(name).is_some() || built_in(&format!("{name}s")).is_some()
+        let semester = name.trim_end_matches('s') == SEMESTER;
+        semester || built_in(name).is_some() || built_in(&format!("{name}s")).is_some()
     }
 
     /// The file the section's entries are kept in, relative to the data
@@ -241,6 +246,7 @@ mod tests {
         assert!(!Section::is_reserved("skills"));
         assert!(Section::is_reserved("talk"));
         assert!(Section::is_reserved("position"));
+        assert!(Section::is_reserved("semester") && Section::is_reserved("semesters"));
     }
 
     #[test]

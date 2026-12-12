@@ -3,9 +3,9 @@
 
 use serde::Deserialize;
 
-use super::{Http, JSON, Work, encode_doi, get_ok};
+use super::{Http, JSON, Work, encode_doi, failed, get_ok};
 use crate::date::Date;
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::model::bib::PubKind;
 
 /// The works endpoint.
@@ -101,15 +101,13 @@ impl Person {
 ///
 /// # Errors
 ///
-/// [`Error::External`] when Crossref has no such DOI, the network fails,
-/// or the response is not the JSON expected.
+/// [`Error::External`](crate::error::Error::External) when Crossref has no
+/// such DOI, the network fails, or the response is not the JSON expected.
 pub fn work(http: &dyn Http, doi: &str) -> Result<Work> {
     let url = format!("{WORKS}{}", encode_doi(doi));
     let body = get_ok(http, &url, JSON)?;
-    let envelope: Envelope = serde_json::from_str(&body).map_err(|err| Error::External {
-        tool: "api.crossref.org".into(),
-        message: format!("unexpected response for {doi}: {err}"),
-    })?;
+    let envelope: Envelope = serde_json::from_str(&body)
+        .map_err(|err| failed(&url, format_args!("unexpected response for {doi}: {err}")))?;
     Ok(envelope.message.into_work())
 }
 
@@ -196,7 +194,22 @@ mod tests {
     }
 
     #[test]
-    fn test_kinds_by_crossref_type() {
+    fn test_bibtex_name_forms() {
+        let person = |json: &str| serde_json::from_str::<Person>(json).unwrap().bibtex_name();
+        assert_eq!(
+            person(r#"{"family": "Doe", "given": "Jo"}"#).as_deref(),
+            Some("Doe, Jo")
+        );
+        assert_eq!(person(r#"{"family": "Plato"}"#).as_deref(), Some("Plato"));
+        assert_eq!(
+            person(r#"{"name": "Example Lab"}"#).as_deref(),
+            Some("Example Lab")
+        );
+        assert_eq!(person("{}"), None);
+    }
+
+    #[test]
+    fn test_into_work_kind_by_crossref_type() {
         let kind = |kind: &str| {
             let json = format!(r#"{{"DOI": "x", "type": "{kind}"}}"#);
             serde_json::from_str::<Message>(&json)

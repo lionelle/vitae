@@ -407,3 +407,35 @@ fn test_write_text_new_files_get_usual_mode_and_private_stays_owner_only() {
     assert_eq!(mode("a.yml"), mode("b"));
     assert_eq!(mode(private::FILE), 0o600);
 }
+
+#[test]
+fn test_save_file_writes_one_file_and_refuses_others() {
+    let (_dir, store) = folder();
+    put(
+        &store,
+        employment::FILE,
+        "- title: Engineer\n  org: Acme\n  start: 2020\n",
+    );
+    put(&store, presentations::FILE, "# a comment kept\ntalks: []\n");
+    let loaded = store.load().unwrap();
+    let lock = store.lock().unwrap();
+    assert!(
+        store
+            .save_file(&lock, &loaded.cv, employment::FILE)
+            .unwrap()
+    );
+    let talks = fs::read_to_string(store.path(presentations::FILE)).unwrap();
+    assert_eq!(talks, "# a comment kept\ntalks: []\n");
+    let err = store.save_file(&lock, &loaded.cv, "notes.yml").unwrap_err();
+    assert_eq!(err.to_string(), "`notes.yml` is not a CV file");
+}
+
+#[test]
+fn test_validate_reports_errors_made_in_memory() {
+    let (_dir, store) = folder();
+    let mut loaded = store.load().unwrap();
+    loaded.validate().unwrap();
+    loaded.cv.profile.name = " ".into();
+    let err = loaded.validate().unwrap_err().to_string();
+    assert!(err.contains("profile.yml"), "{err}");
+}

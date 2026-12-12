@@ -80,7 +80,13 @@ pub fn parse_assignment(text: &str) -> Result<(String, Value), String> {
 /// The fields entries of type `E` have, in the order they are written.
 #[must_use]
 pub fn names<E: JsonSchema>() -> Vec<String> {
-    property_names(schemars::schema_for!(E).as_value())
+    property_names(&schema::<E>())
+}
+
+/// The JSON Schema of `E`.
+#[must_use]
+pub fn schema<E: JsonSchema>() -> Value {
+    schemars::schema_for!(E).to_value()
 }
 
 /// The property names of an object's JSON Schema, in order.
@@ -268,6 +274,12 @@ mod tests {
         let one = apply(&position, &[Op::Push("bullets".into(), json!("a"))]).unwrap();
         let more = apply(&one, &[Op::Push("bullets".into(), json!(["b", "c"]))]).unwrap();
         assert_eq!(more.bullets, ["a", "b", "c"]);
+    }
+
+    #[test]
+    fn test_apply_refuses_entries_that_are_not_objects() {
+        let err = apply(&"text".to_owned(), &[]).unwrap_err();
+        assert_eq!(err, "entries are not objects");
     }
 
     #[test]

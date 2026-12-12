@@ -1,6 +1,8 @@
 //! Tests for argument parsing and each command's output.
 
 use super::*;
+use crate::fetch::recorded::Recorded;
+use crate::prompt::script::Script;
 use clap::CommandFactory;
 
 /// Parses `args` after `vitae`.
@@ -8,22 +10,32 @@ fn parse(args: &[&str]) -> Cli {
     Cli::try_parse_from(std::iter::once("vitae").chain(args.iter().copied())).unwrap()
 }
 
-/// Runs `vitae --data <dir> args…` and returns the exit code and output.
-fn vitae(dir: &std::path::Path, args: &[&str]) -> (ExitCode, String) {
+/// Runs `vitae --data <dir> args…` with `http` for the web and `ask` for
+/// questions; returns the exit code and output, or the error.
+fn vitae_with<'a>(
+    dir: &std::path::Path,
+    args: &[&str],
+    http: &'a dyn Http,
+    ask: Option<&'a mut dyn Ask>,
+) -> anyhow::Result<(ExitCode, String)> {
     let data = dir.to_string_lossy().into_owned();
     let mut full = vec!["--data", data.as_str()];
     full.extend_from_slice(args);
     let mut out = Vec::new();
-    let code = run(&parse(&full), &mut out).unwrap();
-    (code, String::from_utf8(out).unwrap())
+    let code = run_with(&parse(&full), &mut out, Context { http, ask })?;
+    Ok((code, String::from_utf8(out).unwrap()))
+}
+
+/// Runs `vitae --data <dir> args…` with no one to ask and no network, and
+/// returns the exit code and output.
+fn vitae(dir: &std::path::Path, args: &[&str]) -> (ExitCode, String) {
+    vitae_with(dir, args, &Recorded::default(), None).unwrap()
 }
 
 /// Like [`vitae`], for a command expected to fail; returns the error text.
 fn vitae_err(dir: &std::path::Path, args: &[&str]) -> String {
-    let data = dir.to_string_lossy().into_owned();
-    let mut full = vec!["--data", data.as_str()];
-    full.extend_from_slice(args);
-    run(&parse(&full), &mut Vec::new()).unwrap_err().to_string()
+    let err = vitae_with(dir, args, &Recorded::default(), None).unwrap_err();
+    err.to_string()
 }
 
 /// The entry count `vitae list` prints for `section`.
@@ -404,14 +416,10 @@ fn test_add_and_edit_a_paper() {
 /// Runs `vitae --data <dir> args…` (split at `;`) with web requests
 /// answered by the recorded example author; returns the output.
 fn with_web(dir: &std::path::Path, args: &str) -> String {
-    let data = dir.to_string_lossy().into_owned();
-    let mut full = vec!["--data", data.as_str()];
-    full.extend(args.split(';'));
-    let mut out = Vec::new();
-    let http = crate::fetch::recorded::Recorded::example_author();
-    let code = run_with(&parse(&full), &mut out, &http).unwrap();
-    assert_eq!(code, ExitCode::SUCCESS, "{args}");
-    String::from_utf8(out).unwrap()
+    let args: Vec<&str> = args.split(';').collect();
+    let (code, out) = vitae_with(dir, &args, &Recorded::example_author(), None).unwrap();
+    assert_eq!(code, ExitCode::SUCCESS, "{args:?}");
+    out
 }
 
 #[test]
@@ -421,7 +429,7 @@ fn test_pubs_import_dry_run_then_import_then_nothing_new() {
     assert_eq!(dry.matches("cvreview").count(), 5, "{dry}");
     let (_, list) = vitae(dir.path(), &["list"]);
     assert_eq!(count(&list, "publications"), Some(5));
-    let out = with_web(dir.path(), "pubs;import;--openalex;A5000000001;--select");
+    let out = with_web(dir.path(), "pubs;import;--openalex;A5000000001");
     assert!(
         out.starts_with("Added example2024testing: Testing Things at Scale, Proceedings"),
         "{out}"
@@ -436,7 +444,11 @@ fn test_pubs_import_dry_run_then_import_then_nothing_new() {
         "Nothing new: 5 works on OpenAlex, all in publications.bib\n"
     );
     let (_, check) = vitae(dir.path(), &["check"]);
-    assert!(check.ends_with("ok: 24 entries, 6 warnings\n"), "{check}");
+    assert_eq!(check.matches("not yet reviewed").count(), 6, "{check}");
+    assert!(
+        check.lines().last().unwrap().starts_with("ok: 24 entries"),
+        "{check}"
+    );
 }
 
 #[test]
@@ -457,4 +469,78 @@ fn test_pubs_sync_uses_profile_id_and_add_doi() {
         out.ends_with("4 entries to review: remove `cvreview` from each once checked\n"),
         "{out}"
     );
+}
+
+#[test]
+fn test_pubs_import_select_needs_someone_to_ask() {
+    let dir = imported();
+    let args = ["pubs", "import", "--openalex", "A5000000001", "--select"];
+    let http = Recorded::example_author();
+    let err = vitae_with(dir.path(), &args, &http, None)
+        .unwrap_err()
+        .to_string();
+    assert_eq!(err, "--select needs a terminal to ask at");
+    assert_eq!(http.asked.borrow().len(), 0);
+    let mut picks = Script::new(&["1,2"]);
+    let (_, out) = vitae_with(dir.path(), &args, &http, Some(&mut picks)).unwrap();
+    assert!(
+        out.ends_with("2 entries to review: remove `cvreview` from each once checked\n"),
+        "{out}"
+    );
+    let mut none = Script::new(&[""]);
+    let (_, out) = vitae_with(dir.path(), &args, &http, Some(&mut none)).unwrap();
+    assert_eq!(out, "Nothing imported: none of 3 picked\n");
+}
+
+#[test]
+fn test_add_asks_for_missing_fields_when_someone_can_answer() {
+    let dir = imported();
+    let answers = [
+        "Keynote",
+        "",
+        "On Asking",
+        "no",
+        "Example Summit",
+        "2026-05",
+        "",
+    ];
+    let mut script = Script::new(&answers);
+    let http = Recorded::default();
+    let (_, out) = vitae_with(dir.path(), &["add", "talk"], &http, Some(&mut script)).unwrap();
+    assert_eq!(out, "Added asking-2026 to presentations.yml\n");
+    let mut unused = Script::default();
+    let args = ["add", "talk", "--no-prompt", "--set", "title=X"];
+    let err = vitae_with(dir.path(), &args, &http, Some(&mut unused)).unwrap_err();
+    assert!(err.to_string().contains("missing field"), "{err}");
+    assert_eq!(unused.asked, Vec::<String>::new());
+}
+
+#[test]
+fn test_add_doi_asks_only_for_venue_and_award() {
+    let dir = imported();
+    let mut script = Script::new(&["ECCE 2024", ""]);
+    let args = ["add", "paper", "--doi", "10.5555/2024.1001"];
+    let http = Recorded::example_author();
+    let (_, out) = vitae_with(dir.path(), &args, &http, Some(&mut script)).unwrap();
+    assert_eq!(out, "Added example2024testing to publications.bib\n");
+    assert_eq!(script.asked.len(), 2);
+    assert!(
+        script.asked[0].starts_with("venueshort"),
+        "{:?}",
+        script.asked
+    );
+}
+
+#[test]
+fn test_end_without_date_on_a_position_started_this_year() {
+    let dir = imported();
+    let year = this_year();
+    let add =
+        format!("add;position;--no-prompt;--set;title=Fellow;--set;org=Lab;--set;start={year}-01");
+    assert_eq!(
+        ok(dir.path(), &add),
+        format!("Added fellow-{year} to employment.yml\n")
+    );
+    let out = ok(dir.path(), &format!("end;positions;fellow-{year}"));
+    assert_eq!(out, format!("Ended fellow-{year} in employment.yml\n"));
 }

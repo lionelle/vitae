@@ -17,6 +17,8 @@ use crate::fetch::{Http, Web, Work};
 use crate::model::custom::{Form, Layout};
 use crate::model::{EntryView, Section};
 use crate::problem::plural;
+use crate::prompt::Ask;
+use crate::pubs::Outcome;
 use crate::query::{self, Filter, SectionSummary};
 use crate::store::Store;
 use crate::{check, init, prompt, pubs, render, schema};
@@ -227,22 +229,41 @@ fn parse_enum<T: DeserializeOwned>(text: &str) -> Result<T, String> {
         .map_err(|err| err.to_string())
 }
 
-/// Runs the command the user asked for, printing to `out`.
+/// What a command can reach beyond its arguments: the web, and someone to
+/// ask questions (`None` when not at a terminal, so nothing ever waits on
+/// an answer that cannot come).
+pub struct Context<'a> {
+    /// Makes web requests.
+    pub http: &'a dyn Http,
+    /// Asks questions.
+    pub ask: Option<&'a mut dyn Ask>,
+}
+
+/// Runs the command the user asked for, printing to `out`. Questions are
+/// asked at the terminal when stdin and stderr are one.
 ///
 /// # Errors
 ///
 /// Returns an error when the command fails; the binary prints it and exits
 /// non-zero.
 pub fn run(cli: &Cli, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
-    run_with(cli, out, &Web::default())
+    let mut terminal = prompt::Terminal;
+    let at_terminal = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
+    let ask: Option<&mut dyn Ask> = if at_terminal {
+        Some(&mut terminal)
+    } else {
+        None
+    };
+    let http = Web::default();
+    run_with(cli, out, Context { http: &http, ask })
 }
 
-/// [`run`], with web requests made through `http`.
+/// [`run`], reaching the web and asking questions through `context`.
 ///
 /// # Errors
 ///
 /// As [`run`].
-pub fn run_with(cli: &Cli, out: &mut dyn Write, http: &dyn Http) -> anyhow::Result<ExitCode> {
+pub fn run_with(cli: &Cli, out: &mut dyn Write, context: Context<'_>) -> anyhow::Result<ExitCode> {
     let dir = config::data_dir(cli.data.as_deref(), std::env::var_os(DIR_VAR).as_deref())?;
     let store = Store::new(dir);
     match &cli.command {
@@ -252,12 +273,43 @@ pub fn run_with(cli: &Cli, out: &mut dyn Write, http: &dyn Http) -> anyhow::Resu
         Command::List(args) => run_list(&store, args, out),
         Command::Schema(args) => run_schema(&store, args, out),
         Command::Section(command) => run_section(&store, command, out),
-        Command::Add(args) => run_add(&store, args, http, out),
+        Command::Add(args) => run_add(&store, args, context, out),
         Command::Edit(args) => run_edit(&store, args, out),
         Command::End(args) => run_end(&store, args, out),
         Command::Render(args) => run_render(&store, args, out),
-        Command::Pubs(command) => run_pubs(&store, command, http, out),
+        Command::Pubs(command) => run_pubs(&store, command, context, out),
     }
+}
+
+/// `vitae pubs …`.
+fn run_pubs(
+    store: &Store,
+    command: &PubsCommand,
+    context: Context<'_>,
+    out: &mut dyn Write,
+) -> anyhow::Result<ExitCode> {
+    let options = match command {
+        PubsCommand::Import(args) => pubs::Options {
+            author: args.openalex.as_deref(),
+            since: args.since,
+            select: args.select,
+            dry_run: args.dry_run,
+        },
+        PubsCommand::Sync => pubs::Options::default(),
+    };
+    match pubs::run(store, context.http, context.ask, &options)? {
+        Outcome::NothingNew(found) => {
+            let found = plural(found, "work");
+            writeln!(
+                out,
+                "Nothing new: {found} on OpenAlex, all in publications.bib"
+            )?;
+        }
+        Outcome::NonePicked(new) => writeln!(out, "Nothing imported: none of {new} picked")?,
+        Outcome::Preview(text) => write!(out, "{text}")?,
+        Outcome::Imported(changed, works) => print_imported(&changed, &works, out)?,
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 /// One line per imported work, then how many are left to review.
@@ -272,70 +324,32 @@ fn print_imported(changed: &Changed, works: &[Work], out: &mut dyn Write) -> std
     )
 }
 
-/// Whether to ask questions: stdin and stderr are a terminal.
-fn interactive() -> bool {
-    std::io::stdin().is_terminal() && std::io::stderr().is_terminal()
-}
-
-/// `vitae pubs …`.
-fn run_pubs(
-    store: &Store,
-    command: &PubsCommand,
-    http: &dyn Http,
-    out: &mut dyn Write,
-) -> anyhow::Result<ExitCode> {
-    let (author, since, select, dry_run) = match command {
-        PubsCommand::Import(args) => (
-            args.openalex.as_deref(),
-            args.since,
-            args.select,
-            args.dry_run,
-        ),
-        PubsCommand::Sync => (None, None, false, false),
-    };
-    let candidates = pubs::candidates(store, http, author, since)?;
-    let found = candidates.len();
-    let mut works = pubs::new_works(candidates);
-    if select && interactive() {
-        works = pubs::select(&mut prompt::Terminal, works)?;
-    }
-    if works.is_empty() {
-        let found = plural(found, "work");
-        writeln!(
-            out,
-            "Nothing new: {found} on OpenAlex, all in publications.bib"
-        )?;
-    } else if dry_run {
-        write!(out, "{}", pubs::preview(store, http, &works)?)?;
-    } else {
-        print_imported(&pubs::import(store, http, &works)?, &works, out)?;
-    }
-    Ok(ExitCode::SUCCESS)
-}
-
-/// `vitae add`: asks for missing fields when run at a terminal.
+/// `vitae add`: asks for missing fields when there is someone to ask.
 fn run_add(
     store: &Store,
     args: &AddArgs,
-    http: &dyn Http,
+    context: Context<'_>,
     out: &mut dyn Write,
 ) -> anyhow::Result<ExitCode> {
     let mut fields: Fields = args.set.iter().cloned().collect();
-    let asking = interactive() && !args.no_prompt;
+    let ask = context.ask.filter(|_| !args.no_prompt);
     if let Some(doi) = &args.doi {
-        if asking && fields.is_empty() {
-            prompt::ask_paper_extras(&mut prompt::Terminal, &mut fields)?;
+        if let Some(ask) = ask.filter(|_| fields.is_empty()) {
+            prompt::ask_paper_extras(ask, &mut fields)?;
         }
-        let changed = edit::add_doi(store, http, &args.section, doi, fields)?;
-        return print_changed("Added", &changed, out);
+        let changed = edit::add_doi(store, context.http, &args.section, doi, fields)?;
+        return print_changed(("Added", "to"), &changed, out);
     }
-    if asking {
+    if let Some(ask) = ask {
         let cv = store.load()?.cv;
         let required_only = !fields.is_empty();
-        let ask = &mut prompt::Terminal;
         prompt::ask_entry(ask, &cv, &args.section, &mut fields, required_only)?;
     }
-    print_changed("Added", &edit::add(store, &args.section, fields)?, out)
+    print_changed(
+        ("Added", "to"),
+        &edit::add(store, &args.section, fields)?,
+        out,
+    )
 }
 
 /// `vitae edit`.
@@ -351,14 +365,14 @@ fn run_edit(store: &Store, args: &EditArgs, out: &mut dyn Write) -> anyhow::Resu
         anyhow::bail!("nothing to change: give --set, --unset or --push");
     }
     let changed = edit::update(store, &args.section, &args.id, &ops)?;
-    print_changed("Changed", &changed, out)
+    print_changed(("Changed", "in"), &changed, out)
 }
 
 /// `vitae end`.
 fn run_end(store: &Store, args: &EndArgs, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
     let date = args.date.unwrap_or_else(|| Date::Year(this_year()));
     let changed = edit::end(store, &args.section, &args.id, date)?;
-    print_changed("Ended", &changed, out)
+    print_changed(("Ended", "in"), &changed, out)
 }
 
 /// The current year, from the local clock.
@@ -366,10 +380,13 @@ fn this_year() -> i32 {
     chrono::Datelike::year(&chrono::Local::now())
 }
 
-/// One line saying what a change did: `Added data-2025 to
-/// presentations.yml`.
-fn print_changed(verb: &str, changed: &Changed, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
-    let place = if verb == "Added" { "to" } else { "in" };
+/// One line saying what a change did, from a verb and a preposition:
+/// `Added data-2025 to presentations.yml`.
+fn print_changed(
+    (verb, place): (&str, &str),
+    changed: &Changed,
+    out: &mut dyn Write,
+) -> anyhow::Result<ExitCode> {
     let (ids, files) = (changed.ids.join(", "), changed.files.join(", "));
     writeln!(out, "{verb} {ids} {place} {files}")?;
     Ok(ExitCode::SUCCESS)

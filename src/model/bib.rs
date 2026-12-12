@@ -29,6 +29,26 @@ pub mod entry;
 
 pub use entry::{BibEntry, escape};
 
+/// The fields vitae adds to BibLaTeX's own.
+pub mod field {
+    /// An award (`Best Paper, SIGCSE 2025`).
+    pub const AWARD: &str = "award";
+    /// The venue's short name (`SIGCSE 2025`).
+    pub const VENUESHORT: &str = "venueshort";
+    /// The kind, when the entry type does not say it (`abstract`).
+    pub const CVTYPE: &str = "cvtype";
+    /// The venue as the CV shows it, when it is not the book or journal.
+    pub const CVVENUE: &str = "cvvenue";
+    /// `true` forces the entry into the short CV, `false` out.
+    pub const CVSHORT: &str = "cvshort";
+    /// Imported and not yet checked.
+    pub const CVREVIEW: &str = "cvreview";
+    /// The OpenAlex work id (`W…`).
+    pub const OPENALEX: &str = "openalex";
+    /// The DOI (a standard field, named here because vitae matches on it).
+    pub const DOI: &str = "doi";
+}
+
 /// Name suffixes a citation key skips (`Jr.`).
 const NAME_SUFFIXES: [&str; 5] = ["ii", "iii", "iv", "jr", "sr"];
 
@@ -90,6 +110,23 @@ impl PubKind {
             Self::Chapter => ("incollection", None),
             Self::Other => ("misc", None),
         }
+    }
+
+    /// The field a new entry of this kind names its venue in.
+    #[must_use]
+    pub fn venue_field(self) -> &'static str {
+        match self {
+            Self::Journal => "journal",
+            Self::Other => "howpublished",
+            _ => "booktitle",
+        }
+    }
+
+    /// Every kind's name, for messages: `conference, abstract, …`.
+    #[must_use]
+    pub fn names() -> String {
+        let names: Vec<&str> = Self::ALL.iter().map(|k| k.name()).collect();
+        names.join(", ")
     }
 
     /// The kind called `name`.
@@ -282,16 +319,12 @@ impl Fields<'_> {
 
     /// The kind: `cvtype` if set, else implied by the entry type.
     fn kind(&self, entry_type: &str, check: &mut Checker<'_>) -> PubKind {
-        let Some(cvtype) = self.text("cvtype") else {
+        let Some(cvtype) = self.text(field::CVTYPE) else {
             return PubKind::from_entry_type(entry_type);
         };
         PubKind::from_name(&cvtype).unwrap_or_else(|| {
-            let names: Vec<_> = PubKind::ALL.iter().map(|k| k.name()).collect();
-            check.error(
-                self.key,
-                "cvtype",
-                format!("must be one of {}", names.join(", ")),
-            );
+            let message = format!("must be one of {}", PubKind::names());
+            check.error(self.key, field::CVTYPE, message);
             PubKind::from_entry_type(entry_type)
         })
     }
@@ -346,7 +379,7 @@ impl Fields<'_> {
             PubKind::Journal => &["journaltitle", "journal"],
             _ => &["booktitle", "journaltitle", "journal", "howpublished"],
         };
-        self.text("cvvenue").or_else(|| self.first(standard))
+        self.text(field::CVVENUE).or_else(|| self.first(standard))
     }
 
     /// The whole publication, once its required parts are known.
@@ -365,7 +398,7 @@ impl Fields<'_> {
             authors,
             date,
             venue: self.venue(kind),
-            venue_short: self.text("venueshort"),
+            venue_short: self.text(field::VENUESHORT),
             book: (kind == PubKind::Chapter)
                 .then(|| self.text("booktitle"))
                 .flatten(),
@@ -378,12 +411,12 @@ impl Fields<'_> {
             publisher: self.text("publisher"),
             location: self.first(&["venue", "location", "address"]),
             event_dates: self.text("eventdates"),
-            doi: self.text("doi").map(|doi| bare_doi(&doi)),
+            doi: self.text(field::DOI).map(|doi| bare_doi(&doi)),
             url: self.text("url"),
-            award: self.text("award"),
-            short: self.flag("cvshort", check),
-            review: self.flag("cvreview", check).unwrap_or(false),
-            openalex: self.text("openalex"),
+            award: self.text(field::AWARD),
+            short: self.flag(field::CVSHORT, check),
+            review: self.flag(field::CVREVIEW, check).unwrap_or(false),
+            openalex: self.text(field::OPENALEX),
         }
     }
 }
@@ -476,11 +509,30 @@ impl Entry for Publication {
     }
 }
 
-/// Records repeated citation keys, and entries still to review, in `found`.
-/// (Other problems are found while parsing.)
+/// The citation keys of `publications`.
+#[must_use]
+pub fn keys(publications: &[Publication]) -> HashSet<String> {
+    publications.iter().map(|p| p.key.clone()).collect()
+}
+
+/// Records repeated citation keys (errors), repeated DOIs and entries
+/// still to review (warnings) in `found`. (Other problems are found while
+/// parsing.)
 pub fn check(publications: &[Publication], found: &mut Vec<Problem>) {
     let mut check = Checker::new(FILE, found);
     check.unique_ids("key", publications.iter().map(Entry::id));
+    let mut seen: Vec<(String, &str)> = Vec::new();
+    for publication in publications {
+        let Some(doi) = publication.doi.as_deref().map(doi_key) else {
+            continue;
+        };
+        match seen.iter().find(|(d, _)| *d == doi) {
+            Some((_, first)) => {
+                check.warning(&publication.key, format!("has the DOI of `{first}`"));
+            }
+            None => seen.push((doi, &publication.key)),
+        }
+    }
     for publication in publications.iter().filter(|p| p.review) {
         check.warning(
             &publication.key,

@@ -66,23 +66,29 @@ vitae --data samples/resume render resume --contact
 Sections take their names, aliases or singulars: `talk`, `paper`, `position`,
 `role`, `skill`. Values are text as typed, except `true`/`false` and YAML
 starting with `[`, `{` or a quote: `--set 'bullets=[Leads the lab, Hires]'`.
-A service role names its group with `--set group=…`, and changing it moves the
-role. Publications take their BibTeX field names (`booktitle`, `venueshort`,
+New entries go in newest-first order (current positions first), and so do new
+semesters. A service role names its group with `--set group=…`, and changing
+it moves the role. Each change is checked like `vitae check` before anything
+is written, and only the section's own file is rewritten.
+
+Publications take their BibTeX field names (`booktitle`, `venueshort`,
 `award`, `cvshort`), plus `kind` (`conference`, `journal`, `abstract`, …),
-which sets the entry type, and `date`, written as `year`/`month`:
+which sets the entry type, `date`, written as `year`/`month`, and `key` (or
+`id`), the citation key, which renames the entry:
 `vitae add paper --set kind=journal --set title=… --set 'author=[Ada Example]'
 --set date=2026`. Only that entry's text in `publications.bib` changes.
 
 `pubs import` reads the works OpenAlex lists for the `openalex:` id in
 `profile.yml` (or `--openalex`). A work already in the `.bib` (same OpenAlex
-id, DOI, or title and year) is skipped, and the preprint and published
+id, DOI, or title within a year) is skipped, and the preprint and published
 versions of one paper count once. A new work's BibTeX comes from doi.org when
-it has a DOI, else from OpenAlex's record, and is marked `cvreview = {true}`:
-it stays out of the CVs, and `vitae check` lists it, until you have checked it
-and removed that line. OpenAlex answers without an account, but requests then
-share a small daily budget; a free key (`api_key` under `[openalex]` in
-`vitae.toml`) gives you your own. Each change is checked like `vitae check` before anything is written,
-and only the section's own file is rewritten.
+it has a DOI (from Crossref's metadata when doi.org has none), else from
+OpenAlex's own record, and is marked `cvreview = {true}`: it stays out of the
+CVs, and `vitae check` lists it, until you have checked it and removed that
+line. `--select` asks which works to import, so it needs a terminal.
+OpenAlex answers without an account, but requests then share a small daily
+budget; a free key (`api_key` under `[openalex]` in `vitae.toml`) gives you
+your own. vitae never prints the key, even in errors.
 
 ## Rendering
 

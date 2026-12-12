@@ -70,7 +70,11 @@ impl Loaded {
 }
 
 /// [`Error::Invalid`] with the errors among `problems`, if there are any.
-fn refuse_errors(problems: &[Problem]) -> Result<()> {
+///
+/// # Errors
+///
+/// [`Error::Invalid`] when any of `problems` is an error.
+pub(crate) fn refuse_errors(problems: &[Problem]) -> Result<()> {
     let errors: Vec<Problem> = problems.iter().filter(|p| p.is_error()).cloned().collect();
     if errors.is_empty() {
         Ok(())

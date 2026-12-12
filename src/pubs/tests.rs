@@ -1,8 +1,7 @@
-use std::collections::VecDeque;
-
 use super::*;
 use crate::fetch::recorded::Recorded;
 use crate::model::bib::PubKind;
+use crate::prompt::script::Script;
 
 /// A data folder for the made-up author A5000000001, whose `.bib` already
 /// has two of their works: one by DOI, one by title and year.
@@ -149,24 +148,6 @@ fn test_bibtex_falls_back_to_openalex_without_doi_answer() {
     assert!(!fields.contains_key("openalex"));
 }
 
-/// Picks options by index from a list of answers.
-struct Picks(VecDeque<Vec<usize>>);
-
-impl Ask for Picks {
-    fn text(&mut self, _: &str, _: bool, _: &dyn Fn(&str) -> bool) -> Result<String> {
-        Ok(String::new())
-    }
-    fn confirm(&mut self, _: &str) -> Result<bool> {
-        Ok(false)
-    }
-    fn choose(&mut self, _: &str, _: &[String]) -> Result<usize> {
-        Ok(0)
-    }
-    fn choose_many(&mut self, _: &str, _: &[String]) -> Result<Vec<usize>> {
-        Ok(self.0.pop_front().unwrap_or_default())
-    }
-}
-
 #[test]
 fn test_select_keeps_picked_works_and_label() {
     let mut first = Work::new(PubKind::Journal, "One");
@@ -175,7 +156,91 @@ fn test_select_keeps_picked_works_and_label() {
     let works = vec![first, Work::new(PubKind::Other, "Two")];
     assert_eq!(label(&works[0]), "One, J (2020)");
     assert_eq!(label(&works[1]), "Two");
-    let picked = select(&mut Picks(VecDeque::from([vec![1]])), works).unwrap();
+    let picked = select(&mut Script::new(&["1"]), works).unwrap();
     assert_eq!(titles(&picked), ["Two"]);
-    assert_eq!(select(&mut Picks(VecDeque::new()), vec![]).unwrap(), []);
+    assert_eq!(select(&mut Script::default(), vec![]).unwrap(), []);
+}
+
+#[test]
+fn test_existing_matches_title_within_a_year() {
+    let publications =
+        bib::parse("@misc{pre, title={Feedback Loops}, author={A B}, year={2022}}\n").publications;
+    let work = |year| {
+        let mut work = Work::new(PubKind::Journal, "Feedback loops.");
+        work.date = Some(Date::Year(year));
+        work
+    };
+    assert_eq!(existing(&publications, &work(2023)).as_deref(), Some("pre"));
+    assert_eq!(existing(&publications, &work(2021)).as_deref(), Some("pre"));
+    assert_eq!(existing(&publications, &work(2024)), None);
+    let mut undated = work(2022);
+    undated.date = None;
+    assert_eq!(existing(&publications, &undated), None);
+}
+
+#[test]
+fn test_bibtex_uses_openalex_record_when_doi_org_is_unusable() {
+    let mut work = Work::new(PubKind::Journal, "From OpenAlex");
+    work.doi = Some("10.5555/odd".into());
+    work.authors = vec!["Ada Example".into()];
+    work.date = Some(Date::Year(2020));
+    let unreachable = Recorded::default().unreachable("https://doi.org/10.5555/odd");
+    let untitled = Recorded::default().text(
+        "https://doi.org/10.5555/odd",
+        200,
+        "@article{x, author={A B}, year={2020}}",
+    );
+    for http in [unreachable, untitled] {
+        let (text, _) = &bibtex(&http, std::slice::from_ref(&work))[0];
+        assert!(text.contains("From OpenAlex"), "{text}");
+    }
+}
+
+#[test]
+fn test_run_reports_nothing_new_and_needs_someone_to_select() {
+    let (_dir, store, _) = imported();
+    let http = Recorded::example_author();
+    let options = Options::default();
+    assert_eq!(
+        run(&store, &http, None, &options).unwrap(),
+        Outcome::NothingNew(5)
+    );
+    let select = Options {
+        select: true,
+        ..Options::default()
+    };
+    let err = run(&store, &http, None, &select).unwrap_err();
+    assert_eq!(err.to_string(), "--select needs a terminal to ask at");
+}
+
+#[test]
+fn test_run_previews_or_imports_the_picked_works() {
+    let (_dir, store) = folder();
+    let http = Recorded::example_author();
+    let dry = Options {
+        dry_run: true,
+        ..Options::default()
+    };
+    let Outcome::Preview(text) = run(&store, &http, None, &dry).unwrap() else {
+        panic!("not a preview");
+    };
+    assert_eq!(text.matches('@').count(), 3);
+    let select = Options {
+        select: true,
+        ..Options::default()
+    };
+    let mut picks = Script::new(&["2"]);
+    let Outcome::Imported(changed, works) = run(&store, &http, Some(&mut picks), &select).unwrap()
+    else {
+        panic!("nothing imported");
+    };
+    assert_eq!(
+        (changed.ids.len(), works[0].title.as_str()),
+        (1, "A Workshop Report on Peer Review")
+    );
+    let mut none = Script::new(&[""]);
+    assert_eq!(
+        run(&store, &http, Some(&mut none), &select).unwrap(),
+        Outcome::NonePicked(2)
+    );
 }

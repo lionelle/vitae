@@ -102,7 +102,7 @@ fn test_works_reports_bad_ids_status_and_json() {
     );
     let http = Recorded::default().file(&page(1, ""), 200, "doi-10.5555-2024.1001.bib");
     let bad = works(&http, &query()).unwrap_err().to_string();
-    assert!(bad.contains("unexpected response"), "{bad}");
+    assert!(bad.contains("page 1 is not the JSON expected"), "{bad}");
 }
 
 #[test]
@@ -143,17 +143,42 @@ fn test_date_trusts_month_not_day() {
 }
 
 #[test]
-fn test_title_key_and_rank() {
-    assert_eq!(
-        title_key("Feedback {Loops}, in Large Courses."),
-        "feedback loops in large courses"
-    );
+fn test_title_key_ignores_case_braces_and_punctuation() {
+    let cases = [
+        (
+            "Feedback {Loops}, in Large Courses.",
+            "feedback loops in large courses",
+        ),
+        ("Café Études", "cafe etudes"),
+        ("", ""),
+    ];
+    for (title, key) in cases {
+        assert_eq!(title_key(title), key, "{title}");
+    }
+}
+
+/// A preprint and the published version of one paper.
+fn versions() -> (Work, Work) {
     let mut preprint = Work::new(PubKind::Other, "x");
     preprint.venue = Some("ExampleRxiv".into());
-    let mut published = Work::new(PubKind::Journal, "x");
+    let mut published = Work::new(PubKind::Journal, "X.");
     published.doi = Some("10.1/x".into());
     published.venue = Some("J".into());
+    (preprint, published)
+}
+
+#[test]
+fn test_rank_prefers_doi_then_venue() {
+    let (preprint, published) = versions();
     assert!(rank(&published) > rank(&preprint));
+    assert_eq!(rank(&Work::new(PubKind::Other, "y")), (false, false));
+}
+
+#[test]
+fn test_merge_versions_keeps_the_best_in_either_order() {
+    let (preprint, published) = versions();
+    let merged = merge_versions(vec![preprint.clone(), published.clone()]);
+    assert_eq!(merged, std::slice::from_ref(&published));
     let merged = merge_versions(vec![published.clone(), preprint]);
     assert_eq!(merged, [published]);
 }
@@ -170,4 +195,19 @@ fn test_works_stops_at_an_empty_page() {
     let works = works(&http, &query()).unwrap();
     assert_eq!(works.len(), 3);
     assert_eq!(http.asked.borrow().len(), 2);
+}
+
+#[test]
+fn test_works_refuses_more_than_it_pages_through() {
+    let one = r#"{"meta": {"count": 99999}, "results": [{"id": "W1", "title": "T"}]}"#;
+    let http = (1..=MAX_PAGES).fold(Recorded::default(), |http, n| {
+        http.text(&page(n, ""), 200, one)
+    });
+    let err = works(&http, &query()).unwrap_err().to_string();
+    assert_eq!(
+        err,
+        "A5000000001 has more than 10000 works on OpenAlex; narrow them with --since"
+    );
+    let no_count = Recorded::default().text(&page(1, ""), 200, r#"{"meta": {}, "results": []}"#);
+    assert!(works(&no_count, &query()).is_err());
 }
