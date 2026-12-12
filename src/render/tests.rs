@@ -181,7 +181,7 @@ fn test_to_tex_contact_without_private_file_is_an_error() {
     let err = to_tex(&store, &loaded, &options("long", true))
         .unwrap_err()
         .to_string();
-    assert!(err.contains("no private.yml"), "{err}");
+    assert!(err.contains("need a private.yml"), "{err}");
 }
 
 #[test]

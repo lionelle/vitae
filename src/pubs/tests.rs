@@ -221,7 +221,7 @@ fn test_run_previews_or_imports_the_picked_works() {
         dry_run: true,
         ..Options::default()
     };
-    let Outcome::Preview(text) = run(&store, &http, None, &dry).unwrap() else {
+    let Outcome::Preview(_, text) = run(&store, &http, None, &dry).unwrap() else {
         panic!("not a preview");
     };
     assert_eq!(text.matches('@').count(), 3);

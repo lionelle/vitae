@@ -1,6 +1,8 @@
 //! The MCP server: one rmcp tool per function in [`super::tools`], each
-//! parsing its arguments, running the tool and returning its JSON (or its
-//! error, as a tool error the model can read and act on).
+//! parsing its arguments, running the tool on a blocking thread (so the
+//! server keeps answering pings and cancellations while LaTeX, the network
+//! or a hook works) and returning its JSON, or its error as a tool error the
+//! model can read and act on.
 
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock};
@@ -8,10 +10,10 @@ use rmcp::{ServerHandler, tool, tool_handler, tool_router};
 use serde_json::Value;
 
 use super::tools::{
-    self, AddRequest, Ctx, DoiRequest, EndRequest, EntryRequest, ExportRequest, ImportRequest,
-    QueryRequest, RenderRequest, SectionNewRequest, SectionRequest, UpdateRequest,
+    self, AddPaperRequest, AddRequest, CreateSectionRequest, Ctx, EndRequest, EntryRequest,
+    ExportRequest, ImportRequest, QueryRequest, RenderRequest, SectionRequest, UpdateRequest,
 };
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::fetch::Web;
 use crate::store::Store;
 
@@ -37,18 +39,27 @@ impl Server {
         }
     }
 
-    /// Runs `tool` with the server's context, and wraps its result.
-    fn run(&self, tool: impl FnOnce(&Ctx<'_>) -> Result<Value>) -> CallToolResult {
-        let ctx = Ctx {
-            store: &self.store,
-            http: &self.web,
-            hooks: self.hooks,
-        };
-        reply(tool(&ctx))
+    /// Runs `tool` with the server's context on a blocking thread, and wraps
+    /// its result.
+    async fn run<F>(&self, tool: F) -> CallToolResult
+    where
+        F: FnOnce(&Ctx<'_>) -> Result<Value> + Send + 'static,
+    {
+        let (store, web, hooks) = (self.store.clone(), self.web.clone(), self.hooks);
+        let task = tokio::task::spawn_blocking(move || {
+            let ctx = Ctx {
+                store: &store,
+                http: &web,
+                hooks,
+            };
+            reply(tool(&ctx))
+        });
+        let stopped = |err| reply(Err(Error::Usage(format!("the tool stopped: {err}"))));
+        task.await.unwrap_or_else(stopped)
     }
 }
 
-/// A tool's result: its JSON, or its error as a tool error.
+/// A tool's result: its JSON object, or its error as a tool error.
 fn reply(result: Result<Value>) -> CallToolResult {
     match result {
         Ok(value) => CallToolResult::structured(value),
@@ -63,8 +74,8 @@ impl Server {
         description = "Check the data folder: every error and warning, and how many entries it holds.",
         annotations(read_only_hint = true)
     )]
-    fn check(&self) -> CallToolResult {
-        self.run(tools::check)
+    async fn check(&self) -> CallToolResult {
+        self.run(|ctx| Ok(tools::check(ctx))).await
     }
 
     /// `list_sections`.
@@ -72,26 +83,30 @@ impl Server {
         description = "List the sections (built-in and user-defined) with their entry counts.",
         annotations(read_only_hint = true)
     )]
-    fn list_sections(&self) -> CallToolResult {
-        self.run(tools::list_sections)
+    async fn list_sections(&self) -> CallToolResult {
+        self.run(tools::list_sections).await
     }
 
     /// `describe_section`.
     #[tool(
-        description = "The fields an entry in a section has (its JSON Schema): which are required and what each means.",
+        description = "The fields an entry in a section has (its JSON Schema): which are required and what each means. Also for `semester` and the publications.",
         annotations(read_only_hint = true)
     )]
-    fn describe_section(&self, Parameters(request): Parameters<SectionRequest>) -> CallToolResult {
-        self.run(|ctx| tools::describe_section(ctx, &request))
+    async fn describe_section(
+        &self,
+        Parameters(request): Parameters<SectionRequest>,
+    ) -> CallToolResult {
+        self.run(move |ctx| tools::describe_section(ctx, &request))
+            .await
     }
 
     /// `query`.
     #[tool(
-        description = "A section's entries with their ids, dates, summaries and fields; filter by year (since) or text.",
+        description = "A section's entries with their ids, dates, summaries and fields; filter by year (`since`, e.g. 2024) or text.",
         annotations(read_only_hint = true)
     )]
-    fn query(&self, Parameters(request): Parameters<QueryRequest>) -> CallToolResult {
-        self.run(|ctx| tools::query(ctx, &request))
+    async fn query(&self, Parameters(request): Parameters<QueryRequest>) -> CallToolResult {
+        self.run(move |ctx| tools::query(ctx, &request)).await
     }
 
     /// `get_entry`.
@@ -99,8 +114,8 @@ impl Server {
         description = "One entry, by section and id.",
         annotations(read_only_hint = true)
     )]
-    fn get_entry(&self, Parameters(request): Parameters<EntryRequest>) -> CallToolResult {
-        self.run(|ctx| tools::get_entry(ctx, &request))
+    async fn get_entry(&self, Parameters(request): Parameters<EntryRequest>) -> CallToolResult {
+        self.run(move |ctx| tools::get_entry(ctx, &request)).await
     }
 
     /// `add_entry`.
@@ -108,26 +123,26 @@ impl Server {
         description = "Add an entry to a section (or a term to a course with section `semester`). Validated before it is written; fires the hooks.",
         annotations(read_only_hint = false, destructive_hint = false)
     )]
-    fn add_entry(&self, Parameters(request): Parameters<AddRequest>) -> CallToolResult {
-        self.run(|ctx| tools::add_entry(ctx, request))
+    async fn add_entry(&self, Parameters(request): Parameters<AddRequest>) -> CallToolResult {
+        self.run(move |ctx| tools::add_entry(ctx, request)).await
     }
 
     /// `update_entry`.
     #[tool(
         description = "Change an entry: `set` fields (null removes one), `push` onto list fields. Validated before it is written; fires the hooks.",
-        annotations(read_only_hint = false, destructive_hint = false)
+        annotations(read_only_hint = false, destructive_hint = true)
     )]
-    fn update_entry(&self, Parameters(request): Parameters<UpdateRequest>) -> CallToolResult {
-        self.run(|ctx| tools::update_entry(ctx, request))
+    async fn update_entry(&self, Parameters(request): Parameters<UpdateRequest>) -> CallToolResult {
+        self.run(move |ctx| tools::update_entry(ctx, request)).await
     }
 
     /// `end_entry`.
     #[tool(
-        description = "End a position, service role or dated entry: set its end date (this year when none is given).",
+        description = "End a position, service role or dated entry: set its end date (the current year when none is given).",
         annotations(read_only_hint = false, destructive_hint = false)
     )]
-    fn end_entry(&self, Parameters(request): Parameters<EndRequest>) -> CallToolResult {
-        self.run(|ctx| tools::end_entry(ctx, &request))
+    async fn end_entry(&self, Parameters(request): Parameters<EndRequest>) -> CallToolResult {
+        self.run(move |ctx| tools::end_entry(ctx, &request)).await
     }
 
     /// `create_section`.
@@ -135,8 +150,12 @@ impl Server {
         description = "Create a user-defined section (skills, memberships, honors, …) with a layout: categories, list or dated.",
         annotations(read_only_hint = false, destructive_hint = false)
     )]
-    fn create_section(&self, Parameters(request): Parameters<SectionNewRequest>) -> CallToolResult {
-        self.run(|ctx| tools::create_section(ctx, request))
+    async fn create_section(
+        &self,
+        Parameters(request): Parameters<CreateSectionRequest>,
+    ) -> CallToolResult {
+        self.run(move |ctx| tools::create_section(ctx, request))
+            .await
     }
 
     /// `add_paper_from_doi`.
@@ -148,8 +167,12 @@ impl Server {
             open_world_hint = true
         )
     )]
-    fn add_paper_from_doi(&self, Parameters(request): Parameters<DoiRequest>) -> CallToolResult {
-        self.run(|ctx| tools::add_paper_from_doi(ctx, request))
+    async fn add_paper_from_doi(
+        &self,
+        Parameters(request): Parameters<AddPaperRequest>,
+    ) -> CallToolResult {
+        self.run(move |ctx| tools::add_paper_from_doi(ctx, request))
+            .await
     }
 
     /// `pubs_import`.
@@ -161,8 +184,8 @@ impl Server {
             open_world_hint = true
         )
     )]
-    fn pubs_import(&self, Parameters(request): Parameters<ImportRequest>) -> CallToolResult {
-        self.run(|ctx| tools::pubs_import(ctx, &request))
+    async fn pubs_import(&self, Parameters(request): Parameters<ImportRequest>) -> CallToolResult {
+        self.run(move |ctx| tools::pubs_import(ctx, &request)).await
     }
 
     /// `pubs_sync`.
@@ -174,26 +197,27 @@ impl Server {
             open_world_hint = true
         )
     )]
-    fn pubs_sync(&self) -> CallToolResult {
+    async fn pubs_sync(&self) -> CallToolResult {
         self.run(|ctx| tools::pubs_import(ctx, &ImportRequest::default()))
+            .await
     }
 
     /// `render`.
     #[tool(
-        description = "Render a CV (long, short, resume, or a custom template) to PDF in the data folder's out/; contact=true adds phone, email and address.",
+        description = "Render a CV (long, short, resume, or a custom template) to PDF in the data folder's out/. contact=true adds phone, email and address, to a file of its own, and fires no hooks.",
         annotations(read_only_hint = false, destructive_hint = false)
     )]
-    fn render(&self, Parameters(request): Parameters<RenderRequest>) -> CallToolResult {
-        self.run(|ctx| tools::render(ctx, &request))
+    async fn render(&self, Parameters(request): Parameters<RenderRequest>) -> CallToolResult {
+        self.run(move |ctx| tools::render(ctx, &request)).await
     }
 
     /// `export`.
     #[tool(
-        description = "The public JSON snapshot for a website (never private.yml): returned, or written to `to`.",
+        description = "The public JSON snapshot for a website (never private.yml): returned, or written to a .json file `to` (relative to the data folder; only a missing file or an earlier export is replaced).",
         annotations(read_only_hint = false, destructive_hint = false)
     )]
-    fn export(&self, Parameters(request): Parameters<ExportRequest>) -> CallToolResult {
-        self.run(|ctx| tools::export(ctx, &request))
+    async fn export(&self, Parameters(request): Parameters<ExportRequest>) -> CallToolResult {
+        self.run(move |ctx| tools::export(ctx, &request)).await
     }
 }
 
@@ -210,8 +234,12 @@ update_entry and end_entry change entries; every change is validated like `vitae
 before anything is written, and fires the folder's hooks (their output comes back in the \
 result). Publications take BibTeX field names plus `kind`, `date` and `key`. \
 add_paper_from_doi adds a paper by DOI; pubs_import lists (dry_run) or imports the \
-author's new works from OpenAlex, marked `cvreview` until the user has checked them. export \
-returns the public JSON snapshot; render builds a CV. Nothing here reads private.yml except \
-render with contact=true."
+author's new works from OpenAlex, marked `cvreview` and kept off the CVs and the export: once \
+the user has checked one, clear it with update_entry (section publications, set \
+{\"cvreview\": null}). export returns the public JSON snapshot; render builds a CV. Nothing \
+here reads private.yml except render with contact=true."
 )]
 impl ServerHandler for Server {}
+
+#[cfg(test)]
+mod tests;

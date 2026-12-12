@@ -17,7 +17,8 @@ vitae --data samples/academic render short            # 2 pages, no contact deta
 vitae --data samples/resume render resume --contact   # 1 page
 ```
 
-The PDFs land in each folder's `out/` (not committed). `vitae --data samples/academic check`
+The PDFs land in each folder's `out/` (not committed), named after the person and template;
+one rendered with `--contact` ends in `-contact.pdf`. `vitae --data samples/academic check`
 validates a folder, and `vitae --data samples/academic list talks` shows its entries.
 
 The LaTeX test suite renders both samples, so they stay in step with the templates:

@@ -1,10 +1,12 @@
 //! `vitae` keeps the facts of a CV in one data folder — YAML for most sections,
-//! BibTeX for publications — and turns them into long and short LaTeX CVs, a
-//! JSON snapshot for a website, and an MCP server for adding and querying
-//! entries.
+//! BibTeX for publications — and turns them into long and short academic CVs
+//! and a one-page résumé (LaTeX), a JSON snapshot for a website, and an MCP
+//! server for adding and querying entries.
 //!
-//! The binary is a thin shell over this library: [`cli`] parses arguments and
-//! dispatches, and everything with logic lives in the modules it calls.
+//! The CLI ([`cli`]) and the MCP server (`mcp`, behind the default `mcp`
+//! feature) are two thin shells over this library: they parse arguments and
+//! dispatch, and everything with logic lives in the modules they call, so
+//! both get the same validation and fire the same hooks.
 
 pub mod check;
 pub mod cite;

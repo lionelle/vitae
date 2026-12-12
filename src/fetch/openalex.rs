@@ -146,6 +146,21 @@ pub fn author_id(text: &str) -> Result<String> {
     Ok(format!("A{digits}"))
 }
 
+/// The bare id (`W…`) of an OpenAlex work id or URL, as written otherwise.
+#[must_use]
+pub fn work_id(text: &str) -> String {
+    let last = text
+        .trim()
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or_default();
+    match last.strip_prefix('w') {
+        Some(digits) => format!("W{digits}"),
+        None => last.to_owned(),
+    }
+}
+
 /// Every work OpenAlex lists for the author, with the preprint and published
 /// versions of one paper merged, newest first.
 ///

@@ -37,6 +37,14 @@ pub enum Section {
 /// offering to a course. Reserved, so no user-defined section takes it.
 pub const SEMESTER: &str = "semester";
 
+/// Whether `name` names the pseudo-section [`SEMESTER`] (in any case, and
+/// as `semesters` too).
+#[must_use]
+pub fn is_semester(name: &str) -> bool {
+    let name = name.trim().to_ascii_lowercase();
+    name == SEMESTER || name.strip_suffix('s') == Some(SEMESTER)
+}
+
 /// Built-in sections with their names and accepted aliases, in CV order.
 const BUILT_IN: [(Section, &str, &[&str]); 9] = [
     (Section::Education, "education", &["degrees"]),
@@ -84,8 +92,7 @@ impl Section {
     /// of one, or [`SEMESTER`].
     #[must_use]
     pub fn is_reserved(name: &str) -> bool {
-        let semester = name.trim_end_matches('s') == SEMESTER;
-        semester || built_in(name).is_some() || built_in(&format!("{name}s")).is_some()
+        is_semester(name) || built_in(name).is_some() || built_in(&format!("{name}s")).is_some()
     }
 
     /// The file the section's entries are kept in, relative to the data

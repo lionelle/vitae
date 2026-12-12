@@ -11,7 +11,7 @@ use serde::Serialize;
 pub use args::*;
 
 use crate::config::{self, DIR_VAR};
-use crate::date::{Date, this_year};
+
 use crate::edit::fields::{Fields, Op};
 use crate::edit::{self, Changed, NewSection};
 use crate::error::Error;
@@ -129,7 +129,13 @@ fn run_changing(
         Command::Render(args) => run_render(store, args, out),
         Command::Pubs(command) => run_pubs(store, command, http, ask, out),
         Command::Export(args) => run_export(store, args, out),
-        _ => Ok(None),
+        Command::Init(_)
+        | Command::Check
+        | Command::List(_)
+        | Command::Schema(_)
+        | Command::Hooks(_) => Ok(None),
+        #[cfg(feature = "mcp")]
+        Command::Mcp => Ok(None),
     }
 }
 
@@ -221,6 +227,7 @@ fn run_pubs(
             since: args.since,
             select: args.select,
             dry_run: args.dry_run,
+            only: None,
         },
         PubsCommand::Sync => pubs::Options::default(),
     };
@@ -233,7 +240,7 @@ fn run_pubs(
             )?;
         }
         Outcome::NonePicked(new) => writeln!(out, "Nothing imported: none of {new} picked")?,
-        Outcome::Preview(text) => write!(out, "{text}")?,
+        Outcome::Preview(_, text) => write!(out, "{text}")?,
         Outcome::Imported(changed, works) => {
             print_imported(&changed, &works, out)?;
             return Ok(Some(Event::change(&changed)));
@@ -292,17 +299,13 @@ fn run_edit(store: &Store, args: &EditArgs, out: &mut dyn Write) -> Fired {
         .iter()
         .map(|(f, v)| Op::Push(f.clone(), v.clone()));
     let ops: Vec<Op> = sets.chain(unsets).chain(pushes).collect();
-    if ops.is_empty() {
-        anyhow::bail!("nothing to change: give --set, --unset or --push");
-    }
     let changed = edit::update(store, &args.section, &args.id, &ops)?;
     print_changed(("Changed", "in"), &changed, out)
 }
 
 /// `vitae end`.
 fn run_end(store: &Store, args: &EndArgs, out: &mut dyn Write) -> Fired {
-    let date = args.date.unwrap_or_else(|| Date::Year(this_year()));
-    let changed = edit::end(store, &args.section, &args.id, date)?;
+    let changed = edit::end(store, &args.section, &args.id, args.date)?;
     print_changed(("Ended", "in"), &changed, out)
 }
 
@@ -338,18 +341,17 @@ fn run_check(store: &Store, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
 }
 
 /// `vitae render`.
+/// A render with contact details fires no hooks: they may publish the file.
 fn run_render(store: &Store, args: &RenderArgs, out: &mut dyn Write) -> Fired {
     let loaded = store.load()?;
     let options = render::Options {
-        template: args.template.clone(),
-        contact: args.contact,
         out_dir: args.out.clone(),
-        tex_only: args.tex_only,
-        year: this_year(),
+        ..render::Options::new(&args.template, args.contact, args.tex_only)
     };
     let written = render::render(store, &loaded, &options)?;
     writeln!(out, "Wrote {}", written.display())?;
-    Ok(Some(Event::wrote(HookEvent::Render, &written)))
+    let event = Event::wrote(HookEvent::Render, &written);
+    Ok((!args.contact).then_some(event))
 }
 
 /// `vitae fmt`.

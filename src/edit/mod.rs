@@ -17,19 +17,13 @@ use crate::model::{Cv, Section, bib};
 use crate::store::{Loaded, Lock, Store, refuse_errors};
 use fields::{Fields, Op};
 
-pub use crate::model::section::SEMESTER;
+pub use crate::model::section::{SEMESTER, is_semester};
 
 /// The field naming a semester's course, by id.
 pub const COURSE: &str = "course";
 
 /// The field `vitae end` sets.
 const END: &str = "end";
-
-/// Whether `section` names the pseudo-section [`SEMESTER`].
-#[must_use]
-pub fn is_semester(section: &str) -> bool {
-    section.trim().eq_ignore_ascii_case(SEMESTER)
-}
 
 /// [`Error::NotFound`] for `id` in `section`.
 pub(crate) fn not_found(section: &Section, id: &str) -> Error {
@@ -64,8 +58,7 @@ pub struct Changed {
 pub fn add(store: &Store, section: &str, mut fields: Fields) -> Result<Changed> {
     if is_semester(section) {
         let Some(Value::String(course)) = fields.remove(COURSE) else {
-            let message =
-                format!("{SEMESTER}: needs a `{COURSE}`, a course id from `vitae list teaching`");
+            let message = format!("{SEMESTER}: needs a `{COURSE}`, the id of a course in teaching");
             return Err(Error::Usage(message));
         };
         return add_semester(store, &course, fields);
@@ -78,19 +71,26 @@ pub fn add(store: &Store, section: &str, mut fields: Fields) -> Result<Changed> 
 ///
 /// # Errors
 ///
-/// [`Error::NotFound`] when there is no such entry, and otherwise as
-/// [`add`].
+/// [`Error::Usage`] when `ops` is empty, [`Error::NotFound`] when there is
+/// no such entry, and otherwise as [`add`].
 pub fn update(store: &Store, section: &str, id: &str, ops: &[Op]) -> Result<Changed> {
+    if ops.is_empty() {
+        return Err(Error::Usage(
+            "nothing to change: no field set, removed or added to".into(),
+        ));
+    }
     change(store, section, Edit::Update(id, ops))
 }
 
-/// Ends the entry `id` in `section`: sets its `end` to `date`.
+/// Ends the entry `id` in `section`: sets its `end` to `date`, or to this
+/// year when there is none.
 ///
 /// # Errors
 ///
 /// [`Error::Usage`] when the section's entries have no end, and otherwise
 /// as [`update`].
-pub fn end(store: &Store, section: &str, id: &str, date: Date) -> Result<Changed> {
+pub fn end(store: &Store, section: &str, id: &str, date: Option<Date>) -> Result<Changed> {
+    let date = date.unwrap_or_else(|| Date::Year(crate::date::this_year()));
     let value = serde_json::to_value(date).map_err(|err| Error::Usage(err.to_string()))?;
     change(store, section, Edit::End(id, value))
 }

@@ -41,10 +41,12 @@ struct Server {
 }
 
 impl Server {
-    /// Starts `vitae mcp` on `dir`.
-    fn start(dir: &std::path::Path) -> Self {
+    /// Starts `vitae [flags] mcp` on `dir`.
+    fn start(dir: &std::path::Path, flags: &[&str]) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_vitae"))
-            .args(["--data", dir.to_str().unwrap(), "mcp"])
+            .args(["--data", dir.to_str().unwrap()])
+            .args(flags)
+            .arg("mcp")
             .env_remove("VITAE_HOOK")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -88,9 +90,9 @@ impl Server {
     }
 }
 
-/// A started, initialised server on `dir`.
-fn ready(dir: &std::path::Path) -> Server {
-    let mut server = Server::start(dir);
+/// A started, initialised `vitae [flags] mcp` on `dir`.
+fn ready(dir: &std::path::Path, flags: &[&str]) -> Server {
+    let mut server = Server::start(dir, flags);
     let client = json!({"name": "vitae-test", "version": "0"});
     let params = json!({"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": client});
     let init = server.call(1, "initialize", &params);
@@ -102,7 +104,7 @@ fn ready(dir: &std::path::Path) -> Server {
 #[test]
 fn test_mcp_lists_its_tools() {
     let dir = folder();
-    let mut server = ready(dir.path());
+    let mut server = ready(dir.path(), &[]);
     let listed = server.call(2, "tools/list", &json!({}));
     let names: Vec<&str> = listed["result"]["tools"]
         .as_array()
@@ -127,7 +129,7 @@ fn test_mcp_lists_its_tools() {
 #[test]
 fn test_mcp_change_keeps_a_noisy_hook_off_stdout() {
     let dir = folder();
-    let mut server = ready(dir.path());
+    let mut server = ready(dir.path(), &[]);
     let fields = json!({"type": "Panel", "title": "Over MCP", "event": "Expo", "date": "2026-04"});
     let params = json!({"name": "add_entry", "arguments": {"section": "talk", "fields": fields}});
     let response = server.call(2, "tools/call", &params);
@@ -142,6 +144,81 @@ fn test_mcp_change_keeps_a_noisy_hook_off_stdout() {
     let bad = json!({"name": "get_entry", "arguments": {"section": "talks", "id": "nope"}});
     let error = server.call(3, "tools/call", &bad);
     assert_eq!(error["result"]["isError"], true, "{error}");
+    drop(server.stdin);
+    server.child.wait().unwrap();
+}
+
+/// The structured content of calling `tool` with `arguments`, which must be
+/// a JSON object.
+fn object(server: &mut Server, id: u64, tool: &str, arguments: &Value) -> Value {
+    let params = json!({"name": tool, "arguments": arguments});
+    let response = server.call(id, "tools/call", &params);
+    let content = response["result"]["structuredContent"].clone();
+    assert!(content.is_object(), "{tool}: {response}");
+    content
+}
+
+#[test]
+fn test_mcp_read_tools_answer_with_objects() {
+    let dir = folder();
+    let mut server = ready(dir.path(), &[]);
+    let calls = [
+        ("check", json!({})),
+        ("list_sections", json!({})),
+        ("describe_section", json!({"section": "talk"})),
+        ("query", json!({"section": "talks"})),
+        ("export", json!({})),
+    ];
+    for (id, (tool, arguments)) in (2..).zip(calls) {
+        object(&mut server, id, tool, &arguments);
+    }
+    drop(server.stdin);
+    server.child.wait().unwrap();
+}
+
+#[test]
+fn test_mcp_no_hooks_flag_runs_none_and_unknown_arguments_fail() {
+    let dir = folder();
+    let mut server = ready(dir.path(), &["--no-hooks"]);
+    let fields = json!({"type": "Panel", "title": "Quiet", "event": "Expo", "date": 2026});
+    let added = object(
+        &mut server,
+        2,
+        "add_entry",
+        &json!({"section": "talk", "fields": fields}),
+    );
+    assert_eq!(added["hooks"], json!([]));
+    let params = json!({"name": "query", "arguments": {"section": "talks", "year": 2024}});
+    let response = server.call(3, "tools/call", &params);
+    let failed = response.get("error").is_some() || response["result"]["isError"] == true;
+    assert!(failed, "an unknown argument should fail: {response}");
+    drop(server.stdin);
+    server.child.wait().unwrap();
+}
+
+#[test]
+fn test_mcp_read_tools_never_show_private_details() {
+    let dir = folder();
+    let sentinel = "PRIVATE-SENTINEL-77";
+    let private =
+        format!("phone: {sentinel}\nemail: {sentinel}@x.invalid\naddress: [{sentinel}]\n");
+    std::fs::write(dir.path().join("private.yml"), private).unwrap();
+    let mut server = ready(dir.path(), &[]);
+    let calls = [
+        ("check", json!({})),
+        ("list_sections", json!({})),
+        ("query", json!({"section": "education"})),
+        ("export", json!({})),
+        ("render", json!({"template": "long", "tex_only": true})),
+    ];
+    for (id, (tool, arguments)) in (2..).zip(calls) {
+        let params = json!({"name": tool, "arguments": arguments});
+        let response = server.call(id, "tools/call", &params).to_string();
+        assert!(
+            !response.contains(sentinel),
+            "{tool} showed private details: {response}"
+        );
+    }
     drop(server.stdin);
     server.child.wait().unwrap();
 }

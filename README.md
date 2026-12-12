@@ -9,8 +9,9 @@ publications — and let `vitae` do the rest:
 - run **hooks** after every change (for example, export to your website's repo and commit);
 - serve an **MCP** server so an assistant can add and query entries.
 
-> Status: early development: data, `check`, `list`, `render` and the website import work;
-> editing commands, export, hooks and MCP are next. See `docs/PLAN.md`.
+> Status: every command in the plan works: data and checks, editing (by hand, by DOI, from
+> OpenAlex), the three CVs, export, hooks and the MCP server. Not yet released; see
+> `docs/PLAN.md` and `CHANGELOG.md`.
 
 ## Install
 
@@ -44,7 +45,7 @@ vitae --data samples/academic render long --contact
 vitae --data samples/resume render resume --contact
 ```
 
-## Commands so far
+## Commands
 
 | Command | Does |
 |---|---|
@@ -54,6 +55,7 @@ vitae --data samples/resume render resume --contact
 | `vitae fmt` | Rewrite the YAML in canonical form, writing missing ids |
 | `vitae schema NAME` / `vitae schema --write` | JSON Schemas for editor completion |
 | `vitae section new NAME --title T --layout categories\|list\|dated [--forms long,short,resume] [--after S]` | A user-defined section |
+| `vitae section list` | The user-defined sections |
 | `vitae render long\|short\|resume\|NAME [--contact] [--out DIR] [--tex-only]` | A CV as PDF (or TeX) |
 | `vitae add SECTION [--set FIELD=VALUE]… [--no-prompt]` | Add an entry; at a terminal it asks for the fields not given |
 | `vitae add semester --set course=ID --set term="Fall 2026"` | Add a term to a course |
@@ -148,7 +150,9 @@ Nothing but `render` with `contact` reads `private.yml`.
 
 `render` builds through `latexmk -xelatex` in a temporary folder and writes
 `<data>/out/<your-name>-<template>.pdf`. `--contact` adds phone, email and address
-from `private.yml`; nothing else ever reads that file.
+from `private.yml`, to a file of its own (`…-contact.pdf`), and fires no
+render hooks, which might publish it. Nothing else ever reads that file (but
+`init --from`, which copies it in).
 
 - **long**: everything. **short**: about two pages: current positions, award
   winners and the last `recent_years` (default 5) of papers and talks.

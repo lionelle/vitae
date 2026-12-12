@@ -49,7 +49,7 @@ fn test_fixture_renders_with_every_template() {
     vitae(&data, &["init", "--from", fixture.to_str().unwrap()]);
     for template in ["long", "short", "resume"] {
         vitae(&data, &["render", template, "--contact"]);
-        assert_pdf(&data.join(format!("out/ada-example-{template}.pdf")));
+        assert_pdf(&data.join(format!("out/ada-example-{template}-contact.pdf")));
     }
 }
 
@@ -95,9 +95,9 @@ fn test_samples_render() {
         &["render", "resume", "--contact", "--out", out_dir],
     );
     for name in [
-        "maya-okafor-long",
+        "maya-okafor-long-contact",
         "maya-okafor-short",
-        "jordan-rivera-resume",
+        "jordan-rivera-resume-contact",
     ] {
         assert_pdf(&out.path().join(format!("{name}.pdf")));
     }

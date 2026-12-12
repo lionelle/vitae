@@ -47,9 +47,7 @@ pub fn candidates(
     let author = author
         .or(loaded.cv.profile.openalex.as_deref())
         .ok_or_else(|| {
-            Error::Usage(
-                "no OpenAlex author id: set `openalex` in profile.yml or pass --openalex".into(),
-            )
+            Error::Usage("no OpenAlex author id: set `openalex` in profile.yml, or give one".into())
         })?;
     let settings = &loaded.settings.openalex;
     let query = Query {
@@ -190,6 +188,8 @@ pub struct Options<'a> {
     pub select: bool,
     /// Show the BibTeX that would be added, and write nothing.
     pub dry_run: bool,
+    /// Import only these new works, by OpenAlex id (`W…`, or its URL).
+    pub only: Option<&'a [String]>,
 }
 
 /// What an import found and did.
@@ -199,8 +199,8 @@ pub enum Outcome {
     NothingNew(usize),
     /// There were this many new works, and none was picked.
     NonePicked(usize),
-    /// The BibTeX a dry run would add.
-    Preview(String),
+    /// What a dry run would add: the works, and their BibTeX.
+    Preview(Vec<Work>, String),
     /// The works added, and what changed.
     Imported(Changed, Vec<Work>),
 }
@@ -226,21 +226,55 @@ pub fn run(
     };
     let candidates = candidates(store, http, options.author, options.since)?;
     let found = candidates.len();
-    let mut works = new_works(candidates);
+    let works = new_works(candidates);
     if works.is_empty() {
         return Ok(Outcome::NothingNew(found));
     }
-    if let Some(ask) = ask {
-        let new = works.len();
-        works = select(ask, works)?;
-        if works.is_empty() {
-            return Ok(Outcome::NonePicked(new));
-        }
+    let new = works.len();
+    let works = pick(works, options.only, ask)?;
+    if works.is_empty() {
+        return Ok(Outcome::NonePicked(new));
     }
     if options.dry_run {
-        return Ok(Outcome::Preview(preview(store, http, &works)?));
+        let bibtex = preview(store, http, &works)?;
+        return Ok(Outcome::Preview(works, bibtex));
     }
     Ok(Outcome::Imported(import(store, http, &works)?, works))
+}
+
+/// The new `works` to import: those `only` names (every one must be among
+/// them), then those `ask` picks.
+fn pick(works: Vec<Work>, only: Option<&[String]>, ask: Option<&mut dyn Ask>) -> Result<Vec<Work>> {
+    let works = match only {
+        Some(ids) => only_these(works, ids)?,
+        None => works,
+    };
+    match ask {
+        Some(ask) => select(ask, works),
+        None => Ok(works),
+    }
+}
+
+/// The works among `works` with the OpenAlex ids `ids`.
+///
+/// # Errors
+///
+/// [`Error::Usage`] naming any id that is not among them (a typo, or a
+/// work already in the `.bib`).
+fn only_these(works: Vec<Work>, ids: &[String]) -> Result<Vec<Work>> {
+    let ids: Vec<String> = ids.iter().map(|id| openalex::work_id(id)).collect();
+    let has = |id: &String| works.iter().any(|w| w.openalex.as_ref() == Some(id));
+    let missing: Vec<&str> = ids
+        .iter()
+        .filter(|id| !has(id))
+        .map(String::as_str)
+        .collect();
+    if !missing.is_empty() {
+        let message = format!("not among the new works: {}", missing.join(", "));
+        return Err(Error::Usage(message));
+    }
+    let wanted = |w: &Work| w.openalex.as_ref().is_some_and(|id| ids.contains(id));
+    Ok(works.into_iter().filter(wanted).collect())
 }
 
 #[cfg(test)]

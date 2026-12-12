@@ -146,18 +146,23 @@ fn test_update_and_end_change_one_entry() {
     let (_dir, store) = folder();
     let set = [Op::Set("location".into(), serde_json::json!("Boston"))];
     update(&store, "employment", "engineer-2020", &set).unwrap();
-    end(&store, "jobs", "engineer-2020", Date::Year(2024)).unwrap();
+    end(&store, "jobs", "engineer-2020", Some(Date::Year(2024))).unwrap();
     let position = &store.load().unwrap().cv.employment[0];
     assert_eq!(position.location.as_deref(), Some("Boston"));
     assert_eq!(position.end, Some(Date::Year(2024)));
-    let err = end(&store, "employment", "engineer-2020", Date::Year(2019));
+    let err = end(
+        &store,
+        "employment",
+        "engineer-2020",
+        Some(Date::Year(2019)),
+    );
     assert!(err.unwrap_err().to_string().contains("is before start"));
 }
 
 #[test]
 fn test_end_refuses_sections_without_end() {
     let (_dir, store) = folder();
-    let err = end(&store, "education", "x", Date::Year(2020)).unwrap_err();
+    let err = end(&store, "education", "x", Some(Date::Year(2020))).unwrap_err();
     assert_eq!(
         err.to_string(),
         "education: entries have no end date to set"
@@ -192,7 +197,13 @@ fn test_add_and_update_publications_in_the_bib() {
     update(&store, "pubs", "example2025testing", &award).unwrap();
     let cv = store.load().unwrap().cv;
     assert_eq!(cv.publications[0].award.as_deref(), Some("Best Paper"));
-    let err = end(&store, "papers", "example2025testing", Date::Year(2026)).unwrap_err();
+    let err = end(
+        &store,
+        "papers",
+        "example2025testing",
+        Some(Date::Year(2026)),
+    )
+    .unwrap_err();
     assert_eq!(
         err.to_string(),
         "publications: entries have no end date to set"

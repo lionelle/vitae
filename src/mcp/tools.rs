@@ -2,24 +2,32 @@
 //! in [`super::server`] only parses arguments and wraps results. Every tool
 //! that changes the data goes through the same edit functions as the CLI
 //! (so the same validation), then fires the hooks and returns their runs.
+//! Every result is a JSON object, as MCP's structured content must be.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::date::{Date, this_year};
-use crate::edit::fields::{Fields, Op};
-use crate::edit::{self, Changed, NewSection, entries};
+use crate::date::Date;
+use crate::edit::fields::{self, Fields, Op};
+use crate::edit::{self, COURSE, Changed, NewSection, entries};
 use crate::error::{Error, Result};
-use crate::fetch::{Http, Work};
+use crate::fetch::Http;
 use crate::hooks::{self, Event, HookEvent, Ran};
 use crate::model::Section;
+use crate::model::bib::{PubKind, field};
 use crate::model::custom::{Form, Layout};
+use crate::model::section::is_semester;
+use crate::model::teaching::Offering;
+use crate::pubs::{self, Outcome};
 use crate::query::{self, Filter};
 use crate::store::Store;
-use crate::{check, export, pubs, render};
+use crate::{check, export, render};
+
+/// The most of a hook's stdout or stderr a result carries.
+const MAX_OUTPUT: usize = 8 * 1024;
 
 /// What the tools work on.
 pub struct Ctx<'a> {
@@ -31,30 +39,40 @@ pub struct Ctx<'a> {
     pub hooks: bool,
 }
 
-/// A change, and the hooks it fired.
-#[derive(Debug, Serialize)]
-struct Done {
-    /// What changed.
-    changed: Changed,
-    /// The hooks that ran, with their output.
-    hooks: Vec<Ran>,
+impl Ctx<'_> {
+    /// The hooks for `event` (none when hooks are off), each run's output
+    /// cut to [`MAX_OUTPUT`], and why none ran if `vitae.toml` cannot be
+    /// read.
+    fn fire(&self, event: &Event) -> (Vec<Ran>, Option<String>) {
+        if !self.hooks {
+            return (Vec::new(), None);
+        }
+        match hooks::fire(self.store, event) {
+            Ok(runs) => (runs.into_iter().map(cut).collect(), None),
+            Err(err) => (Vec::new(), Some(err.to_string())),
+        }
+    }
+
+    /// `changed` and the hooks it fired, as JSON.
+    fn done(&self, changed: &Changed) -> Value {
+        let (hooks, hooks_error) = self.fire(&Event::change(changed));
+        json!({"changed": changed, "hooks": hooks, "hooks_error": hooks_error})
+    }
 }
 
-impl Ctx<'_> {
-    /// The hooks for `event`, unless hooks are off; a `vitae.toml` that
-    /// cannot be read leaves them unrun (the change is made).
-    fn fire(&self, event: &Event) -> Vec<Ran> {
-        if !self.hooks {
-            return Vec::new();
+/// `ran` with its output cut to [`MAX_OUTPUT`] bytes each.
+fn cut(mut ran: Ran) -> Ran {
+    for text in [&mut ran.stdout, &mut ran.stderr] {
+        if text.len() > MAX_OUTPUT {
+            let end = (0..=MAX_OUTPUT)
+                .rev()
+                .find(|&i| text.is_char_boundary(i))
+                .unwrap_or(0);
+            text.truncate(end);
+            text.push_str("\n[cut]\n");
         }
-        hooks::fire(self.store, event).unwrap_or_default()
     }
-
-    /// `changed`, with the hooks it fired, as JSON.
-    fn done(&self, changed: Changed) -> Result<Value> {
-        let hooks = self.fire(&Event::change(&changed));
-        to_json(&Done { changed, hooks })
-    }
+    ran
 }
 
 /// `value` as JSON.
@@ -63,20 +81,17 @@ fn to_json<T: Serialize>(value: &T) -> Result<Value> {
 }
 
 /// `vitae check`: every problem, and how many entries there are.
-///
-/// # Errors
-///
-/// Only if the report cannot be serialised.
-pub fn check(ctx: &Ctx<'_>) -> Result<Value> {
+#[must_use]
+pub fn check(ctx: &Ctx<'_>) -> Value {
     let report = check::check(ctx.store, std::env::var_os("PATH").as_deref());
     let problems: Vec<String> = report.problems.iter().map(ToString::to_string).collect();
-    Ok(json!({
+    json!({
         "ok": report.errors() == 0,
         "errors": report.errors(),
         "warnings": report.warnings(),
         "entries": report.entries,
         "problems": problems,
-    }))
+    })
 }
 
 /// Every section, with its entry count and, for a user-defined one, its
@@ -84,42 +99,96 @@ pub fn check(ctx: &Ctx<'_>) -> Result<Value> {
 ///
 /// # Errors
 ///
-/// When the folder has errors.
+/// When the folder has errors (see `check`).
 pub fn list_sections(ctx: &Ctx<'_>) -> Result<Value> {
-    to_json(&query::overview(&ctx.store.load()?.cv))
+    let sections = query::overview(&ctx.store.load()?.cv);
+    Ok(json!({ "sections": sections }))
 }
 
 /// A section's name or alias.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SectionRequest {
     /// The section: a name (`presentations`), an alias (`talks`), a singular
-    /// (`talk`), or a user-defined section's name.
+    /// (`talk`), a user-defined section's name, or `semester`.
     pub section: String,
 }
 
 /// The JSON Schema of one entry in a section: its fields, which are
-/// required, and what each means.
+/// required, and what each means. Works on a folder with errors too, since
+/// that is when the fields matter most.
 ///
 /// # Errors
 ///
-/// When the section is unknown, or is the publications (BibTeX).
+/// When the section is unknown.
 pub fn describe_section(ctx: &Ctx<'_>, request: &SectionRequest) -> Result<Value> {
-    let cv = ctx.store.load()?.cv;
-    let section = Section::parse(&request.section, &cv)?;
-    if section == Section::Publications {
-        return Ok(json!({
-            "fields": "BibTeX field names (title, author, booktitle, journal, pages, doi, award, venueshort, cvshort), plus `kind` (conference, abstract, workshop, journal, chapter, other), `date` and `key`",
-        }));
+    if is_semester(&request.section) {
+        return Ok(with_field(
+            fields::schema::<Offering>(),
+            COURSE,
+            "The course's id.",
+        ));
     }
-    entries::schema(&section)
+    let cv = ctx.store.diagnose().cv;
+    let section = Section::parse(&request.section, &cv)?;
+    match section {
+        Section::Publications => Ok(paper_schema()),
+        Section::Service => {
+            let help = "Where the role is held (an existing group, or a new one).";
+            Ok(with_field(entries::schema(&section)?, entries::GROUP, help))
+        }
+        _ => entries::schema(&section),
+    }
+}
+
+/// `schema` with a required text field `name` described by `help`.
+fn with_field(mut schema: Value, name: &str, help: &str) -> Value {
+    if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {
+        properties.insert(name.into(), json!({"type": "string", "description": help}));
+    }
+    if let Some(required) = schema.get_mut("required").and_then(Value::as_array_mut) {
+        required.push(Value::from(name));
+    }
+    schema
+}
+
+/// The fields a publication is written with, as a JSON Schema: BibTeX's own
+/// names, vitae's, and the three it reads itself.
+fn paper_schema() -> Value {
+    let text = |help: &str| json!({"type": "string", "description": help});
+    let kinds = format!("The kind: {}.", PubKind::names());
+    json!({
+        "type": "object",
+        "description": "Any BibTeX field by name; these are the ones vitae reads.",
+        "properties": {
+            "kind": text(&kinds),
+            "title": text("The title."),
+            "author": text("Authors: `Family, Given and Family, Given`, or a list."),
+            "date": text("When it was published (2026, 2026-03); written as year and month."),
+            "key": text("The citation key; set on an entry, it renames it."),
+            "booktitle": text("The proceedings or book."),
+            "journal": text("The journal."),
+            "pages": text("The page range."),
+            "doi": text("The DOI."),
+            field::VENUESHORT: text("The venue's short name (SIGCSE 2026)."),
+            field::AWARD: text("An award (Best Paper)."),
+            field::CVSHORT: text("true or false: force it into or out of the short CV."),
+            field::CVVENUE: text("The venue as the CV shows it, when not the book or journal."),
+            field::CVREVIEW: text("true while imported and not yet checked; remove it (null) once checked."),
+            field::OPENALEX: text("The OpenAlex work id."),
+        },
+        "required": ["title", "author", "date"],
+    })
 }
 
 /// Which entries to list.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct QueryRequest {
     /// The section (name, alias or singular).
     pub section: String,
-    /// Only entries dated this year or later (ongoing ones are kept).
+    /// Only entries dated in this year (2024, say) or later; ongoing ones are
+    /// kept.
     #[serde(default)]
     pub since: Option<i32>,
     /// Only entries containing this text in any field.
@@ -140,11 +209,12 @@ pub fn query(ctx: &Ctx<'_>, request: &QueryRequest) -> Result<Value> {
         since: request.since,
         text: request.text.clone(),
     };
-    to_json(&query::query(&cv, &section, &filter))
+    Ok(json!({ "entries": query::query(&cv, &section, &filter) }))
 }
 
 /// One entry.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct EntryRequest {
     /// The section (name, alias or singular).
     pub section: String,
@@ -156,23 +226,24 @@ pub struct EntryRequest {
 ///
 /// # Errors
 ///
-/// [`Error::NotFound`] when there is no such entry.
+/// When the folder has errors, the section is unknown, or there is no such
+/// entry.
 pub fn get_entry(ctx: &Ctx<'_>, request: &EntryRequest) -> Result<Value> {
     let cv = ctx.store.load()?.cv;
     let section = Section::parse(&request.section, &cv)?;
     let view = cv.views(&section).into_iter().find(|v| v.id == request.id);
-    let view = view.ok_or_else(|| edit::not_found(&section, &request.id))?;
-    to_json(&view)
+    to_json(&view.ok_or_else(|| edit::not_found(&section, &request.id))?)
 }
 
 /// A new entry.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AddRequest {
     /// The section (name, alias or singular), or `semester` to add a term to
-    /// a course (fields `course`, `term`, `note`).
+    /// a course.
     pub section: String,
-    /// The entry's fields by name (see `describe_section`). A service role
-    /// also names its `group`. An `id` is made when none is given.
+    /// The entry's fields by name (see `describe_section`). An `id` is made
+    /// when none is given.
     pub fields: Fields,
 }
 
@@ -183,18 +254,20 @@ pub struct AddRequest {
 ///
 /// When a field is unknown, missing or bad, or the result fails the check.
 pub fn add_entry(ctx: &Ctx<'_>, request: AddRequest) -> Result<Value> {
-    ctx.done(edit::add(ctx.store, &request.section, request.fields)?)
+    let changed = edit::add(ctx.store, &request.section, request.fields)?;
+    Ok(ctx.done(&changed))
 }
 
 /// Changes to an entry.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct UpdateRequest {
     /// The section (name, alias or singular).
     pub section: String,
     /// The entry's id.
     pub id: String,
     /// Fields to set; `null` removes a field. Setting a service role's
-    /// `group` moves it.
+    /// `group` moves it; setting a publication's `key` renames it.
     #[serde(default)]
     pub set: Fields,
     /// Values to append to list fields (`bullets`, `notes`, `offerings`).
@@ -206,35 +279,27 @@ pub struct UpdateRequest {
 ///
 /// # Errors
 ///
-/// [`Error::NotFound`] for a missing entry, and as [`add_entry`].
+/// When there is nothing to change, no such entry, or as [`add_entry`].
 pub fn update_entry(ctx: &Ctx<'_>, request: UpdateRequest) -> Result<Value> {
     let pushes = request.push.into_iter().map(|(f, v)| Op::Push(f, v));
     let ops: Vec<Op> = Op::from_fields(request.set)
         .into_iter()
         .chain(pushes)
         .collect();
-    if ops.is_empty() {
-        return Err(Error::Usage(
-            "nothing to change: give `set` or `push`".into(),
-        ));
-    }
-    ctx.done(edit::update(
-        ctx.store,
-        &request.section,
-        &request.id,
-        &ops,
-    )?)
+    let changed = edit::update(ctx.store, &request.section, &request.id, &ops)?;
+    Ok(ctx.done(&changed))
 }
 
 /// An entry to end.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct EndRequest {
     /// The section (name, alias or singular).
     pub section: String,
     /// The entry's id.
     pub id: String,
-    /// The end date (`2026`, `2026-05`, `Spring 2026`); this year when left
-    /// out.
+    /// The end date (`2026`, `2026-05`, `Spring 2026`); the current year
+    /// when left out.
     #[serde(default)]
     pub date: Option<String>,
 }
@@ -246,16 +311,20 @@ pub struct EndRequest {
 /// When the date is bad, the section's entries have no end, or as
 /// [`update_entry`].
 pub fn end_entry(ctx: &Ctx<'_>, request: &EndRequest) -> Result<Value> {
-    let date = match &request.date {
-        Some(text) => Date::parse(text).map_err(Error::Usage)?,
-        None => Date::Year(this_year()),
-    };
-    ctx.done(edit::end(ctx.store, &request.section, &request.id, date)?)
+    let date = request
+        .date
+        .as_deref()
+        .map(Date::parse)
+        .transpose()
+        .map_err(Error::Usage)?;
+    let changed = edit::end(ctx.store, &request.section, &request.id, date)?;
+    Ok(ctx.done(&changed))
 }
 
 /// A new user-defined section.
 #[derive(Debug, Deserialize, JsonSchema)]
-pub struct SectionNewRequest {
+#[serde(deny_unknown_fields)]
+pub struct CreateSectionRequest {
     /// Its name and file name: a lowercase slug (`programming-skills`).
     pub name: String,
     /// Its heading (`Programming Skills`).
@@ -277,7 +346,7 @@ pub struct SectionNewRequest {
 /// # Errors
 ///
 /// When the name is taken, reserved or not a slug, or `after` is unknown.
-pub fn create_section(ctx: &Ctx<'_>, request: SectionNewRequest) -> Result<Value> {
+pub fn create_section(ctx: &Ctx<'_>, request: CreateSectionRequest) -> Result<Value> {
     let new = NewSection {
         name: request.name,
         title: request.title,
@@ -285,12 +354,13 @@ pub fn create_section(ctx: &Ctx<'_>, request: SectionNewRequest) -> Result<Value
         forms: request.forms,
         after: request.after,
     };
-    ctx.done(edit::new_section(ctx.store, new)?)
+    Ok(ctx.done(&edit::new_section(ctx.store, new)?))
 }
 
 /// A paper to add by DOI.
 #[derive(Debug, Deserialize, JsonSchema)]
-pub struct DoiRequest {
+#[serde(deny_unknown_fields)]
+pub struct AddPaperRequest {
     /// The DOI, bare or as a link.
     pub doi: String,
     /// Fields to set on it: `venueshort`, `award`, `kind`, `cvshort`, ….
@@ -304,16 +374,20 @@ pub struct DoiRequest {
 /// # Errors
 ///
 /// When the DOI is already there or unknown, or the network fails.
-pub fn add_paper_from_doi(ctx: &Ctx<'_>, request: DoiRequest) -> Result<Value> {
+pub fn add_paper_from_doi(ctx: &Ctx<'_>, request: AddPaperRequest) -> Result<Value> {
     let section = Section::Publications.name();
     let changed = edit::add_doi(ctx.store, ctx.http, section, &request.doi, request.fields)?;
-    ctx.done(changed)
+    Ok(ctx.done(&changed))
 }
 
 /// What to import from OpenAlex.
 #[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ImportRequest {
-    /// Only works published this year or later.
+    /// The OpenAlex author id (`A…`); the one in `profile.yml` when left out.
+    #[serde(default)]
+    pub openalex: Option<String>,
+    /// Only works published in this year (2024, say) or later.
     #[serde(default)]
     pub since: Option<i32>,
     /// List the new works and the BibTeX they would add, and write nothing.
@@ -330,32 +404,33 @@ pub struct ImportRequest {
 ///
 /// # Errors
 ///
-/// When there is no OpenAlex id, OpenAlex fails, or an entry does not read.
+/// When there is no OpenAlex id, a requested work is not among the new
+/// ones, OpenAlex fails, or an entry does not read.
 pub fn pubs_import(ctx: &Ctx<'_>, request: &ImportRequest) -> Result<Value> {
-    let candidates = pubs::candidates(ctx.store, ctx.http, None, request.since)?;
-    let found = candidates.len();
-    let wanted = |work: &Work| {
-        let ids = request.works.as_ref();
-        ids.is_none_or(|ids| work.openalex.as_ref().is_some_and(|id| ids.contains(id)))
+    let options = pubs::Options {
+        author: request.openalex.as_deref(),
+        since: request.since,
+        select: false,
+        dry_run: request.dry_run,
+        only: request.works.as_deref(),
     };
-    let works: Vec<Work> = pubs::new_works(candidates)
-        .into_iter()
-        .filter(wanted)
-        .collect();
-    if request.dry_run || works.is_empty() {
-        let bibtex = pubs::preview(ctx.store, ctx.http, &works)?;
-        return Ok(json!({"found": found, "new": works, "bibtex": bibtex}));
+    match pubs::run(ctx.store, ctx.http, None, &options)? {
+        Outcome::NothingNew(found) => Ok(json!({"found": found, "new": []})),
+        Outcome::NonePicked(new) => Ok(json!({"new": new, "imported": []})),
+        Outcome::Preview(works, bibtex) => Ok(json!({"new": works, "bibtex": bibtex})),
+        Outcome::Imported(changed, _) => Ok(ctx.done(&changed)),
     }
-    ctx.done(pubs::import(ctx.store, ctx.http, &works)?)
 }
 
 /// What to render.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct RenderRequest {
     /// `long`, `short`, `resume`, or a template in the data folder's
     /// `templates/`.
     pub template: String,
-    /// Include phone, email and address from `private.yml`.
+    /// Include phone, email and address from `private.yml`: a file of its
+    /// own (`…-contact.pdf`), and no hooks fire for it.
     #[serde(default)]
     pub contact: bool,
     /// Write the `.tex` and stop (no LaTeX needed).
@@ -363,52 +438,79 @@ pub struct RenderRequest {
     pub tex_only: bool,
 }
 
-/// Renders a CV to `<data>/out/`, fires the render hooks, and returns the
-/// file written.
+/// Renders a CV to `<data>/out/` and returns the file written; fires the
+/// render hooks unless it has contact details.
 ///
 /// # Errors
 ///
-/// When the folder has errors, the template is unknown, or LaTeX fails.
+/// When the folder has errors, the template is unknown, contact details are
+/// asked for with no `private.yml`, or LaTeX fails.
 pub fn render(ctx: &Ctx<'_>, request: &RenderRequest) -> Result<Value> {
     let loaded = ctx.store.load()?;
-    let options = render::Options {
-        template: request.template.clone(),
-        contact: request.contact,
-        out_dir: None,
-        tex_only: request.tex_only,
-        year: this_year(),
-    };
+    let options = render::Options::new(&request.template, request.contact, request.tex_only);
     let written = render::render(ctx.store, &loaded, &options)?;
-    let hooks = ctx.fire(&Event::wrote(HookEvent::Render, &written));
-    Ok(json!({"file": written, "hooks": hooks}))
+    let (hooks, hooks_error) = if request.contact {
+        (Vec::new(), None)
+    } else {
+        ctx.fire(&Event::wrote(HookEvent::Render, &written))
+    };
+    Ok(json!({"file": written, "hooks": hooks, "hooks_error": hooks_error}))
 }
 
 /// Where to export.
 #[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ExportRequest {
-    /// Write the export to this file (and fire the export hooks if it
-    /// changed); return it when left out.
+    /// Write the export to this `.json` file (relative to the data folder);
+    /// only a missing file or an earlier vitae export is replaced. Returned
+    /// instead when left out.
     #[serde(default)]
     pub to: Option<PathBuf>,
 }
 
-/// The public JSON snapshot: returned, or written to `to`.
+/// The public JSON snapshot: returned, or written to `to` (firing the
+/// export hooks when the file changed).
 ///
 /// # Errors
 ///
-/// When the folder has errors, or the file cannot be written.
+/// When the folder has errors, `to` is not a `.json` file or holds
+/// something else, or it cannot be written.
 pub fn export(ctx: &Ctx<'_>, request: &ExportRequest) -> Result<Value> {
-    let Some(path) = &request.to else {
-        let text = export::snapshot(ctx.store)?;
-        return serde_json::from_str(&text).map_err(|err| Error::Usage(err.to_string()));
+    let Some(to) = &request.to else {
+        let loaded = ctx.store.load()?;
+        return to_json(&export::export(&loaded.cv, &loaded.settings));
     };
-    let changed = export::write_to(ctx.store, path)?;
-    let hooks = if changed {
-        ctx.fire(&Event::wrote(HookEvent::Export, path))
+    let path = export_target(ctx.store, to)?;
+    let changed = export::write_to(ctx.store, &path)?;
+    let (hooks, hooks_error) = if changed {
+        ctx.fire(&Event::wrote(HookEvent::Export, &path))
     } else {
-        Vec::new()
+        (Vec::new(), None)
     };
-    Ok(json!({"file": path, "changed": changed, "hooks": hooks}))
+    Ok(json!({"file": path, "changed": changed, "hooks": hooks, "hooks_error": hooks_error}))
+}
+
+/// Where an export asked for at `to` may go: relative to the data folder,
+/// a `.json` file, and either missing or an earlier vitae export, so a
+/// tool call cannot replace an unrelated file.
+fn export_target(store: &Store, to: &Path) -> Result<PathBuf> {
+    let path = store.dir().join(to);
+    if path.extension().is_none_or(|ext| ext != "json") {
+        return Err(Error::Usage(format!(
+            "export: {} is not a .json file",
+            path.display()
+        )));
+    }
+    let existing = crate::fsutil::read_optional(&path)?;
+    let ours = |text: &String| text.contains(r#""generator": "vitae "#);
+    if existing.is_some_and(|text| !ours(&text)) {
+        let message = format!(
+            "export: {} holds something other than a vitae export",
+            path.display()
+        );
+        return Err(Error::Usage(message));
+    }
+    Ok(std::path::absolute(&path).unwrap_or(path))
 }
 
 #[cfg(test)]

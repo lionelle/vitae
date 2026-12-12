@@ -20,8 +20,13 @@ fn folder() -> (tempfile::TempDir, Store) {
     (dir, store)
 }
 
+/// Runs `tool` on `store` with no network, hooks on.
+fn call(store: &Store, tool: impl FnOnce(&Ctx<'_>) -> Result<Value>) -> Result<Value> {
+    on_web(store, &Recorded::default(), tool)
+}
+
 /// Runs `tool` on `store` with `http`, hooks on.
-fn call(
+fn on_web(
     store: &Store,
     http: &Recorded,
     tool: impl FnOnce(&Ctx<'_>) -> Result<Value>,
@@ -33,144 +38,281 @@ fn call(
     })
 }
 
+/// Breaks the folder: `grants.yml` no longer reads.
+fn break_folder(store: &Store) {
+    std::fs::write(store.path("grants.yml"), "items: 3\n").unwrap();
+}
+
 #[test]
-fn test_check_and_list_sections() {
+fn test_check_reports_ok_then_errors() {
     let (_dir, store) = folder();
-    let http = Recorded::default();
-    let report = call(&store, &http, check).unwrap();
-    assert_eq!(report["ok"], true);
-    let sections = call(&store, &http, list_sections).unwrap();
-    let sections = sections.as_array().unwrap();
+    assert_eq!(call(&store, |ctx| Ok(check(ctx))).unwrap()["ok"], true);
+    break_folder(&store);
+    let report = call(&store, |ctx| Ok(check(ctx))).unwrap();
+    assert_eq!(report["ok"], false);
+    assert!(
+        report["problems"][0]
+            .as_str()
+            .unwrap()
+            .contains("grants.yml"),
+        "{report}"
+    );
+}
+
+#[test]
+fn test_list_sections_returns_an_object_and_fails_on_a_broken_folder() {
+    let (_dir, store) = folder();
+    let listed = call(&store, list_sections).unwrap();
+    let sections = listed["sections"].as_array().unwrap();
     assert!(sections.iter().any(|s| s["section"] == "presentations"));
+    break_folder(&store);
+    assert!(call(&store, list_sections).is_err());
+}
+
+/// What `describe_section` says about `section`.
+fn describe(store: &Store, section: &str) -> Result<Value> {
+    let request = SectionRequest {
+        section: section.into(),
+    };
+    call(store, |ctx| describe_section(ctx, &request))
 }
 
 #[test]
-fn test_describe_section_gives_fields_or_bibtex_names() {
+fn test_describe_section_entry_fields_even_in_a_broken_folder() {
     let (_dir, store) = folder();
-    let http = Recorded::default();
-    let talk = SectionRequest {
-        section: "talk".into(),
-    };
-    let schema = call(&store, &http, |ctx| describe_section(ctx, &talk)).unwrap();
-    assert!(schema["properties"]["title"].is_object(), "{schema}");
-    let papers = SectionRequest {
-        section: "papers".into(),
-    };
-    let fields = call(&store, &http, |ctx| describe_section(ctx, &papers)).unwrap();
-    assert!(fields["fields"].as_str().unwrap().contains("BibTeX"));
+    break_folder(&store);
+    let talk = describe(&store, "talk").unwrap();
+    assert!(talk["properties"]["title"].is_object(), "{talk}");
+    assert!(describe(&store, "hobbies").is_err());
 }
 
 #[test]
-fn test_query_then_get_entry() {
+fn test_describe_section_adds_group_course_and_paper_fields() {
     let (_dir, store) = folder();
-    let http = Recorded::default();
+    let service = describe(&store, "service").unwrap();
+    assert!(
+        service["required"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("group")),
+        "{service}"
+    );
+    let semester = describe(&store, "Semester").unwrap();
+    assert!(
+        semester["properties"]["course"].is_object() && semester["properties"]["term"].is_object()
+    );
+    let papers = describe(&store, "papers").unwrap();
+    assert!(
+        papers["properties"]["kind"]["description"]
+            .as_str()
+            .unwrap()
+            .contains("journal")
+    );
+    assert!(papers["properties"]["cvreview"].is_object());
+}
+
+#[test]
+fn test_query_returns_entries_in_an_object() {
+    let (_dir, store) = folder();
     let request = QueryRequest {
         section: "talks".into(),
-        since: None,
+        since: Some(2030),
         text: None,
     };
-    let talks = call(&store, &http, |ctx| query(ctx, &request)).unwrap();
-    let id = talks[0]["id"].as_str().unwrap().to_owned();
-    let entry = EntryRequest {
-        section: "talks".into(),
-        id,
-    };
-    let found = call(&store, &http, |ctx| get_entry(ctx, &entry)).unwrap();
-    assert_eq!(found["section"], "presentations");
-}
-
-#[test]
-fn test_get_entry_and_query_report_unknowns() {
-    let (_dir, store) = folder();
-    let http = Recorded::default();
-    let missing = EntryRequest {
-        section: "talks".into(),
-        id: "nope".into(),
-    };
-    let err = call(&store, &http, |ctx| get_entry(ctx, &missing)).unwrap_err();
-    assert_eq!(err.to_string(), "no entry with id `nope` in presentations");
+    assert_eq!(
+        call(&store, |ctx| query(ctx, &request)).unwrap(),
+        json!({"entries": []})
+    );
     let unknown = QueryRequest {
         section: "hobbies".into(),
         since: None,
         text: None,
     };
-    assert!(call(&store, &http, |ctx| query(ctx, &unknown)).is_err());
+    assert!(call(&store, |ctx| query(ctx, &unknown)).is_err());
+}
+
+#[test]
+fn test_get_entry_finds_one_or_says_none() {
+    let (_dir, store) = folder();
+    let request = QueryRequest {
+        section: "talks".into(),
+        since: None,
+        text: None,
+    };
+    let talks = call(&store, |ctx| query(ctx, &request)).unwrap();
+    let id = talks["entries"][0]["id"].as_str().unwrap().to_owned();
+    let entry = EntryRequest {
+        section: "talks".into(),
+        id,
+    };
+    assert_eq!(
+        call(&store, |ctx| get_entry(ctx, &entry)).unwrap()["section"],
+        "presentations"
+    );
+    let missing = EntryRequest {
+        section: "talks".into(),
+        id: "nope".into(),
+    };
+    let err = call(&store, |ctx| get_entry(ctx, &missing)).unwrap_err();
+    assert_eq!(err.to_string(), "no entry with id `nope` in presentations");
 }
 
 /// Adds a talk titled `title` through the tool.
-fn add_talk(store: &Store, title: &str) -> Value {
+fn add_talk(store: &Store, title: &str) -> Result<Value> {
     let fields =
         object(json!({"type": "Panel", "title": title, "event": "Summit", "date": "2026-02"}));
     let request = AddRequest {
         section: "talk".into(),
         fields,
     };
-    call(store, &Recorded::default(), |ctx| add_entry(ctx, request)).unwrap()
+    call(store, |ctx| add_entry(ctx, request))
 }
 
 #[test]
 fn test_add_entry_returns_the_change_and_its_hooks() {
     let (_dir, store) = folder();
-    let added = add_talk(&store, "Via MCP");
+    let added = add_talk(&store, "Via MCP").unwrap();
     assert_eq!(added["changed"]["ids"], json!(["via-mcp-2026"]));
     assert_eq!(added["hooks"][0]["stdout"], "change via-mcp-2026\n");
+    assert_eq!(added["hooks_error"], Value::Null);
 }
 
 #[test]
-fn test_update_entry_sets_fields_and_needs_a_change() {
+fn test_add_entry_refuses_unknown_fields_and_groupless_roles() {
     let (_dir, store) = folder();
-    add_talk(&store, "Via MCP");
-    let http = Recorded::default();
-    let update = |set: Fields| UpdateRequest {
+    let request = AddRequest {
+        section: "talk".into(),
+        fields: object(json!({"titel": "x"})),
+    };
+    assert!(
+        call(&store, |ctx| add_entry(ctx, request))
+            .unwrap_err()
+            .to_string()
+            .contains("no field `titel`")
+    );
+    let role = object(json!({"name": "Board", "level": "U", "start": 2020}));
+    let request = AddRequest {
+        section: "service".into(),
+        fields: role,
+    };
+    assert!(
+        call(&store, |ctx| add_entry(ctx, request))
+            .unwrap_err()
+            .to_string()
+            .contains("needs a `group`")
+    );
+}
+
+#[test]
+fn test_add_entry_reports_an_unreadable_settings_file() {
+    let (_dir, store) = folder();
+    std::fs::write(store.path("vitae.toml"), "[[hooks]\n").unwrap();
+    let err = add_talk(&store, "Settings").unwrap_err().to_string();
+    assert!(
+        err.contains("vitae.toml"),
+        "a broken vitae.toml fails the folder check: {err}"
+    );
+}
+
+#[test]
+fn test_update_entry_sets_pushes_and_removes() {
+    let (_dir, store) = folder();
+    add_talk(&store, "Via MCP").unwrap();
+    let request = |set: Value, push: Value| UpdateRequest {
         section: "talks".into(),
         id: "via-mcp-2026".into(),
-        set,
-        push: Fields::new(),
+        set: object(set),
+        push: object(push),
     };
-    let when = update(object(json!({"when": "February 2, 2026"})));
-    call(&store, &http, |ctx| update_entry(ctx, when)).unwrap();
+    let when = request(
+        json!({"when": "February 2, 2026", "speakers": "A"}),
+        json!({}),
+    );
+    call(&store, |ctx| update_entry(ctx, when)).unwrap();
+    let unset = request(json!({"speakers": null}), json!({}));
+    call(&store, |ctx| update_entry(ctx, unset)).unwrap();
     assert!(
-        call(&store, &http, |ctx| update_entry(
+        call(&store, |ctx| update_entry(
             ctx,
-            update(Fields::new())
+            request(json!({}), json!({}))
         ))
         .is_err()
     );
     let talks = store.load().unwrap().cv.presentations.talks;
     let talk = talks.iter().find(|t| t.id == "via-mcp-2026").unwrap();
-    assert_eq!(talk.when.as_deref(), Some("February 2, 2026"));
+    assert_eq!(
+        (talk.when.as_deref(), talk.speakers.as_deref()),
+        (Some("February 2, 2026"), None)
+    );
 }
 
 #[test]
-fn test_end_entry_and_create_section() {
+fn test_update_entry_pushes_onto_lists() {
     let (_dir, store) = folder();
-    let http = Recorded::default();
-    let role = crate::model::service::roles(&store.load().unwrap().cv.service)
-        .next()
-        .unwrap()
-        .id
-        .clone();
-    let end = EndRequest {
-        section: "service".into(),
-        id: role.clone(),
-        date: Some("2030".into()),
+    let job = object(json!({"title": "Dev", "org": "Acme", "start": 2020}));
+    call(&store, |ctx| {
+        add_entry(
+            ctx,
+            AddRequest {
+                section: "job".into(),
+                fields: job,
+            },
+        )
+    })
+    .unwrap();
+    let push = UpdateRequest {
+        section: "jobs".into(),
+        id: "dev-2020".into(),
+        set: Fields::new(),
+        push: object(json!({"bullets": "Shipped it"})),
     };
-    call(&store, &http, |ctx| end_entry(ctx, &end)).unwrap();
-    let bad = EndRequest {
-        section: "service".into(),
-        id: role,
-        date: Some("someday".into()),
+    call(&store, |ctx| update_entry(ctx, push)).unwrap();
+    let jobs = store.load().unwrap().cv.employment;
+    assert_eq!(
+        jobs.iter().find(|j| j.id == "dev-2020").unwrap().bullets,
+        ["Shipped it"]
+    );
+}
+
+#[test]
+fn test_end_entry_with_a_date_without_one_and_a_bad_one() {
+    let (_dir, store) = folder();
+    let job = object(json!({"title": "Dev", "org": "Acme", "start": 2020}));
+    call(&store, |ctx| {
+        add_entry(
+            ctx,
+            AddRequest {
+                section: "job".into(),
+                fields: job,
+            },
+        )
+    })
+    .unwrap();
+    let end = |date: Option<&str>| EndRequest {
+        section: "jobs".into(),
+        id: "dev-2020".into(),
+        date: date.map(str::to_owned),
     };
-    assert!(call(&store, &http, |ctx| end_entry(ctx, &bad)).is_err());
-    let new = SectionNewRequest {
-        name: "skills".into(),
+    assert!(call(&store, |ctx| end_entry(ctx, &end(Some("someday")))).is_err());
+    call(&store, |ctx| end_entry(ctx, &end(None))).unwrap();
+    let jobs = store.load().unwrap().cv.employment;
+    let ended = jobs.iter().find(|j| j.id == "dev-2020").unwrap().end;
+    assert_eq!(ended, Some(Date::Year(crate::date::this_year())));
+}
+
+#[test]
+fn test_create_section_writes_it_and_refuses_reserved_names() {
+    let (_dir, store) = folder();
+    let request = |name: &str| CreateSectionRequest {
+        name: name.into(),
         title: "Skills".into(),
         layout: Layout::Categories,
         forms: vec![],
         after: None,
     };
-    let created = call(&store, &http, |ctx| create_section(ctx, new)).unwrap();
+    let created = call(&store, |ctx| create_section(ctx, request("skills"))).unwrap();
     assert_eq!(created["changed"]["files"], json!(["sections/skills.yml"]));
+    assert!(call(&store, |ctx| create_section(ctx, request("semester"))).is_err());
 }
 
 #[test]
@@ -194,48 +336,139 @@ fn test_hooks_stay_quiet_when_off() {
 }
 
 #[test]
-fn test_paper_tools_add_by_doi_and_import_from_openalex() {
+fn test_cut_keeps_short_output_and_cuts_long() {
+    let ran = |stdout: String| Ran {
+        command: "x".into(),
+        outcome: hooks::Outcome::Exited { code: 0 },
+        stdout,
+        stderr: String::new(),
+    };
+    assert_eq!(cut(ran("short".into())).stdout, "short");
+    let long = cut(ran("é".repeat(MAX_OUTPUT)));
+    assert!(long.stdout.len() <= MAX_OUTPUT + 8 && long.stdout.ends_with("[cut]\n"));
+}
+
+#[test]
+fn test_add_paper_from_doi_adds_it() {
     let (_dir, store) = folder();
     let http = Recorded::example_author();
-    let doi = DoiRequest {
+    let doi = AddPaperRequest {
         doi: "10.5555/2024.1001".into(),
         fields: object(json!({"venueshort": "ECCE 2024"})),
     };
-    let added = call(&store, &http, |ctx| add_paper_from_doi(ctx, doi)).unwrap();
+    let added = on_web(&store, &http, |ctx| add_paper_from_doi(ctx, doi)).unwrap();
     assert_eq!(added["changed"]["ids"], json!(["example2024testing"]));
+}
+
+/// The OpenAlex ids `pubs_import` lists as new in a dry run.
+fn listed(store: &Store, http: &Recorded) -> Vec<String> {
     let dry = ImportRequest {
         dry_run: true,
         ..ImportRequest::default()
     };
-    let listed = call(&store, &http, |ctx| pubs_import(ctx, &dry)).unwrap();
-    let ids: Vec<&str> = listed["new"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|w| w["openalex"].as_str().unwrap())
-        .collect();
-    assert_eq!(
-        ids,
-        ["W4000000003", "W4000000004", "W4000000005", "W4000000006"]
-    );
-    let one = ImportRequest {
-        works: Some(vec!["W4000000004".into()]),
-        ..ImportRequest::default()
-    };
-    let imported = call(&store, &http, |ctx| pubs_import(ctx, &one)).unwrap();
-    assert_eq!(imported["changed"]["ids"], json!(["example2021workshop"]));
+    let listed = on_web(store, http, |ctx| pubs_import(ctx, &dry)).unwrap();
+    let new = listed["new"].as_array().unwrap().iter();
+    new.map(|w| w["openalex"].as_str().unwrap().to_owned())
+        .collect()
 }
 
 #[test]
-fn test_export_returns_or_writes_and_render_writes_tex() {
-    let (dir, store) = folder();
-    let http = Recorded::default();
-    let snapshot = call(&store, &http, |ctx| export(ctx, &ExportRequest::default())).unwrap();
-    assert_eq!(snapshot["schema_version"], 1);
-    let to = ExportRequest {
-        to: Some(dir.path().join("site.json")),
+fn test_pubs_import_dry_run_lists_and_writes_nothing() {
+    let (_dir, store) = folder();
+    let http = Recorded::example_author();
+    let before = std::fs::read_to_string(store.path("publications.bib")).unwrap();
+    assert_eq!(
+        listed(&store, &http),
+        [
+            "W4000000001",
+            "W4000000003",
+            "W4000000004",
+            "W4000000005",
+            "W4000000006"
+        ]
+    );
+    assert_eq!(
+        std::fs::read_to_string(store.path("publications.bib")).unwrap(),
+        before
+    );
+}
+
+#[test]
+fn test_pubs_import_picks_by_id_or_url_and_refuses_unknown_ids() {
+    let (_dir, store) = folder();
+    let http = Recorded::example_author();
+    let one = ImportRequest {
+        works: Some(vec!["https://openalex.org/W4000000004".into()]),
+        ..ImportRequest::default()
     };
-    let written = call(&store, &http, |ctx| export(ctx, &to)).unwrap();
+    let imported = on_web(&store, &http, |ctx| pubs_import(ctx, &one)).unwrap();
+    assert_eq!(imported["changed"]["ids"], json!(["example2021workshop"]));
+    let unknown = ImportRequest {
+        works: Some(vec!["W9".into(), "W4000000004".into()]),
+        ..ImportRequest::default()
+    };
+    let err = on_web(&store, &http, |ctx| pubs_import(ctx, &unknown)).unwrap_err();
+    assert_eq!(err.to_string(), "not among the new works: W9, W4000000004");
+}
+
+#[test]
+fn test_pubs_import_everything_then_nothing_new() {
+    let (_dir, store) = folder();
+    let http = Recorded::example_author();
+    let all = on_web(&store, &http, |ctx| {
+        pubs_import(ctx, &ImportRequest::default())
+    })
+    .unwrap();
+    assert_eq!(all["changed"]["ids"].as_array().unwrap().len(), 5);
+    let again = on_web(&store, &http, |ctx| {
+        pubs_import(ctx, &ImportRequest::default())
+    })
+    .unwrap();
+    assert_eq!(again, json!({"found": 5, "new": []}));
+}
+
+#[test]
+fn test_render_writes_tex_and_keeps_contact_apart() {
+    let (_dir, store) = folder();
+    let tex = |contact| RenderRequest {
+        template: "short".into(),
+        contact,
+        tex_only: true,
+    };
+    let rendered = call(&store, |ctx| render(ctx, &tex(false))).unwrap();
+    assert!(
+        rendered["file"].as_str().unwrap().ends_with("-short.tex"),
+        "{rendered}"
+    );
+    let private = call(&store, |ctx| render(ctx, &tex(true))).unwrap();
+    assert!(
+        private["file"]
+            .as_str()
+            .unwrap()
+            .ends_with("-short-contact.tex"),
+        "{private}"
+    );
+    assert_eq!(private["hooks"], json!([]));
+    std::fs::remove_file(store.path("private.yml")).unwrap();
+    let err = call(&store, |ctx| render(ctx, &tex(true))).unwrap_err();
+    assert!(err.to_string().contains("need a private.yml"), "{err}");
+}
+
+#[test]
+fn test_export_returns_the_snapshot() {
+    let (_dir, store) = folder();
+    let snapshot = call(&store, |ctx| export(ctx, &ExportRequest::default())).unwrap();
+    assert_eq!(snapshot["schema_version"], 1);
+}
+
+#[test]
+fn test_export_writes_json_in_the_folder_and_fires_once() {
+    let (dir, store) = folder();
+    let to = ExportRequest {
+        to: Some("public/site.json".into()),
+    };
+    let written = call(&store, |ctx| export(ctx, &to)).unwrap();
+    assert_eq!(written["file"], json!(dir.path().join("public/site.json")));
     assert_eq!(
         (
             written["changed"].as_bool(),
@@ -243,19 +476,37 @@ fn test_export_returns_or_writes_and_render_writes_tex() {
         ),
         (Some(true), Some("export \n"))
     );
-    let again = call(&store, &http, |ctx| export(ctx, &to)).unwrap();
+    let again = call(&store, |ctx| export(ctx, &to)).unwrap();
     assert_eq!(
         (again["changed"].as_bool(), again["hooks"].clone()),
         (Some(false), json!([]))
     );
-    let tex = RenderRequest {
-        template: "short".into(),
-        contact: false,
-        tex_only: true,
+}
+
+#[test]
+fn test_export_refuses_other_files() {
+    let (_dir, store) = folder();
+    let not_json = ExportRequest {
+        to: Some("notes.txt".into()),
     };
-    let rendered = call(&store, &http, |ctx| render(ctx, &tex)).unwrap();
     assert!(
-        rendered["file"].as_str().unwrap().ends_with("-short.tex"),
-        "{rendered}"
+        call(&store, |ctx| export(ctx, &not_json))
+            .unwrap_err()
+            .to_string()
+            .contains("not a .json file")
+    );
+    std::fs::write(store.path("other.json"), "{\"mine\": true}").unwrap();
+    let other = ExportRequest {
+        to: Some("other.json".into()),
+    };
+    assert!(
+        call(&store, |ctx| export(ctx, &other))
+            .unwrap_err()
+            .to_string()
+            .contains("something other")
+    );
+    assert_eq!(
+        std::fs::read_to_string(store.path("other.json")).unwrap(),
+        "{\"mine\": true}"
     );
 }

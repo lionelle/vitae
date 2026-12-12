@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A render with contact details writes a file of its own (`…-contact.pdf`)
+  and fires no render hooks, so a hook cannot publish it by mistake.
 - `vitae mcp`: an MCP server over stdio (rmcp) with tools to check, list,
   describe and query sections, add, update and end entries, create
   sections, add papers by DOI, import from OpenAlex, render and export.
@@ -24,7 +26,6 @@ All notable changes to this project are documented here. The format follows
   `site: false` entries and sections, entries to review, and service notes;
   `vitae schema export` prints its JSON Schema. Integration tests check that
   `private.yml`'s values reach no output but a `--contact` render.
-
 - `vitae add <section>` (asks for each field at a terminal, generated from the
   entry's JSON Schema, or takes `--set field=value`), `vitae add semester`,
   `vitae edit <section> <id> --set/--unset/--push`, and `vitae end`. Section
@@ -42,8 +43,8 @@ All notable changes to this project are documented here. The format follows
 - Publications can be added and edited too (`vitae add paper`, `vitae edit
   papers KEY`), by BibTeX field name plus `kind` and `date`; the change
   replaces only that entry's text in `publications.bib`.
-- Project scaffold: lint policy, pinned toolchain, pre-commit hooks, CI, and an
-  empty `vitae` CLI with the global `--data` and `--no-hooks` flags.
+- Project scaffold: lint policy, pinned toolchain, pre-commit hooks and CI;
+  the global `--data` and `--no-hooks` flags.
 - The data model: `profile.yml`, `employment.yml`, `teaching.yml`,
   `presentations.yml`, `service.yml`, `advising.yml`, `grants.yml`,
   `private.yml`, user-defined `sections/*.yml` (`categories`, `list` and
@@ -65,7 +66,7 @@ All notable changes to this project are documented here. The format follows
   one-page `resume`; `<data>/templates/NAME.tex.j2` overrides or adds one.
   Every value is TeX-escaped; contact details appear only with `--contact`.
 - Citations formatted in Rust (bold self-name, awards, brief venue form for
-  the short CV), shared with the coming export.
+  the short CV), shared with the export.
 - Profile fields `headline`, `summary` and `location`, and a `resume` form for
   user-defined sections.
 - Exit code 3 when an external tool fails (LaTeX errors are shown, and the

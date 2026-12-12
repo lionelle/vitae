@@ -47,6 +47,20 @@ pub struct Options {
     pub year: i32,
 }
 
+impl Options {
+    /// Options for rendering `template` this year into `<data>/out/`.
+    #[must_use]
+    pub fn new(template: &str, contact: bool, tex_only: bool) -> Self {
+        Self {
+            template: template.to_owned(),
+            contact,
+            out_dir: None,
+            tex_only,
+            year: crate::date::this_year(),
+        }
+    }
+}
+
 /// The form a template renders: its own name for the built-in ones, else long.
 #[must_use]
 pub fn form_of(template: &str) -> Form {
@@ -98,7 +112,7 @@ pub fn to_tex(store: &Store, loaded: &Loaded, options: &Options) -> Result<Strin
 /// `private.yml`, which `--contact` needs.
 fn private(store: &Store) -> Result<crate::model::Private> {
     store.load_private()?.ok_or_else(|| {
-        Error::Usage("--contact: there is no private.yml with contact details".to_owned())
+        Error::Usage("contact details need a private.yml, and there is none".to_owned())
     })
 }
 
@@ -122,11 +136,11 @@ pub fn render(store: &Store, loaded: &Loaded, options: &Options) -> Result<PathB
         .clone()
         .unwrap_or_else(|| store.path(OUT_DIR));
     std::fs::create_dir_all(&out_dir).map_err(|err| Error::io(&out_dir, err))?;
-    let stem = format!(
-        "{}-{}",
-        id::words(&loaded.cv.profile.name).join("-"),
-        options.template
-    );
+    // A CV with contact details gets a name of its own, so it never
+    // replaces the public one a hook might publish.
+    let contact = if options.contact { "-contact" } else { "" };
+    let name = id::words(&loaded.cv.profile.name).join("-");
+    let stem = format!("{name}-{}{contact}", options.template);
     let tex_path = out_dir.join(format!("{stem}.tex"));
     if options.tex_only {
         std::fs::write(&tex_path, &tex).map_err(|err| Error::io(&tex_path, err))?;

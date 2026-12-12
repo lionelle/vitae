@@ -97,7 +97,7 @@ goes through the same validation and fires the same hooks.
 - `src/store.rs` + `store/write.rs`, `src/fsutil.rs` — load and validate;
   locked writes; optional reads and atomic file writes (`fsutil`).
 - `src/check.rs`, `src/query.rs`, `src/schema.rs` — check, list/query and
-  schema, shared with the coming MCP tools.
+  schema, shared with the MCP tools.
 - `src/init.rs`, `src/import.rs` — `init` and the one-time website import.
 - `src/edit/` — changes: `mod.rs` (lock, load, change, validate, write one
   file), `fields.rs` (`--set`/`--unset`/`--push` applied through an entry's
@@ -137,7 +137,8 @@ mode of its own); only macro output, `| rich` and `| url` print as TeX. Keep
 it that way: a template must never mark CV data `| safe`.
 
 In `vitae mcp`, **stdout is the JSON-RPC stream**: nothing else may write to
-it. Hook output, logs and prompts go to stderr.
+it. Hook output comes back in the tool results (and goes to stderr in the
+CLI), the programs vitae runs never inherit stdout, and nothing prompts.
 
 ## Commands
 
