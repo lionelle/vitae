@@ -1,0 +1,244 @@
+//! The command line's shape: clap's definitions of every command and its
+//! arguments. What each command does is in the parent module.
+
+use std::path::PathBuf;
+
+use clap::{Args, Parser, Subcommand};
+use serde::de::DeserializeOwned;
+
+use crate::date::Date;
+use crate::edit::fields::parse_assignment;
+use crate::hooks::HookEvent;
+use crate::model::custom::{Form, Layout};
+
+/// Keep a CV as data; render it, export it, and serve it over MCP.
+#[derive(Debug, Parser)]
+#[command(version, long_about = None)]
+pub struct Cli {
+    /// The data folder. Overrides `$VITAE_DIR` and the config file.
+    #[arg(long, global = true, value_name = "DIR")]
+    pub data: Option<PathBuf>,
+
+    /// Do not run the hooks configured in `vitae.toml` after a change, a
+    /// render or an export.
+    #[arg(long, global = true)]
+    pub no_hooks: bool,
+
+    /// What to do.
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+/// The commands.
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Create a data folder, empty or imported from a website's `data/`.
+    Init(InitArgs),
+    /// Check the data folder and list every problem.
+    Check,
+    /// Rewrite the YAML files in canonical form, writing missing ids.
+    Fmt,
+    /// List a section's entries, or every section with no section given.
+    #[command(visible_alias = "query")]
+    List(ListArgs),
+    /// Print a data file's JSON Schema, or write them all to `.schema/`.
+    Schema(SchemaArgs),
+    /// Create or list user-defined sections.
+    #[command(subcommand)]
+    Section(SectionCommand),
+    /// Add an entry: asks for its fields, or takes them all with --set.
+    Add(AddArgs),
+    /// Change an entry's fields.
+    Edit(EditArgs),
+    /// End an entry that has an end date (a position, a service role).
+    End(EndArgs),
+    /// Render a CV to PDF (or TeX) with a template: long, short, resume, or your own.
+    Render(RenderArgs),
+    /// Import publications from OpenAlex.
+    #[command(subcommand)]
+    Pubs(PubsCommand),
+    /// Write the public JSON snapshot for a website (never `private.yml`).
+    Export(ExportArgs),
+    /// Run the hooks in `vitae.toml` by hand.
+    #[command(subcommand)]
+    Hooks(HooksCommand),
+}
+
+/// `vitae hooks …`.
+#[derive(Debug, Subcommand)]
+pub enum HooksCommand {
+    /// Run the hooks for an event now, as if it had just happened.
+    Run {
+        /// The event: `change`, `render` or `export`.
+        #[arg(long, default_value = "change", value_parser = parse_enum::<HookEvent>)]
+        event: HookEvent,
+    },
+}
+
+/// `vitae export`.
+#[derive(Debug, Args)]
+pub struct ExportArgs {
+    /// Write the JSON to this file instead of printing it.
+    #[arg(long, value_name = "PATH")]
+    pub to: Option<PathBuf>,
+}
+
+/// `vitae pubs …`.
+#[derive(Debug, Subcommand)]
+pub enum PubsCommand {
+    /// Import an author's works from OpenAlex into publications.bib, each
+    /// marked `cvreview` until checked; works already there are skipped.
+    Import(ImportArgs),
+    /// Import every new work, asking nothing (for hooks and scripts).
+    Sync,
+}
+
+/// `vitae pubs import`.
+#[derive(Debug, Args)]
+pub struct ImportArgs {
+    /// The OpenAlex author id (default: `openalex` in profile.yml).
+    #[arg(long, value_name = "ID")]
+    pub openalex: Option<String>,
+    /// Only works published in this year or later.
+    #[arg(long, value_name = "YEAR")]
+    pub since: Option<i32>,
+    /// Pick the works to import from a list.
+    #[arg(long)]
+    pub select: bool,
+    /// Print the BibTeX that would be added, and write nothing.
+    #[arg(long)]
+    pub dry_run: bool,
+}
+
+/// `vitae add`.
+#[derive(Debug, Args)]
+pub struct AddArgs {
+    /// The section (`talk`, `position`, `service`, `skills`, …), or
+    /// `semester` to add a term to a course.
+    pub section: String,
+    /// A field, as `field=value`; repeat for more. A list is `[one, two]`.
+    #[arg(long, value_name = "FIELD=VALUE", value_parser = parse_assignment)]
+    pub set: Vec<(String, serde_json::Value)>,
+    /// Ask nothing: fail when a required field is missing.
+    #[arg(long)]
+    pub no_prompt: bool,
+    /// Add a paper by DOI: its BibTeX comes from doi.org (or Crossref).
+    #[arg(long, value_name = "DOI")]
+    pub doi: Option<String>,
+}
+
+/// `vitae edit`.
+#[derive(Debug, Args)]
+pub struct EditArgs {
+    /// The section.
+    pub section: String,
+    /// The entry's id (see `vitae list <section>`).
+    pub id: String,
+    /// Set a field, as `field=value`.
+    #[arg(long, value_name = "FIELD=VALUE", value_parser = parse_assignment)]
+    pub set: Vec<(String, serde_json::Value)>,
+    /// Remove a field.
+    #[arg(long, value_name = "FIELD")]
+    pub unset: Vec<String>,
+    /// Append to a list field (`bullets`, `notes`, `offerings`, …), as
+    /// `field=value`.
+    #[arg(long, value_name = "FIELD=VALUE", value_parser = parse_assignment)]
+    pub push: Vec<(String, serde_json::Value)>,
+}
+
+/// `vitae end`.
+#[derive(Debug, Args)]
+pub struct EndArgs {
+    /// The section.
+    pub section: String,
+    /// The entry's id.
+    pub id: String,
+    /// The end date (default: this year).
+    #[arg(long, value_parser = Date::parse)]
+    pub date: Option<Date>,
+}
+
+/// `vitae render`.
+#[derive(Debug, Args)]
+pub struct RenderArgs {
+    /// The template: `long`, `short`, `resume`, or one in `<data>/templates/`.
+    pub template: String,
+    /// Include phone, email and address from `private.yml`.
+    #[arg(long)]
+    pub contact: bool,
+    /// Where to write the file (default `<data>/out/`).
+    #[arg(long, value_name = "DIR")]
+    pub out: Option<PathBuf>,
+    /// Write the `.tex` and stop.
+    #[arg(long)]
+    pub tex_only: bool,
+}
+
+/// `vitae init`.
+#[derive(Debug, Args)]
+pub struct InitArgs {
+    /// Import this website `data/` folder (YAML files and publications.yml).
+    #[arg(long, value_name = "DIR")]
+    pub from: Option<PathBuf>,
+    /// The name for an empty profile.
+    #[arg(long)]
+    pub name: Option<String>,
+}
+
+/// `vitae list` / `vitae query`.
+#[derive(Debug, Args)]
+pub struct ListArgs {
+    /// The section (`talks`, `publications`, a user-defined one, …).
+    pub section: Option<String>,
+    /// Only entries dated in this year or later (ongoing ones are kept).
+    #[arg(long, value_name = "YEAR", requires = "section")]
+    pub since: Option<i32>,
+    /// Only entries containing this text, in any field.
+    #[arg(long, value_name = "TEXT", requires = "section")]
+    pub text: Option<String>,
+    /// Print JSON, for scripts.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// `vitae schema`.
+#[derive(Debug, Args)]
+pub struct SchemaArgs {
+    /// The schema (`profile`, `employment`, …, `section`, `vitae`, or
+    /// `export` for `vitae export`'s JSON).
+    #[arg(required_unless_present = "write")]
+    pub name: Option<String>,
+    /// Write every schema into the data folder's `.schema/`.
+    #[arg(long, conflicts_with = "name")]
+    pub write: bool,
+}
+
+/// `vitae section …`.
+#[derive(Debug, Subcommand)]
+pub enum SectionCommand {
+    /// Create a user-defined section.
+    New {
+        /// The section's name, also its file name (`programming-skills`).
+        name: String,
+        /// The heading (`Programming Skills`).
+        #[arg(long)]
+        title: String,
+        /// `categories`, `list` or `dated`.
+        #[arg(long, value_parser = parse_enum::<Layout>)]
+        layout: Layout,
+        /// Which CVs show it: `long`, `short`, `resume` (comma-separated).
+        #[arg(long, value_delimiter = ',', value_parser = parse_enum::<Form>)]
+        forms: Vec<Form>,
+        /// The section it follows in the CV.
+        #[arg(long)]
+        after: Option<String>,
+    },
+    /// List user-defined sections.
+    List,
+}
+
+/// Parses a lowercase serde enum name from the command line.
+pub(crate) fn parse_enum<T: DeserializeOwned>(text: &str) -> Result<T, String> {
+    serde_json::from_value(serde_json::Value::String(text.to_owned()))
+        .map_err(|err| err.to_string())
+}

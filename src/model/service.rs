@@ -53,6 +53,12 @@ pub struct Role {
 }
 
 impl Role {
+    /// Whether the role is on the website (in `vitae export`).
+    #[must_use]
+    pub fn on_site(&self) -> bool {
+        self.site != Some(false)
+    }
+
     /// Whether the role has not ended.
     #[must_use]
     pub fn is_current(&self) -> bool {

@@ -48,6 +48,8 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 # VITAE_DIR and VITAE_FILE (what a render or export wrote). Their output
 # goes to stderr; a failing hook is reported and the change stays. Hooks
 # do not fire inside a hook. `vitae hooks run --event change` tries them.
+# `timeout` is 1 to 86400 seconds. An export fires its hooks only when
+# `--to` changed the file; printing the export is a preview.
 # [[hooks]]
 # on = ["change"]          # also "render", "export"
 # run = "vitae export --to ~/site/data/vitae.json"
@@ -202,6 +204,9 @@ pub struct Hook {
     pub timeout: u64,
 }
 
+/// The longest a hook may run, in seconds: a day.
+pub const MAX_TIMEOUT: u64 = 86_400;
+
 /// The default hook timeout, in seconds.
 fn default_timeout() -> u64 {
     120
@@ -243,6 +248,10 @@ impl Settings {
         }
         for (i, hook) in self.hooks.iter().enumerate() {
             check.non_empty("", &format!("hooks[{i}].run"), &hook.run);
+            if !(1..=MAX_TIMEOUT).contains(&hook.timeout) {
+                let message = format!("must be 1 to {MAX_TIMEOUT} seconds");
+                check.error("", &format!("hooks[{i}].timeout"), message);
+            }
             if hook.on.is_empty() {
                 check.error(
                     "",
@@ -352,6 +361,33 @@ mod tests {
         assert_eq!(settings.hooks[0].on, [HookEvent::Change, HookEvent::Export]);
         assert_eq!(settings.hooks[0].timeout, 120);
         assert!(toml::from_str::<Settings>("[cv]\nrecent = 3\n").is_err());
+    }
+
+    #[test]
+    fn test_hook_event_name_matches_serde() {
+        for event in [HookEvent::Change, HookEvent::Render, HookEvent::Export] {
+            assert_eq!(serde_json::to_value(event).unwrap(), event.name());
+        }
+    }
+
+    #[test]
+    fn test_settings_check_hook_timeout_bounds() {
+        let problems = |timeout: u64| {
+            let text = format!("[[hooks]]\non = [\"change\"]\nrun = \"x\"\ntimeout = {timeout}\n");
+            let settings: Settings = toml::from_str(&text).unwrap();
+            let mut found = Vec::new();
+            settings.check(&Cv::default(), &mut found);
+            found.iter().map(ToString::to_string).collect::<Vec<_>>()
+        };
+        assert_eq!(problems(1), Vec::<String>::new());
+        assert_eq!(problems(MAX_TIMEOUT), Vec::<String>::new());
+        for bad in [0, MAX_TIMEOUT + 1] {
+            let found = problems(bad);
+            assert!(
+                found[0].contains("hooks[0].timeout: must be 1 to 86400 seconds"),
+                "{found:?}"
+            );
+        }
     }
 
     #[test]

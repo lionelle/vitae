@@ -77,6 +77,14 @@ pub fn check(courses: &[Course], found: &mut Vec<Problem>) {
     check.unique_ids("id", courses.iter().map(Entry::id));
 }
 
+impl Course {
+    /// Whether the course is on the website (in `vitae export`).
+    #[must_use]
+    pub fn on_site(&self) -> bool {
+        self.site != Some(false)
+    }
+}
+
 impl Entry for Course {
     entry_id!(id);
     fn id_base(&self) -> String {

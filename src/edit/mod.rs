@@ -297,7 +297,8 @@ fn refuse_taken(cv: &Cv, name: &str) -> Result<()> {
 }
 
 /// Rewrites every YAML file in canonical form, writing ids for entries that
-/// had none. Returns the files that changed.
+/// had none, and refreshes the schemas in `.schema/` (field names change
+/// between versions). Returns the data files that changed.
 ///
 /// # Errors
 ///
@@ -305,6 +306,7 @@ fn refuse_taken(cv: &Cv, name: &str) -> Result<()> {
 pub fn format(store: &Store) -> Result<Vec<String>> {
     let lock = store.lock()?;
     let loaded = store.load()?;
+    store.write_schemas(&lock)?;
     store.save(&lock, &loaded.cv)
 }
 

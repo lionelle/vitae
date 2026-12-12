@@ -630,7 +630,7 @@ fn publications(inputs: &Inputs<'_>) -> Option<Block> {
     if inputs.form == Form::Resume {
         return None;
     }
-    let self_names = self_names(inputs);
+    let self_names = inputs.settings.cv.self_names(&inputs.cv.profile);
     let length = if inputs.form == Form::Long {
         Length::Full
     } else {
@@ -655,26 +655,16 @@ fn publications(inputs: &Inputs<'_>) -> Option<Block> {
 
 /// The publications this form shows, newest first.
 fn kept_publications<'a>(inputs: &Inputs<'a>) -> Vec<&'a Publication> {
-    let mut kept: Vec<_> = inputs
+    let shown = |p: &&Publication| {
+        let default = p.award.is_some() || recent(inputs, p.date.year());
+        keep(inputs.form, p.short, default)
+    };
+    inputs
         .cv
-        .publications
-        .iter()
-        .filter(|p| !p.review)
-        .filter(|p| {
-            keep(
-                inputs.form,
-                p.short,
-                p.award.is_some() || recent(inputs, p.date.year()),
-            )
-        })
-        .collect();
-    kept.sort_by_key(|p| std::cmp::Reverse(p.date.sort_key()));
-    kept
-}
-
-/// The names to bold in author lists.
-fn self_names(inputs: &Inputs<'_>) -> Vec<String> {
-    inputs.settings.cv.self_names(&inputs.cv.profile)
+        .reviewed_publications()
+        .into_iter()
+        .filter(shown)
+        .collect()
 }
 
 /// Talks; the short CV keeps recent ones.

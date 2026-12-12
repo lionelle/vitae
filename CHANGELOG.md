@@ -71,8 +71,9 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 
 - A position's website role is now `site_role:` (the old `site:` still
-  reads, and `vitae fmt` rewrites it), so `site` means one thing everywhere:
-  `false` leaves an entry or section out of the export.
+  reads, and `vitae fmt` rewrites it and refreshes the editor schemas in
+  `.schema/`), so `site` means one thing everywhere: `false` leaves an entry
+  or section out of the export.
 
 ### Security
 

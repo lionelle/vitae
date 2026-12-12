@@ -1,13 +1,14 @@
 //! Writing to a data folder. Every write is atomic (a temporary file renamed
 //! into place, synced first) and takes the folder's [`Lock`].
 
-use std::fs::{self, File};
+use std::fs::File;
 use std::path::Path;
 
 use serde::Serialize;
 
 use super::{CV_FILES, LOCK_FILE, Lock, Store};
 use crate::error::{Error, Result};
+use crate::fsutil::write_atomic;
 use crate::model::{
     Cv, advising, custom::CustomSection, employment, grants, presentations, private,
     private::Private, profile, service, teaching,
@@ -137,58 +138,6 @@ impl Store {
     pub fn write_text(&self, _lock: &Lock, rel: &str, text: &str) -> Result<bool> {
         write_atomic(&self.path(rel), text, rel == private::FILE)
     }
-}
-
-/// Writes `text` to `path` atomically (a synced temporary file renamed into
-/// place), creating folders as needed. A symlink is followed, the old
-/// file's permissions are kept, and a new file gets the usual mode, or an
-/// owner-only one when `private`. Does nothing when the file already holds
-/// `text`. Returns whether it changed.
-///
-/// # Errors
-///
-/// Returns an error when the file cannot be written.
-pub(crate) fn write_atomic(path: &Path, text: &str, private: bool) -> Result<bool> {
-    let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    if fs::read_to_string(&target).is_ok_and(|old| old == text) {
-        return Ok(false);
-    }
-    let dir = match target.parent() {
-        Some(dir) if !dir.as_os_str().is_empty() => dir.to_path_buf(),
-        _ => Path::new(".").to_path_buf(),
-    };
-    fs::create_dir_all(&dir).map_err(|err| Error::io(&dir, err))?;
-    let temp = temp_file(&dir, private).map_err(|err| Error::io(&dir, err))?;
-    fill(temp.as_file(), text, &target)?;
-    temp.persist(&target)
-        .map_err(|err| Error::io(&target, err.error))?;
-    Ok(true)
-}
-
-/// A temporary file in `dir`. New files get the usual mode (`0666` less the
-/// umask), not the temporary file's owner-only one, unless `private`.
-fn temp_file(dir: &Path, private: bool) -> std::io::Result<tempfile::NamedTempFile> {
-    let mut builder = tempfile::Builder::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mode = if private { 0o600 } else { 0o666 };
-        builder.permissions(fs::Permissions::from_mode(mode));
-    }
-    #[cfg(not(unix))]
-    let _ = private;
-    builder.tempfile_in(dir)
-}
-
-/// Writes `text` into the temporary file `temp`, with the permissions of
-/// `target` if it exists, and syncs it to disk.
-fn fill(temp: &File, text: &str, target: &Path) -> Result<()> {
-    let io = |err| Error::io(target, err);
-    if let Ok(meta) = fs::metadata(target) {
-        temp.set_permissions(meta.permissions()).map_err(io)?;
-    }
-    std::io::Write::write_all(&mut &*temp, text.as_bytes()).map_err(io)?;
-    temp.sync_all().map_err(io)
 }
 
 /// `value` as YAML, for `file`.

@@ -10,7 +10,7 @@ this repo — YAML files per section, publications in a `.bib` file — and:
 - renders long and short academic CVs and a one-page résumé: minijinja
   templates → `.tex` → `latexmk -xelatex`;
 - exports a public JSON snapshot (never `private.yml`) for a website;
-- runs hooks from `vitae.toml` after every change;
+- runs hooks from `vitae.toml` after every change, render and export;
 - serves an MCP server (`vitae mcp`, rmcp over stdio) for adding and querying.
 
 The design and build order are in `docs/PLAN.md`. **The user's CV data never
@@ -85,7 +85,8 @@ The CLI and the MCP server are thin shells over one library, so every write
 goes through the same validation and fires the same hooks.
 
 - `src/main.rs` — the binary: parse, run, print the error once, exit 1 or 3.
-- `src/cli.rs` — clap definitions, dispatch and printing; **no logic**.
+- `src/cli.rs` (+ `cli/args.rs`, the clap definitions) — dispatch, printing
+  and firing hooks; **no logic**.
 - `src/error.rs`, `src/problem.rs` — the error type; per-file problems and
   the `Checker` every section's check uses.
 - `src/config.rs` — data-folder resolution and `vitae.toml`.
@@ -94,7 +95,7 @@ goes through the same validation and fires the same hooks.
   `section.rs` (names and aliases), `private.rs`, `bib.rs` (reading and
   writing `publications.bib`).
 - `src/store.rs` + `store/write.rs`, `src/fsutil.rs` — load and validate;
-  atomic, locked writes; optional reads.
+  locked writes; optional reads and atomic file writes (`fsutil`).
 - `src/check.rs`, `src/query.rs`, `src/schema.rs` — check, list/query and
   schema, shared with the coming MCP tools.
 - `src/init.rs`, `src/import.rs` — `init` and the one-time website import.

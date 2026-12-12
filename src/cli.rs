@@ -1,21 +1,22 @@
 //! Command-line interface: argument parsing, dispatch, and printing. No
 //! logic lives here beyond choosing what to call and how to show it.
 
+mod args;
+
 use std::io::{IsTerminal, Write};
-use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::{Args, Parser, Subcommand};
 use serde::Serialize;
-use serde::de::DeserializeOwned;
+
+pub use args::*;
 
 use crate::config::{self, DIR_VAR};
 use crate::date::Date;
-use crate::edit::fields::{Fields, Op, parse_assignment};
+use crate::edit::fields::{Fields, Op};
 use crate::edit::{self, Changed, NewSection};
+use crate::error::Error;
 use crate::fetch::{Http, Web, Work};
 use crate::hooks::{self, Event, HookEvent, Ran};
-use crate::model::custom::{Form, Layout};
 use crate::model::{EntryView, Section};
 use crate::problem::plural;
 use crate::prompt::Ask;
@@ -24,247 +25,17 @@ use crate::query::{self, Filter, SectionSummary};
 use crate::store::Store;
 use crate::{check, export, init, prompt, pubs, render, schema};
 
-/// Keep a CV as data; render it, export it, and serve it over MCP.
-#[derive(Debug, Parser)]
-#[command(version, long_about = None)]
-pub struct Cli {
-    /// The data folder. Overrides `$VITAE_DIR` and the config file.
-    #[arg(long, global = true, value_name = "DIR")]
-    pub data: Option<PathBuf>,
-
-    /// Do not run the hooks configured in `vitae.toml` after a change.
-    #[arg(long, global = true)]
-    pub no_hooks: bool,
-
-    /// What to do.
-    #[command(subcommand)]
-    pub command: Command,
-}
-
-/// The commands.
-#[derive(Debug, Subcommand)]
-pub enum Command {
-    /// Create a data folder, empty or imported from a website's `data/`.
-    Init(InitArgs),
-    /// Check the data folder and list every problem.
-    Check,
-    /// Rewrite the YAML files in canonical form, writing missing ids.
-    Fmt,
-    /// List a section's entries, or every section with no section given.
-    #[command(visible_alias = "query")]
-    List(ListArgs),
-    /// Print a data file's JSON Schema, or write them all to `.schema/`.
-    Schema(SchemaArgs),
-    /// Create or list user-defined sections.
-    #[command(subcommand)]
-    Section(SectionCommand),
-    /// Add an entry: asks for its fields, or takes them all with --set.
-    Add(AddArgs),
-    /// Change an entry's fields.
-    Edit(EditArgs),
-    /// End an entry that has an end date (a position, a service role).
-    End(EndArgs),
-    /// Render a CV to PDF (or TeX) with a template: long, short, resume, or your own.
-    Render(RenderArgs),
-    /// Import publications from OpenAlex.
-    #[command(subcommand)]
-    Pubs(PubsCommand),
-    /// Write the public JSON snapshot for a website (never `private.yml`).
-    Export(ExportArgs),
-    /// Run the hooks in `vitae.toml` by hand.
-    #[command(subcommand)]
-    Hooks(HooksCommand),
-}
-
-/// `vitae hooks …`.
-#[derive(Debug, Subcommand)]
-pub enum HooksCommand {
-    /// Run the hooks for an event now, as if it had just happened.
-    Run {
-        /// The event: `change`, `render` or `export`.
-        #[arg(long, default_value = "change", value_parser = parse_enum::<HookEvent>)]
-        event: HookEvent,
-    },
-}
-
-/// `vitae export`.
-#[derive(Debug, Args)]
-pub struct ExportArgs {
-    /// Write the JSON to this file instead of printing it.
-    #[arg(long, value_name = "PATH")]
-    pub to: Option<PathBuf>,
-}
-
-/// `vitae pubs …`.
-#[derive(Debug, Subcommand)]
-pub enum PubsCommand {
-    /// Import an author's works from OpenAlex into publications.bib, each
-    /// marked `cvreview` until checked; works already there are skipped.
-    Import(ImportArgs),
-    /// Import every new work, asking nothing (for hooks and scripts).
-    Sync,
-}
-
-/// `vitae pubs import`.
-#[derive(Debug, Args)]
-pub struct ImportArgs {
-    /// The OpenAlex author id (default: `openalex` in profile.yml).
-    #[arg(long, value_name = "ID")]
-    pub openalex: Option<String>,
-    /// Only works published in this year or later.
-    #[arg(long, value_name = "YEAR")]
-    pub since: Option<i32>,
-    /// Pick the works to import from a list.
-    #[arg(long)]
-    pub select: bool,
-    /// Print the BibTeX that would be added, and write nothing.
-    #[arg(long)]
-    pub dry_run: bool,
-}
-
-/// `vitae add`.
-#[derive(Debug, Args)]
-pub struct AddArgs {
-    /// The section (`talk`, `position`, `service`, `skills`, …), or
-    /// `semester` to add a term to a course.
-    pub section: String,
-    /// A field, as `field=value`; repeat for more. A list is `[one, two]`.
-    #[arg(long, value_name = "FIELD=VALUE", value_parser = parse_assignment)]
-    pub set: Vec<(String, serde_json::Value)>,
-    /// Ask nothing: fail when a required field is missing.
-    #[arg(long)]
-    pub no_prompt: bool,
-    /// Add a paper by DOI: its BibTeX comes from doi.org (or Crossref).
-    #[arg(long, value_name = "DOI")]
-    pub doi: Option<String>,
-}
-
-/// `vitae edit`.
-#[derive(Debug, Args)]
-pub struct EditArgs {
-    /// The section.
-    pub section: String,
-    /// The entry's id (see `vitae list <section>`).
-    pub id: String,
-    /// Set a field, as `field=value`.
-    #[arg(long, value_name = "FIELD=VALUE", value_parser = parse_assignment)]
-    pub set: Vec<(String, serde_json::Value)>,
-    /// Remove a field.
-    #[arg(long, value_name = "FIELD")]
-    pub unset: Vec<String>,
-    /// Append to a list field (`bullets`, `notes`, `offerings`, …), as
-    /// `field=value`.
-    #[arg(long, value_name = "FIELD=VALUE", value_parser = parse_assignment)]
-    pub push: Vec<(String, serde_json::Value)>,
-}
-
-/// `vitae end`.
-#[derive(Debug, Args)]
-pub struct EndArgs {
-    /// The section.
-    pub section: String,
-    /// The entry's id.
-    pub id: String,
-    /// The end date (default: this year).
-    #[arg(long, value_parser = Date::parse)]
-    pub date: Option<Date>,
-}
-
-/// `vitae render`.
-#[derive(Debug, Args)]
-pub struct RenderArgs {
-    /// The template: `long`, `short`, `resume`, or one in `<data>/templates/`.
-    pub template: String,
-    /// Include phone, email and address from `private.yml`.
-    #[arg(long)]
-    pub contact: bool,
-    /// Where to write the file (default `<data>/out/`).
-    #[arg(long, value_name = "DIR")]
-    pub out: Option<PathBuf>,
-    /// Write the `.tex` and stop.
-    #[arg(long)]
-    pub tex_only: bool,
-}
-
-/// `vitae init`.
-#[derive(Debug, Args)]
-pub struct InitArgs {
-    /// Import this website `data/` folder (YAML files and publications.yml).
-    #[arg(long, value_name = "DIR")]
-    pub from: Option<PathBuf>,
-    /// The name for an empty profile.
-    #[arg(long)]
-    pub name: Option<String>,
-}
-
-/// `vitae list` / `vitae query`.
-#[derive(Debug, Args)]
-pub struct ListArgs {
-    /// The section (`talks`, `publications`, a user-defined one, …).
-    pub section: Option<String>,
-    /// Only entries dated in this year or later (ongoing ones are kept).
-    #[arg(long, value_name = "YEAR", requires = "section")]
-    pub since: Option<i32>,
-    /// Only entries containing this text, in any field.
-    #[arg(long, value_name = "TEXT", requires = "section")]
-    pub text: Option<String>,
-    /// Print JSON, for scripts.
-    #[arg(long)]
-    pub json: bool,
-}
-
-/// `vitae schema`.
-#[derive(Debug, Args)]
-pub struct SchemaArgs {
-    /// The schema (`profile`, `employment`, …, `section`, `vitae`, or
-    /// `export` for `vitae export`'s JSON).
-    #[arg(required_unless_present = "write")]
-    pub name: Option<String>,
-    /// Write every schema into the data folder's `.schema/`.
-    #[arg(long, conflicts_with = "name")]
-    pub write: bool,
-}
-
-/// `vitae section …`.
-#[derive(Debug, Subcommand)]
-pub enum SectionCommand {
-    /// Create a user-defined section.
-    New {
-        /// The section's name, also its file name (`programming-skills`).
-        name: String,
-        /// The heading (`Programming Skills`).
-        #[arg(long)]
-        title: String,
-        /// `categories`, `list` or `dated`.
-        #[arg(long, value_parser = parse_enum::<Layout>)]
-        layout: Layout,
-        /// Which CVs show it: `long`, `short`, `resume` (comma-separated).
-        #[arg(long, value_delimiter = ',', value_parser = parse_enum::<Form>)]
-        forms: Vec<Form>,
-        /// The section it follows in the CV.
-        #[arg(long)]
-        after: Option<String>,
-    },
-    /// List user-defined sections.
-    List,
-}
-
-/// Parses a lowercase serde enum name from the command line.
-fn parse_enum<T: DeserializeOwned>(text: &str) -> Result<T, String> {
-    serde_json::from_value(serde_json::Value::String(text.to_owned()))
-        .map_err(|err| err.to_string())
-}
-
-/// What a command can reach beyond its arguments: the web, and someone to
-/// ask questions (`None` when not at a terminal, so nothing ever waits on
-/// an answer that cannot come).
+/// What a command can reach beyond its arguments.
 pub struct Context<'a, 'b> {
     /// Makes web requests.
     pub http: &'a dyn Http,
-    /// Asks questions.
+    /// Asks questions: `None` when not at a terminal, so nothing ever waits
+    /// on an answer that cannot come.
     pub ask: Option<&'a mut dyn Ask>,
-    /// Where hooks' output and warnings go (stderr, never the output).
+    /// Where hooks' output and warnings go: stderr, never the output.
     pub log: &'b mut dyn Write,
+    /// Whether this runs inside a hook, where no hooks fire.
+    pub in_hook: bool,
 }
 
 /// Runs the command the user asked for, printing to `out`. Questions are
@@ -283,20 +54,24 @@ pub fn run(cli: &Cli, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
         None
     };
     let http = Web::default();
-    let mut log = std::io::stderr().lock();
-    let log: &mut dyn Write = &mut log;
+    let mut log = std::io::stderr();
+    let in_hook = hooks::inside_a_hook();
     run_with(
         cli,
         out,
         Context {
             http: &http,
             ask,
-            log,
+            log: &mut log,
+            in_hook,
         },
     )
 }
 
-/// [`run`], reaching the web and asking questions through `context`.
+/// [`run`], reaching the web, asking questions and reporting hooks through
+/// `context`. A command that changes or writes something then fires the
+/// hooks for it (unless `--no-hooks` or inside a hook); their output and
+/// any failure go to `context.log`, and do not fail the command.
 ///
 /// # Errors
 ///
@@ -308,13 +83,21 @@ pub fn run_with(
 ) -> anyhow::Result<ExitCode> {
     let dir = config::data_dir(cli.data.as_deref(), std::env::var_os(DIR_VAR).as_deref())?;
     let store = Store::new(dir);
-    let Context { http, ask, log } = context;
+    let Context {
+        http,
+        ask,
+        log,
+        in_hook,
+    } = context;
+    let hooks_on = !cli.no_hooks && !in_hook;
     let event = match &cli.command {
         Command::Init(args) => return run_init(&store, args, out),
         Command::Check => return run_check(&store, out),
         Command::List(args) => return run_list(&store, args, out),
         Command::Schema(args) => return run_schema(&store, args, out),
-        Command::Hooks(HooksCommand::Run { event }) => return run_hooks(&store, *event, out, log),
+        Command::Hooks(HooksCommand::Run { event }) => {
+            return run_hooks(&store, *event, hooks_on, out, log);
+        }
         Command::Fmt => run_fmt(&store, out)?,
         Command::Section(command) => run_section(&store, command, out)?,
         Command::Add(args) => run_add(&store, args, http, ask, out)?,
@@ -324,55 +107,82 @@ pub fn run_with(
         Command::Pubs(command) => run_pubs(&store, command, http, ask, out)?,
         Command::Export(args) => run_export(&store, args, out)?,
     };
-    if let Some(event) = event.filter(|_| !cli.no_hooks) {
-        report(&hooks::fire(&store, &event), log)?;
+    if let Some(event) = event.filter(|_| hooks_on) {
+        fire(&store, &event, log);
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// Fires the hooks for `event` after a command, reporting to `log`. A
+/// `vitae.toml` that cannot be read is a warning: the command's work is
+/// done.
+fn fire(store: &Store, event: &Event, log: &mut dyn Write) {
+    match hooks::fire(store, event) {
+        Ok(runs) => report(&runs, log),
+        Err(err) => {
+            let _ = writeln!(log, "warning: no hooks ran: {err}");
+        }
+    }
 }
 
 /// What a command that changes or writes something returns: the event its
 /// hooks fire on, if it did anything.
 type Fired = anyhow::Result<Option<Event>>;
 
-/// `vitae hooks run`: the hooks for `event`, run now.
+/// `vitae hooks run`: the hooks for `event`, run now, when hooks are `on`
+/// (not turned off with `--no-hooks`, and not inside a hook).
 fn run_hooks(
     store: &Store,
     event: HookEvent,
+    on: bool,
     out: &mut dyn Write,
     log: &mut dyn Write,
 ) -> anyhow::Result<ExitCode> {
-    let runs = hooks::fire(store, &Event::new(event));
+    if !on {
+        anyhow::bail!("hooks are off here (--no-hooks, or inside a hook)");
+    }
+    let runs = hooks::fire(store, &Event::new(event))?;
     if runs.is_empty() {
         writeln!(out, "No hooks run on `{}`", event.name())?;
     }
-    report(&runs, log)?;
-    let failed = runs.iter().any(|r| !r.succeeded());
-    Ok(if failed {
-        ExitCode::FAILURE
-    } else {
-        ExitCode::SUCCESS
-    })
+    report(&runs, log);
+    let failed = runs.iter().filter(|r| !r.succeeded()).count();
+    if failed > 0 {
+        let message = format!("{failed} of {} failed", runs.len());
+        return Err(Error::External {
+            tool: "hooks".into(),
+            message,
+        }
+        .into());
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 /// Shows each hook's output, and a warning for one that did not succeed.
-fn report(runs: &[Ran], log: &mut dyn Write) -> std::io::Result<()> {
+/// Writing to `log` may fail (stderr closed); the change already happened,
+/// so that is not an error.
+fn report(runs: &[Ran], log: &mut dyn Write) {
     for ran in runs {
-        log.write_all(ran.stdout.as_bytes())?;
-        log.write_all(ran.stderr.as_bytes())?;
+        let _ = log.write_all(ran.stdout.as_bytes());
+        let _ = log.write_all(ran.stderr.as_bytes());
         if !ran.succeeded() {
-            writeln!(log, "warning: {ran}")?;
+            let _ = writeln!(log, "warning: {ran}");
         }
     }
-    Ok(())
 }
 
 /// `vitae export`.
+/// Export hooks fire only when a file changed: printing the export is a
+/// preview, and an unchanged file has nothing new to publish.
 fn run_export(store: &Store, args: &ExportArgs, out: &mut dyn Write) -> Fired {
     let Some(path) = &args.to else {
         write!(out, "{}", export::snapshot(store)?)?;
-        return Ok(Some(Event::new(HookEvent::Export)));
+        return Ok(None);
     };
-    export::write_to(store, path)?;
+    if !export::write_to(store, path)? {
+        writeln!(out, "Unchanged {}", path.display())?;
+        return Ok(None);
+    }
     writeln!(out, "Wrote {}", path.display())?;
     Ok(Some(Event::wrote(HookEvent::Export, path)))
 }

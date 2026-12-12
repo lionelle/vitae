@@ -37,9 +37,9 @@ pub struct Position {
     /// positions are in it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub short: Option<bool>,
-    /// Puts the position in the website's list of roles. (Read under its
-    /// old name `site:` too; `vitae fmt` rewrites it. `site` alone means
-    /// "in the export or not" in every other section.)
+    /// Puts the position in the website's list of roles.
+    // Read under its old name `site` too (`vitae fmt` rewrites it), which
+    // every other section now uses for "in the export or not".
     #[serde(default, alias = "site", skip_serializing_if = "Option::is_none")]
     pub site_role: Option<SiteRole>,
     /// What the job involved; the short CV keeps the first three.
@@ -159,6 +159,16 @@ mod tests {
     fn test_position_rejects_unknown_site_role_field() {
         let yaml = "title: T\norg: O\nstart: 2020\nsite_role: {title: a, org: b, link: c}\n";
         assert!(serde_norway::from_str::<Position>(yaml).is_err());
+    }
+
+    #[test]
+    fn test_position_rejects_site_and_site_role_together() {
+        let both = "title: T\norg: O\nstart: 2020\nsite: {title: a, org: b, url: c}\n\
+                    site_role: {title: a, org: b, url: c}\n";
+        let err = serde_norway::from_str::<Position>(both)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("duplicate field `site_role`"), "{err}");
     }
 
     #[test]

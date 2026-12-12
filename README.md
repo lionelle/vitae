@@ -104,8 +104,9 @@ roles (older files say `site:`; `vitae fmt` renames it).
 ## Hooks
 
 `vitae.toml` can run commands after every change (`add`, `edit`, `end`,
-`fmt`, `section new`, `pubs import`), render or export, for instance to
-keep a website's copy of the export current:
+`fmt`, `section new`, `pubs import`, `pubs sync`), render, or export to a
+file that changed, for instance to keep a website's copy of the export
+current:
 
 ```toml
 [[hooks]]
@@ -117,10 +118,12 @@ timeout = 120   # seconds; the default
 A hook runs in the data folder with `VITAE_EVENT`, `VITAE_SECTION`,
 `VITAE_ID` (the entries changed, comma-separated), `VITAE_DIR` and
 `VITAE_FILE` (what a render or an export wrote) set. It fires once per
-command, however many entries changed. Its output goes to stderr. A hook
-that fails or runs past its time is reported and stopped (with anything it
-started), and the change stays made. `--no-hooks` skips them, and they never
-fire from inside a hook, so a hook that runs `vitae` cannot loop.
+command, however many entries changed, and its output goes to stderr. A
+hook that fails is reported, and the change stays made; one still running
+after its `timeout` (1 to 86400 seconds) is stopped, with anything it
+started. `--no-hooks` skips them, and they never fire from inside a hook, so
+a hook that runs `vitae` cannot loop. `vitae hooks run` exits with 3 when a
+hook fails.
 
 ## Rendering
 

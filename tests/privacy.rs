@@ -63,6 +63,57 @@ fn assert_private(text: &str, what: &str) {
     }
 }
 
+/// Text that is in the data but marked to stay off the website.
+const HIDDEN: [&str; 4] = [
+    "NOTE-SENTINEL",
+    "HIDDEN-COURSE-SENTINEL",
+    "REVIEW-SENTINEL",
+    "HIDDEN-SECTION-SENTINEL",
+];
+
+/// Adds one of each kind of thing the export leaves out to the folder.
+fn hide_things(data: &Path) {
+    let [note, course, review, section] = HIDDEN;
+    let service = std::fs::read_to_string(data.join("service.yml")).unwrap();
+    let service = service.replacen(
+        "  roles:\n",
+        &format!("  roles:\n  - {{name: Board, level: U, start: 2020, notes: [{note}]}}\n"),
+        1,
+    );
+    std::fs::write(data.join("service.yml"), service).unwrap();
+    let teaching = std::fs::read_to_string(data.join("teaching.yml")).unwrap();
+    let course = format!("- {{title: {course}, school: U, site: false}}\n");
+    std::fs::write(data.join("teaching.yml"), teaching + &course).unwrap();
+    let bib = std::fs::read_to_string(data.join("publications.bib")).unwrap();
+    let paper = format!(
+        "\n@misc{{todo, title={{{review}}}, author={{A B}}, year={{2025}}, cvreview={{true}}}}\n"
+    );
+    std::fs::write(data.join("publications.bib"), bib + &paper).unwrap();
+    let hidden =
+        format!("title: {section}\nlayout: list\nsite: false\nentries:\n- title: {section}\n");
+    std::fs::write(data.join("sections/hidden.yml"), hidden).unwrap();
+}
+
+#[test]
+fn test_export_leaves_out_everything_marked_off_the_website() {
+    let dir = folder();
+    hide_things(dir.path());
+    let export = vitae(dir.path(), &["export"]);
+    for hidden in HIDDEN {
+        assert!(!export.contains(hidden), "{hidden} reached the export");
+    }
+    for (hidden, section) in HIDDEN
+        .iter()
+        .zip(["service", "teaching", "publications", "hidden"])
+    {
+        let list = vitae(dir.path(), &["list", section, "--json"]);
+        assert!(
+            list.contains(hidden),
+            "{hidden} is not in the data to leave out"
+        );
+    }
+}
+
 #[test]
 fn test_export_and_list_never_hold_private_details() {
     let dir = folder();

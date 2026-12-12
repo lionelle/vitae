@@ -9,8 +9,6 @@
 
 mod write;
 
-pub(crate) use write::write_atomic;
-
 use std::collections::HashSet;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -159,11 +157,16 @@ impl Store {
         Ok(loaded)
     }
 
-    /// `vitae.toml`, or the defaults when it is missing or cannot be read
-    /// (`vitae check` reports why).
-    #[must_use]
-    pub fn settings(&self) -> Settings {
-        self.read_settings(&mut Vec::new())
+    /// `vitae.toml`, or the defaults when there is none.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when it cannot be read or parsed.
+    pub fn settings(&self) -> Result<Settings> {
+        let mut found = Vec::new();
+        let settings = self.read_settings(&mut found);
+        refuse_errors(&found)?;
+        Ok(settings)
     }
 
     /// Reads `private.yml`, or `None` when there is none.

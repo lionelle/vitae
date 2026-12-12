@@ -91,3 +91,82 @@ fn test_to_json_flattens_entries_and_names_sections() {
     assert!(json["sections"][0]["entries"].is_array());
     assert!(json["employment"][0].get("site_role").is_some());
 }
+
+/// Checks `value` against `schema` (resolving `$ref` in `root`) for what
+/// the export schema uses: types, required keys, properties, items and
+/// `anyOf`. Returns the path of the first mismatch.
+fn mismatch(
+    value: &serde_json::Value,
+    schema: &serde_json::Value,
+    root: &serde_json::Value,
+    at: &str,
+) -> Option<String> {
+    if let Some(name) = schema.get("$ref").and_then(|r| r.as_str()) {
+        let def = &root["$defs"][name.trim_start_matches("#/$defs/")];
+        return mismatch(value, def, root, at);
+    }
+    if let Some(any) = schema.get("anyOf").and_then(|a| a.as_array()) {
+        let fits = any.iter().any(|s| mismatch(value, s, root, at).is_none());
+        return (!fits).then(|| format!("{at}: fits no anyOf"));
+    }
+    if let Some(required) = schema.get("required").and_then(|r| r.as_array()) {
+        let missing = required
+            .iter()
+            .filter_map(|k| k.as_str())
+            .find(|k| value.get(k).is_none());
+        if let Some(key) = missing {
+            return Some(format!("{at}.{key} is required but missing"));
+        }
+    }
+    children(value, schema, root, at)
+}
+
+/// [`mismatch`] for the properties and items of `value`.
+fn children(
+    value: &serde_json::Value,
+    schema: &serde_json::Value,
+    root: &serde_json::Value,
+    at: &str,
+) -> Option<String> {
+    if let (Some(object), Some(properties)) = (value.as_object(), schema.get("properties")) {
+        let checked = object
+            .iter()
+            .filter_map(|(k, v)| Some((k, v, properties.get(k)?)));
+        for (key, child, property) in checked {
+            if let Some(found) = mismatch(child, property, root, &format!("{at}.{key}")) {
+                return Some(found);
+            }
+        }
+    }
+    let (items, schema_items) = (value.as_array()?, schema.get("items")?);
+    items
+        .iter()
+        .enumerate()
+        .find_map(|(i, item)| mismatch(item, schema_items, root, &format!("{at}[{i}]")))
+}
+
+#[test]
+fn test_export_schema_accepts_the_sample_export() {
+    let loaded = sample();
+    let json: serde_json::Value =
+        serde_json::from_str(&to_json(&export(&loaded.cv, &loaded.settings)).unwrap()).unwrap();
+    let schema: serde_json::Value =
+        serde_json::from_str(&crate::schema::json(crate::schema::EXPORT).unwrap()).unwrap();
+    assert_eq!(mismatch(&json, &schema, &schema, "export"), None);
+    let broken = serde_json::json!({"schema_version": 1});
+    assert!(mismatch(&broken, &schema, &schema, "export").is_some());
+}
+
+#[test]
+fn test_snapshot_needs_a_valid_folder_but_not_private_yml() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path());
+    assert!(snapshot(&store).is_err());
+    std::fs::write(store.path("profile.yml"), "name: Ada Example\n").unwrap();
+    std::fs::write(store.path("private.yml"), "phone: [unclosed\n").unwrap();
+    let json = snapshot(&store).unwrap();
+    assert!(json.contains("Ada Example"), "{json}");
+    let file = dir.path().join("out/site.json");
+    assert!(write_to(&store, &file).unwrap());
+    assert!(!write_to(&store, &file).unwrap());
+}

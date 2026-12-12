@@ -67,6 +67,15 @@ impl Cv {
         self.custom.iter().find(|section| section.name == name)
     }
 
+    /// The publications that are not still to review, newest first (file
+    /// order among those of one date), as the CVs and the export list them.
+    #[must_use]
+    pub fn reviewed_publications(&self) -> Vec<&Publication> {
+        let mut kept: Vec<&Publication> = self.publications.iter().filter(|p| !p.review).collect();
+        kept.sort_by_key(|p| std::cmp::Reverse(p.date.sort_key()));
+        kept
+    }
+
     /// Records everything wrong across the CV in `found`.
     pub fn check(&self, found: &mut Vec<Problem>) {
         self.profile.check(found);

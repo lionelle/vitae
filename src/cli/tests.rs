@@ -1,9 +1,13 @@
 //! Tests for argument parsing and each command's output.
 
+use std::path::PathBuf;
+
 use super::*;
 use crate::fetch::recorded::Recorded;
+use crate::model::custom::{Form, Layout};
 use crate::prompt::script::Script;
 use clap::CommandFactory;
+use clap::Parser;
 
 /// Parses `args` after `vitae`.
 fn parse(args: &[&str]) -> Cli {
@@ -27,6 +31,7 @@ fn vitae_logged<'a>(
         http,
         ask,
         log: &mut log,
+        in_hook: false,
     };
     let code = run_with(&parse(&full), &mut out, context)?;
     let text = |bytes: Vec<u8>| String::from_utf8(bytes).unwrap();
@@ -648,7 +653,7 @@ fn test_hooks_fire_on_export_and_report_failures_without_failing() {
 
 #[cfg(unix)]
 #[test]
-fn test_hooks_run_by_hand() {
+fn test_run_hooks_by_hand() {
     let dir = hooked(r#"["render"]"#);
     let (code, out, _) =
         vitae_logged(dir.path(), &["hooks", "run"], &Recorded::default(), None).unwrap();
@@ -661,6 +666,8 @@ fn test_hooks_run_by_hand() {
         ExitCode::SUCCESS
     );
     assert_eq!(hook_log(dir.path()), ["render|||"]);
-    let (code, _) = vitae(dir.path(), &["hooks", "run", "--event", "export"]);
-    assert_eq!(code, ExitCode::FAILURE);
+    let failed = vitae_err(dir.path(), &["hooks", "run", "--event", "export"]);
+    assert_eq!(failed, "hooks failed:\n1 of 1 failed");
+    let off = vitae_err(dir.path(), &["--no-hooks", "hooks", "run"]);
+    assert!(off.starts_with("hooks are off here"), "{off}");
 }

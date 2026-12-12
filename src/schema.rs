@@ -5,6 +5,7 @@
 //! `.schema/<name>.json` through a `yaml-language-server` line, which gives
 //! completion, hover docs and validation while editing by hand.
 
+use schemars::generate::SchemaSettings;
 use schemars::{Schema, schema_for};
 
 use crate::config::Settings;
@@ -34,7 +35,8 @@ pub const NAMES: [&str; 10] = [
 ];
 
 /// The schema of `vitae export`'s JSON, for a website to check against. It
-/// is not one of [`NAMES`], which describe the data folder's files.
+/// is not one of [`NAMES`], which describe the data folder's files, and it
+/// describes output: a field left out when empty is not required.
 pub const EXPORT: &str = "export";
 
 /// The schema called `name`, as pretty-printed JSON.
@@ -68,7 +70,10 @@ fn schema(name: &str) -> Option<Schema> {
         "private" => schema_for!(Private),
         "section" => schema_for!(CustomSection),
         "vitae" => schema_for!(Settings),
-        EXPORT => schema_for!(crate::export::Export),
+        EXPORT => SchemaSettings::default()
+            .for_serialize()
+            .into_generator()
+            .into_root_schema_for::<crate::export::Export>(),
         _ => return None,
     })
 }

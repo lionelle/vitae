@@ -13,13 +13,14 @@ use serde::Serialize;
 use crate::cite::{self, Length};
 use crate::config::Settings;
 use crate::error::{Error, Result};
+use crate::fsutil::write_atomic;
 use crate::model::presentations::Talk;
 use crate::model::teaching::Course;
 use crate::model::{
     Advising, CustomSection, Cv, Grants, Position, Profile, Publication, ServiceGroup,
 };
 use crate::rich::Rich;
-use crate::store::{Store, write_atomic};
+use crate::store::Store;
 
 /// The version of the export's shape. Raised on any change a reader could
 /// trip over (a field removed, renamed or retyped), and noted in the
@@ -42,7 +43,7 @@ pub struct Export {
     /// Publications, newest first, without those still to review.
     pub publications: Vec<Cited<Publication>>,
     /// Talks, and the note after them.
-    pub presentations: Presentations,
+    pub presentations: Talks,
     /// Service, without roles marked `site: false` or their notes.
     pub service: Vec<ServiceGroup>,
     /// Advising.
@@ -79,7 +80,7 @@ impl<T> Cited<T> {
 
 /// The talks and the note the CV prints after them.
 #[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
-pub struct Presentations {
+pub struct Talks {
     /// The closing note.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
@@ -106,47 +107,47 @@ pub fn export(cv: &Cv, settings: &Settings) -> Export {
         generator: concat!("vitae ", env!("CARGO_PKG_VERSION")).to_owned(),
         profile: cv.profile.clone(),
         employment: cv.employment.clone(),
-        teaching: shown(&cv.teaching, |c| c.site),
+        teaching: cv
+            .teaching
+            .iter()
+            .filter(|c| c.on_site())
+            .cloned()
+            .collect(),
         publications: publications(cv, settings),
-        presentations: Presentations {
-            note: cv.presentations.note.clone(),
-            talks: cv
-                .presentations
-                .talks
-                .iter()
-                .map(|t| Cited::new(t.clone(), cite::talk(t)))
-                .collect(),
-        },
+        presentations: talks(cv),
         service: service(&cv.service),
         advising: cv.advising.clone(),
         grants: cv.grants.clone(),
-        sections: cv
-            .custom
-            .iter()
-            .filter(|s| s.site)
-            .map(|s| Named {
-                name: s.name.clone(),
-                section: s.clone(),
-            })
+        sections: sections(cv),
+    }
+}
+
+/// The talks, each with its citation, and the note after them.
+fn talks(cv: &Cv) -> Talks {
+    let talks = cv.presentations.talks.iter();
+    Talks {
+        note: cv.presentations.note.clone(),
+        talks: talks
+            .map(|t| Cited::new(t.clone(), cite::talk(t)))
             .collect(),
     }
 }
 
-/// The entries of `items` that `site` does not keep off the website.
-fn shown<T: Clone>(items: &[T], site: impl Fn(&T) -> Option<bool>) -> Vec<T> {
-    items
-        .iter()
-        .filter(|item| site(item) != Some(false))
-        .cloned()
-        .collect()
+/// The user-defined sections on the website, with their names.
+fn sections(cv: &Cv) -> Vec<Named> {
+    let on_site = cv.custom.iter().filter(|s| s.site);
+    let named = on_site.map(|s| Named {
+        name: s.name.clone(),
+        section: s.clone(),
+    });
+    named.collect()
 }
 
 /// Publications not still to review, newest first, with full citations.
 fn publications(cv: &Cv, settings: &Settings) -> Vec<Cited<Publication>> {
     let self_names = settings.cv.self_names(&cv.profile);
-    let mut kept: Vec<&Publication> = cv.publications.iter().filter(|p| !p.review).collect();
-    kept.sort_by_key(|p| std::cmp::Reverse(p.date.sort_key()));
-    kept.into_iter()
+    cv.reviewed_publications()
+        .into_iter()
         .map(|p| Cited::new(p.clone(), cite::citation(p, &self_names, Length::Full)))
         .collect()
 }
@@ -156,11 +157,13 @@ fn publications(cv: &Cv, settings: &Settings) -> Vec<Cited<Publication>> {
 fn service(groups: &[ServiceGroup]) -> Vec<ServiceGroup> {
     let group = |g: &ServiceGroup| ServiceGroup {
         group: g.group.clone(),
-        roles: shown(&g.roles, |r| r.site)
-            .into_iter()
+        roles: g
+            .roles
+            .iter()
+            .filter(|role| role.on_site())
             .map(|role| crate::model::service::Role {
                 notes: Vec::new(),
-                ..role
+                ..role.clone()
             })
             .collect(),
     };
