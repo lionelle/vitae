@@ -32,7 +32,8 @@ goes in this repo**; test fixtures use made-up people.
    with a failing gate or a skipped hook (`--no-verify` is off-limits).
 4. **Tests land with the code.** Unit tests sit next to the code, named
    `test_<fn>_<scenario>`. Integration tests in `tests/` run against
-   `tests/fixtures/`. No test touches the user's real data folder, and none
+   `tests/fixtures/`. Shared setup lives in `src/testing.rs` (unit tests) and
+   `tests/common/` (integration tests, which run the binary through it). No test touches the user's real data folder, and none
    touches the network except one `#[ignore]`d live-service test that CI never
    runs; HTTP goes through a trait with recorded responses.
 5. **New dependencies are curated only**, added with `cargo add` (never

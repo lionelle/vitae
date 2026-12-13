@@ -5,10 +5,7 @@ use crate::model::Private;
 
 /// A data folder imported from the made-up fixture, with its store.
 fn folder() -> (tempfile::TempDir, Store, Loaded) {
-    let dir = tempfile::tempdir().unwrap();
-    let store = Store::new(dir.path());
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/website");
-    crate::init::init(&store, Some(&fixture), None).unwrap();
+    let (dir, store) = crate::testing::imported();
     let loaded = store.load().unwrap();
     (dir, store, loaded)
 }

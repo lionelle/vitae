@@ -2,11 +2,7 @@
 
 use super::*;
 use crate::model::Section;
-
-/// The made-up website data folder in `tests/fixtures`.
-fn fixture() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/website")
-}
+use crate::testing::website as fixture;
 
 #[test]
 fn test_from_website_reads_every_section_with_ids() {

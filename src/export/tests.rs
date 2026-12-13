@@ -3,8 +3,9 @@ use crate::store::Store;
 
 /// The academic sample, loaded.
 fn sample() -> crate::store::Loaded {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/samples/academic");
-    Store::new(dir).load().unwrap()
+    Store::new(crate::testing::project("samples/academic"))
+        .load()
+        .unwrap()
 }
 
 /// `text` read as YAML.
@@ -159,10 +160,9 @@ fn test_export_schema_accepts_the_sample_export() {
 
 #[test]
 fn test_snapshot_needs_a_valid_folder_but_not_private_yml() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = Store::new(dir.path());
-    assert!(snapshot(&store).is_err());
-    std::fs::write(store.path("profile.yml"), "name: Ada Example\n").unwrap();
+    let empty = tempfile::tempdir().unwrap();
+    assert!(snapshot(&Store::new(empty.path())).is_err());
+    let (dir, store) = crate::testing::folder();
     std::fs::write(store.path("private.yml"), "phone: [unclosed\n").unwrap();
     let json = snapshot(&store).unwrap();
     assert!(json.contains("Ada Example"), "{json}");

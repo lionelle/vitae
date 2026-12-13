@@ -3,7 +3,8 @@
 //! output. The folder is the academic sample with sentinel contact details.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
+
+mod common;
 
 /// Contact details no other file contains.
 const SENTINELS: [&str; 3] = [
@@ -15,8 +16,7 @@ const SENTINELS: [&str; 3] = [
 /// A copy of the academic sample whose `private.yml` holds the sentinels.
 fn folder() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
-    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("samples/academic");
-    copy(&sample, dir.path());
+    copy(&common::project("samples/academic"), dir.path());
     let [phone, email, address] = SENTINELS;
     let private = format!("phone: {phone}\nemail: {email}\naddress:\n- {address}\n");
     std::fs::write(dir.path().join("private.yml"), private).unwrap();
@@ -44,16 +44,13 @@ fn copy(from: &Path, to: &Path) {
 /// Runs `vitae --data <data> args…`, expecting success; returns stdout and
 /// stderr together.
 fn vitae(data: &Path, args: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_vitae"))
-        .arg("--data")
-        .arg(data)
-        .args(args)
-        .env("XDG_CONFIG_HOME", data.join("no-config"))
-        .output()
-        .unwrap();
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(out.status.success(), "{args:?}: {stderr}");
-    format!("{}{stderr}", String::from_utf8_lossy(&out.stdout))
+    let out = common::succeed(data, args);
+    let (stdout, stderr) = (&out.stdout, &out.stderr);
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(stdout),
+        String::from_utf8_lossy(stderr)
+    )
 }
 
 /// Fails naming the sentinel when `text` (from `what`) holds any.

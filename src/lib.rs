@@ -34,4 +34,6 @@ pub mod render;
 pub mod rich;
 pub mod schema;
 pub mod store;
+#[cfg(test)]
+mod testing;
 pub mod tools;

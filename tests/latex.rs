@@ -6,28 +6,16 @@
 //! cargo test --all-features --test latex -- --ignored
 //! ```
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
+
+mod common;
+
+use common::project;
 
 /// Runs `vitae --data <data> args…` and returns stdout, failing on error.
 fn vitae(data: &Path, args: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_vitae"))
-        .arg("--data")
-        .arg(data)
-        .args(args)
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8(out.stdout).unwrap()
-}
-
-/// A project path.
-fn project(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join(rel)
+    String::from_utf8(common::succeed(data, args).stdout).unwrap()
 }
 
 /// Asserts `path` is a PDF.
@@ -65,10 +53,7 @@ fn test_broken_template_reports_latex_error_with_exit_three() {
         "\\documentclass{article}\\begin{document}\\nosuchcommand\\end{document}",
     )
     .unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_vitae"))
-        .arg("--data")
-        .arg(&data)
-        .args(["render", "bad"])
+    let out = common::vitae_in(&data, &["render", "bad"])
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(3));

@@ -4,27 +4,17 @@
 #![cfg(feature = "mcp")]
 
 use std::io::{BufRead, BufReader, Write};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
+mod common;
+
 /// A data folder with one noisy hook on every change.
 fn folder() -> tempfile::TempDir {
-    let dir = tempfile::tempdir().unwrap();
-    let status = Command::new(env!("CARGO_BIN_EXE_vitae"))
-        .args([
-            "--data",
-            dir.path().to_str().unwrap(),
-            "init",
-            "--name",
-            "Ada Example",
-        ])
-        .env_remove("VITAE_HOOK")
-        .status()
-        .unwrap();
-    assert!(status.success());
+    let dir = common::new_folder();
     let hook = "[[hooks]]\non = [\"change\"]\nrun = \"echo NOISY-STDOUT; echo NOISY-STDERR >&2\"\n";
     std::fs::write(dir.path().join("vitae.toml"), hook).unwrap();
     dir
@@ -43,11 +33,8 @@ struct Server {
 impl Server {
     /// Starts `vitae [flags] mcp` on `dir`.
     fn start(dir: &std::path::Path, flags: &[&str]) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_vitae"))
-            .args(["--data", dir.to_str().unwrap()])
-            .args(flags)
+        let mut child = common::vitae_in(dir, flags)
             .arg("mcp")
-            .env_remove("VITAE_HOOK")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -88,6 +75,13 @@ impl Server {
             }
         }
     }
+
+    /// Closes its stdin, which ends it, and waits for it to exit.
+    fn stop(self) {
+        drop(self.stdin);
+        let mut child = self.child;
+        child.wait().unwrap();
+    }
 }
 
 /// A started, initialised `vitae [flags] mcp` on `dir`.
@@ -122,8 +116,7 @@ fn test_mcp_lists_its_tools() {
     ] {
         assert!(names.contains(&tool), "{tool} missing from {names:?}");
     }
-    drop(server.stdin);
-    server.child.wait().unwrap();
+    server.stop();
 }
 
 #[test]
@@ -144,8 +137,7 @@ fn test_mcp_change_keeps_a_noisy_hook_off_stdout() {
     let bad = json!({"name": "get_entry", "arguments": {"section": "talks", "id": "nope"}});
     let error = server.call(3, "tools/call", &bad);
     assert_eq!(error["result"]["isError"], true, "{error}");
-    drop(server.stdin);
-    server.child.wait().unwrap();
+    server.stop();
 }
 
 /// The structured content of calling `tool` with `arguments`, which must be
@@ -172,8 +164,7 @@ fn test_mcp_read_tools_answer_with_objects() {
     for (id, (tool, arguments)) in (2..).zip(calls) {
         object(&mut server, id, tool, &arguments);
     }
-    drop(server.stdin);
-    server.child.wait().unwrap();
+    server.stop();
 }
 
 #[test]
@@ -192,8 +183,7 @@ fn test_mcp_no_hooks_flag_runs_none_and_unknown_arguments_fail() {
     let response = server.call(3, "tools/call", &params);
     let failed = response.get("error").is_some() || response["result"]["isError"] == true;
     assert!(failed, "an unknown argument should fail: {response}");
-    drop(server.stdin);
-    server.child.wait().unwrap();
+    server.stop();
 }
 
 #[test]
@@ -219,6 +209,5 @@ fn test_mcp_read_tools_never_show_private_details() {
             "{tool} showed private details: {response}"
         );
     }
-    drop(server.stdin);
-    server.child.wait().unwrap();
+    server.stop();
 }

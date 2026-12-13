@@ -72,7 +72,7 @@ fn count(out: &str, section: &str) -> Option<usize> {
 /// A data folder imported from the made-up website fixture.
 fn imported() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
-    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/website");
+    let fixture = crate::testing::website();
     let (code, out) = vitae(dir.path(), &["init", "--from", fixture.to_str().unwrap()]);
     assert_eq!(code, ExitCode::SUCCESS);
     assert_eq!(count(&out, "publications"), Some(5), "{out}");

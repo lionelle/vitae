@@ -87,11 +87,6 @@ mod tests {
     use super::*;
     use crate::model::Section;
 
-    /// The made-up website data folder in `tests/fixtures`.
-    fn fixture() -> std::path::PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/website")
-    }
-
     #[test]
     fn test_init_empty_folder_loads_clean() {
         let dir = tempfile::tempdir().unwrap();
@@ -123,7 +118,7 @@ mod tests {
     fn test_init_from_website_imports_everything() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::new(dir.path());
-        init(&store, Some(&fixture()), None).unwrap();
+        init(&store, Some(&crate::testing::website()), None).unwrap();
         let loaded = store.load().unwrap();
         let warnings: Vec<String> = loaded.problems.iter().map(ToString::to_string).collect();
         let expected = "warning: publications.bib [example2020tutoring]: \

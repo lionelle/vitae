@@ -1,33 +1,19 @@
 //! Smoke tests for the `vitae` binary: parse, run, exit code, stdout/stderr.
 
-use std::process::{Command, Output};
+use std::process::Output;
 
-/// Runs the built `vitae` binary with `args`, with no `$VITAE_DIR` and a
-/// config folder of its own (so a developer's config cannot interfere).
+mod common;
+
+/// Runs the built `vitae` binary with `args`, apart from the developer's
+/// environment.
 fn vitae(args: &[&str]) -> std::io::Result<Output> {
-    command(args).output()
-}
-
-/// The command [`vitae`] runs, to add to.
-fn command(args: &[&str]) -> Command {
-    let home = std::env::temp_dir().join("vitae-cli-test-home");
-    let mut command = Command::new(env!("CARGO_BIN_EXE_vitae"));
-    command
-        .args(args)
-        .env_remove("VITAE_DIR")
-        .env_remove("VITAE_HOOK")
-        .env("XDG_CONFIG_HOME", home.join("config"))
-        .env("XDG_DATA_HOME", home.join("data"));
-    command
+    common::vitae(args).output()
 }
 
 /// A new data folder whose one hook, on every change, prints `HOOK-SAID`
 /// and appends a line to `ran.log`.
 fn hooked() -> tempfile::TempDir {
-    let dir = tempfile::tempdir().unwrap();
-    let data = dir.path().to_str().unwrap();
-    let out = vitae(&["--data", data, "init", "--name", "Ada Example"]).unwrap();
-    assert!(out.status.success());
+    let dir = common::new_folder();
     let toml = "[[hooks]]\non = [\"change\"]\nrun = \"echo HOOK-SAID; echo ran >> ran.log\"\n";
     std::fs::write(dir.path().join("vitae.toml"), toml).unwrap();
     dir
@@ -141,7 +127,7 @@ fn test_main_hook_output_goes_to_stderr_never_stdout() {
 #[test]
 fn test_main_hooks_do_not_fire_inside_a_hook() {
     let dir = hooked();
-    let out = command(&add_talk(dir.path().to_str().unwrap()))
+    let out = common::vitae(&add_talk(dir.path().to_str().unwrap()))
         .env("VITAE_HOOK", "1")
         .output()
         .unwrap();

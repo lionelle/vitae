@@ -6,10 +6,7 @@ use crate::prompt::script::Script;
 /// A data folder for the made-up author A5000000001, whose `.bib` already
 /// has two of their works: one by DOI, one by title and year.
 fn folder() -> (tempfile::TempDir, Store) {
-    let dir = tempfile::tempdir().unwrap();
-    let store = Store::new(dir.path());
-    let profile = "name: Ada Example\nopenalex: A5000000001\n";
-    std::fs::write(store.path("profile.yml"), profile).unwrap();
+    let (dir, store) = crate::testing::with_profile("name: Ada Example\nopenalex: A5000000001\n");
     let bib = "@article{old, title={An Old Paper}, author={Ada Example}, year={2019}, doi={10.5555/2019.0042}}\n\
                @incollection{pair, title={Pair Programming in {Practice}}, author={Ada Example}, year={2018}}\n";
     std::fs::write(store.path("publications.bib"), bib).unwrap();

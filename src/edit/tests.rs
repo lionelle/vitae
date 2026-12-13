@@ -3,9 +3,7 @@ use crate::edit::fields::object;
 
 /// A data folder with a profile and an employment entry without an id.
 fn folder() -> (tempfile::TempDir, Store) {
-    let dir = tempfile::tempdir().unwrap();
-    let store = Store::new(dir.path());
-    std::fs::write(store.path("profile.yml"), "name: Ada Example\n").unwrap();
+    let (dir, store) = crate::testing::folder();
     let employment = "- title: Engineer\n  org: Acme\n  start: 2020\n";
     std::fs::write(store.path("employment.yml"), employment).unwrap();
     (dir, store)

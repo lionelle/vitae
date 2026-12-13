@@ -9,8 +9,7 @@ const YEAR: i32 = 2026;
 
 /// The made-up fixture CV, publications included.
 fn cv() -> Cv {
-    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/website");
-    let imported = crate::import::from_website(&fixture).unwrap();
+    let imported = crate::import::from_website(&crate::testing::website()).unwrap();
     let mut cv = imported.cv;
     cv.publications = bib::parse(&imported.bib).publications;
     cv

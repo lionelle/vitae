@@ -54,9 +54,7 @@ mod tests {
 
     #[test]
     fn test_check_counts_entries_and_missing_tools() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = Store::new(dir.path());
-        std::fs::write(store.path("profile.yml"), "name: A\n").unwrap();
+        let (dir, store) = crate::testing::with_profile("name: A\n");
         std::fs::write(
             store.path("grants.yml"),
             "items:\n- id: g\n  title: G\n  year: 2020\n",

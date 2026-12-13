@@ -7,10 +7,7 @@ use crate::fetch::recorded::Recorded;
 /// A folder imported from the made-up website fixture, with the recorded
 /// example author as its OpenAlex id and a hook that logs each change.
 fn folder() -> (tempfile::TempDir, Store) {
-    let dir = tempfile::tempdir().unwrap();
-    let store = Store::new(dir.path());
-    let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/website");
-    crate::init::init(&store, Some(std::path::Path::new(fixture)), None).unwrap();
+    let (dir, store) = crate::testing::imported();
     let profile = std::fs::read_to_string(store.path("profile.yml")).unwrap();
     let profile = profile.replace("openalex: A0000000001", "openalex: A5000000001");
     std::fs::write(store.path("profile.yml"), profile).unwrap();

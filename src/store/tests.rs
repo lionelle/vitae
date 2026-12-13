@@ -5,14 +5,7 @@ use std::fs;
 use super::*;
 use crate::model::Section;
 use crate::schema;
-
-/// A data folder in a fresh temporary directory, with a profile.
-fn folder() -> (tempfile::TempDir, Store) {
-    let dir = tempfile::tempdir().unwrap();
-    let store = Store::new(dir.path());
-    fs::write(store.path(profile::FILE), "name: Ada Example\n").unwrap();
-    (dir, store)
-}
+use crate::testing::folder;
 
 /// Writes `text` to `rel` in `store`.
 fn put(store: &Store, rel: &str, text: &str) {
