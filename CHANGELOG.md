@@ -94,6 +94,15 @@ All notable changes to this project are documented here. The format follows
   `.schema/`), so `site` means one thing everywhere: `false` leaves an entry
   or section out of the export.
 
+### Fixed
+
+- A heading no longer ends a page. In the built-in templates a section
+  title, a group heading (a school, a service group), an opening note or an
+  entry with bullets moves to the next page with what follows it. The
+  section rule's colour change was a place TeX could break the page, every
+  list allowed a break before its first item, and a heading that wrapped
+  could split across pages.
+
 ### Security
 
 - Templates auto-escape in a TeX mode of their own, so the `e` filter and any

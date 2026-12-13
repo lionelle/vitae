@@ -1,11 +1,12 @@
 //! Real PDF builds through `latexmk -xelatex`. Ignored by default so a
 //! machine without TeX still has a fast `cargo test`; CI runs this file with
-//! `--ignored` after installing TeX:
+//! `--ignored` after installing TeX, biber and `pdftotext` (poppler-utils):
 //!
 //! ```text
 //! cargo test --all-features --test latex -- --ignored
 //! ```
 
+use std::fmt::Write as _;
 use std::path::Path;
 use std::process::Command;
 
@@ -121,6 +122,163 @@ fn test_links_from_records_cannot_run_tex() {
     for template in ["long", "short", "resume"] {
         vitae(&data, &["render", template]);
     }
+}
+
+/// One-line bullets `detail 1` to `detail n`, as YAML list items at `indent`.
+fn details(indent: &str, n: usize) -> String {
+    (1..=n).fold(String::new(), |mut out, i| {
+        writeln!(out, "{indent}- detail {i}").unwrap();
+        out
+    })
+}
+
+/// Makes a name wrap onto a second line.
+const LONG: &str = "with a name long enough to wrap onto a second line of the page, \
+                    the way the longest names of places, schools and courses do";
+
+/// Writes a CV with headings of many kinds (section titles, opening notes,
+/// group headings, entries and course titles, some long enough to wrap),
+/// where every entry has bullets and only bullets say "detail". `lead`
+/// bullets on the first job move everything after it down, a line at a
+/// time. Which kinds land at the foot of a page depends on the fonts.
+fn crowded(data: &Path, lead: usize) {
+    let profile = "name: Ada Example\nteaching_summary: Opening note on teaching.\n";
+    save(data, "profile.yml", profile);
+    let first = format!(
+        "- title: First Role\n  org: First Org\n  start: 2000\n  bullets:\n{}",
+        details("  ", lead)
+    );
+    let twelve = |each: fn(usize) -> String| (1..=12).map(each).collect::<String>();
+    save(data, "employment.yml", &(first + &twelve(job)));
+    let grants = format!("note: Opening note on grants.\nitems:\n{}", twelve(grant));
+    save(data, "grants.yml", &grants);
+    save(data, "service.yml", &twelve(group));
+    save(data, "teaching.yml", &twelve(course));
+    short_sections(data);
+}
+
+/// Job `i`, with one to five bullets; every fourth at a long-named place.
+fn job(i: usize) -> String {
+    let bullets = details("  ", 1 + i % 5);
+    let (year, org) = (2000 + i, if i.is_multiple_of(4) { LONG } else { "" });
+    format!("- title: Role {i}\n  org: Org {i} {org}\n  start: {year}\n  bullets:\n{bullets}")
+}
+
+/// Grant `i`, with one to four bullets.
+fn grant(i: usize) -> String {
+    let bullets = details("  ", 1 + i % 4);
+    let year = 2000 + i;
+    format!("- title: Grant {i}\n  year: {year}\n  bullets:\n{bullets}")
+}
+
+/// Course `i`, at one of three schools (one long-named), with one to four
+/// bullets; every other course has a long name.
+fn course(i: usize) -> String {
+    let bullets = details("  ", 1 + i % 4);
+    let school = if i.is_multiple_of(3) { LONG } else { "" };
+    let title = if i.is_multiple_of(2) { LONG } else { "" };
+    format!(
+        "- title: Course {i} {title}\n  school: School {} {school}\n  bullets:\n{bullets}",
+        i % 3
+    )
+}
+
+/// Service group `i`: two roles, each with one to three bullets.
+fn group(i: usize) -> String {
+    let notes = details("    ", 1 + i % 3);
+    let year = 2000 + i;
+    let role = format!(
+        "  - name: Committee {i}\n    level: University\n    start: {year}\n    notes:\n{notes}"
+    );
+    let board = role.replace("Committee", "Board");
+    format!("- group: Group {i}\n  roles:\n{role}{board}")
+}
+
+/// Writes eight short user-defined sections, in both the long CV and the
+/// résumé: many section headings, landing all over the page.
+fn short_sections(data: &Path) {
+    std::fs::create_dir_all(data.join("sections")).unwrap();
+    for i in 1..=8 {
+        let mut text =
+            format!("title: Extra {i}\nlayout: dated\nforms: [long, resume]\nentries:\n");
+        for j in 1..=1 + i % 2 {
+            let lines = details("  ", 1 + (i + j) % 3);
+            write!(
+                text,
+                "- title: Item {j}\n  start: 2020\n  details:\n{lines}"
+            )
+            .unwrap();
+        }
+        save(data, &format!("sections/extra-{i}.yml"), &text);
+    }
+}
+
+/// Writes `text` to `file` in the data folder.
+fn save(data: &Path, file: &str, text: &str) {
+    std::fs::write(data.join(file), text).unwrap();
+}
+
+/// The last line of text on every page but the last, footer left out.
+fn page_ends(pdf: &Path) -> Vec<String> {
+    let out = Command::new("pdftotext")
+        .args(["-layout".as_ref(), pdf.as_os_str(), "-".as_ref()])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "pdftotext failed on {}",
+        pdf.display()
+    );
+    let text = String::from_utf8(out.stdout).unwrap();
+    // pdftotext ends every page with a form feed: the last piece is empty.
+    let pages: Vec<&str> = text.split('\u{c}').collect();
+    let full = pages.len().saturating_sub(2);
+    pages[..full]
+        .iter()
+        .map(|page| {
+            // Gaps in -layout output vary with the fonts: one space each.
+            let mut lines = page
+                .lines()
+                .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "));
+            let last = lines.rfind(|l| !l.is_empty() && !l.contains("| CV"));
+            last.unwrap_or_default()
+        })
+        .collect()
+}
+
+/// Renders `template` and returns its page ends that are not a bullet, as
+/// "template, lead, page: line".
+fn strands(data: &Path, template: &str, lead: usize) -> Vec<String> {
+    vitae(data, &["render", template]);
+    let ends = page_ends(&data.join(format!("out/ada-example-{template}.pdf")));
+    assert!(
+        !ends.is_empty(),
+        "{template}: one page only; the test needs more"
+    );
+    let ends = ends.into_iter().enumerate();
+    ends.filter(|(_, line)| !line.starts_with("• detail"))
+        .map(|(page, line)| format!("{template}, lead {lead}, page {}: {line}", page + 1))
+        .collect()
+}
+
+#[test]
+#[ignore = "needs latexmk, xelatex and pdftotext"]
+fn test_headings_never_end_a_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("cv");
+    vitae(&data, &["init", "--name", "Ada Example"]);
+    let mut stranded = Vec::new();
+    for lead in 1..=8 {
+        crowded(&data, lead);
+        for template in ["long", "resume"] {
+            stranded.extend(strands(&data, template, lead));
+        }
+    }
+    assert!(
+        stranded.is_empty(),
+        "pages end on a heading:\n{}",
+        stranded.join("\n")
+    );
 }
 
 /// The `.bib` text vitae writes for new papers: doi.org's BibTeX, tidied,

@@ -52,14 +52,14 @@ jobs:
       # is also `#[ignore]`d and CI never runs it.
       # The templates use Libertinus when it is installed and Latin Modern
       # otherwise; Ubuntu has no Libertinus package, so CI builds with the
-      # fallback.
+      # fallback. poppler-utils is pdftotext, which reads where pages end.
       - name: Install LaTeX
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             texlive-xetex texlive-latex-recommended texlive-latex-extra \
             latexmk lmodern fonts-lmodern texlive-fonts-recommended \
-            biber texlive-bibtex-extra
+            biber texlive-bibtex-extra poppler-utils
       - name: LaTeX tests
         run: cargo test --locked --all-features --test latex -- --ignored
 

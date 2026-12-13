@@ -11,10 +11,18 @@
 \definecolor{accent}{HTML}{1F2A33}
 \definecolor{muted}{HTML}{555555}
 \usepackage[colorlinks=true, urlcolor=accent]{hyperref}
+((= Page breaks: a heading never ends a page. Keep these if you restyle.
+    - beginpenalty: a list keeps with the line that introduces it.
+    - \nobreak in the section rule: a colour change between paragraphs is
+      a place TeX may end a page, here between the title and its rule.
+    - \unbroken: a paragraph no page break splits (a place that wraps).
+    - \entry keeps with what follows (its place, its first bullet) but not
+      with the next entry: \addpenalty{0} lets a page end before it,
+      except right after a section title. =))
 \usepackage{enumitem}
-\setlist[itemize]{leftmargin=1.3em, itemsep=0.05em, topsep=0.15em, parsep=0pt, partopsep=0pt}
+\setlist[itemize]{leftmargin=1.3em, itemsep=0.05em, topsep=0.15em, parsep=0pt, partopsep=0pt, beginpenalty=10000}
 \usepackage{titlesec}
-\titleformat{\section}{\color{accent}\scshape\large}{}{0pt}{}[{\vspace{-0.2em}\color{accent}\titlerule[0.5pt]}]
+\titleformat{\section}{\color{accent}\scshape\large}{}{0pt}{}[{\vspace{-0.2em}\color{accent}\nobreak\titlerule[0.5pt]}]
 \titlespacing*{\section}{0pt}{0.9em}{0.45em}
 \usepackage{tabularx}
 \pagestyle{empty}
@@ -22,7 +30,8 @@
 \setlength{\parskip}{0pt}
 \hypersetup{pdftitle={((( doc.person.name ))) – Résumé}, pdfauthor={((( doc.person.name )))}}
 \newcommand{\award}[1]{\textbf{#1}}
-\newcommand{\entry}[2]{\begin{tabularx}{\linewidth}{@{}X@{\hspace{1em}}r@{}}#1 & \textcolor{muted}{#2}\end{tabularx}\par}
+\newcommand{\unbroken}[1]{{\interlinepenalty=10000 #1\par}}
+\newcommand{\entry}[2]{\par\addpenalty{0}\begin{tabularx}{\linewidth}{@{}X@{\hspace{1em}}r@{}}#1 & \textcolor{muted}{#2}\end{tabularx}\par\nobreak}
 
 \begin{document}
 
@@ -46,7 +55,7 @@
 ((* if s.kind == "employment" *))
 ((* for p in s.positions *))
 \entry{\textbf{((( p.title )))}}{((( p.when )))}
-{\itshape ((( p.place )))}\par
+\unbroken{\itshape ((( p.place )))}
 ((( bullets(p.bullets) )))
 \vspace{0.45em}
 ((* endfor *))

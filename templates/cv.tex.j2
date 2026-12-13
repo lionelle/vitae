@@ -11,10 +11,23 @@
 \definecolor{accent}{HTML}{1F2A33}
 \definecolor{muted}{HTML}{555555}
 \usepackage[colorlinks=true, urlcolor=accent, linkcolor=accent]{hyperref}
+((= Page breaks: a heading never ends a page. Keep these if you restyle.
+    - beginpenalty: a list keeps with the line that introduces it.
+    - A colour change between paragraphs is a place TeX may end a page:
+      hence \nobreak after \color in the section rule, and \leavevmode
+      before the colour in \subhead.
+    - \unbroken: a paragraph no page break splits (a heading that wraps).
+    - \keepnext ends a heading (a group, an opening note) as LaTeX ends a
+      section: no page break before what follows. Until the next paragraph
+      starts it also cancels \addpenalty (a \section's too), so a
+      paragraph must always follow it.
+    - \entry keeps with its first bullet (\nobreak) but not with the next
+      entry: \addpenalty{0} lets a page end before it, except right after
+      a heading. =))
 \usepackage{enumitem}
-\setlist[itemize]{leftmargin=1.4em, itemsep=0.1em, topsep=0.15em, parsep=0pt, partopsep=0pt}
+\setlist[itemize]{leftmargin=1.4em, itemsep=0.1em, topsep=0.15em, parsep=0pt, partopsep=0pt, beginpenalty=10000}
 \usepackage{titlesec}
-\titleformat{\section}{\color{accent}\bfseries\large}{}{0pt}{\MakeUppercase}[{\vspace{-0.2em}\color{accent}\titlerule[0.6pt]}]
+\titleformat{\section}{\color{accent}\bfseries\large}{}{0pt}{\MakeUppercase}[{\vspace{-0.2em}\color{accent}\nobreak\titlerule[0.6pt]}]
 \titlespacing*{\section}{0pt}{1.0em}{0.55em}
 \usepackage{tabularx}
 \usepackage{lastpage}
@@ -27,8 +40,12 @@
 \setlength{\parskip}{0pt}
 \hypersetup{pdftitle={((( doc.person.name ))) – CV}, pdfauthor={((( doc.person.name )))}}
 \newcommand{\award}[1]{\textcolor{accent}{\textbf{\MakeUppercase{#1}}}}
-\newcommand{\entry}[2]{\begin{tabularx}{\linewidth}{@{}X@{\hspace{1em}}r@{}}#1 & \textcolor{muted}{#2}\end{tabularx}\par\vspace{0.1em}}
-\newcommand{\subhead}[1]{\par\vspace{0.6em}{\color{accent}\bfseries #1}\par\vspace{0.3em}}
+\makeatletter
+\newcommand{\keepnext}{\par\nobreak\@afterheading}
+\makeatother
+\newcommand{\unbroken}[1]{{\interlinepenalty=10000 #1\par}}
+\newcommand{\entry}[2]{\par\addpenalty{0}\begin{tabularx}{\linewidth}{@{}X@{\hspace{1em}}r@{}}#1 & \textcolor{muted}{#2}\end{tabularx}\par\nobreak\vspace{0.1em}}
+\newcommand{\subhead}[1]{\par\addpenalty{0}\vspace{0.6em}\unbroken{\leavevmode{\color{accent}\bfseries #1}}\keepnext\vspace{0.3em}}
 
 \begin{document}
 
@@ -76,13 +93,13 @@
 ((* endfor *))
 ((* elif s.kind == "teaching" *))
 ((* if s.summary or s.topics *))
-{\small ((( s.summary )))((* if s.summary and s.topics *))\\ ((* endif *))((* if s.topics *))\textbf{Teaching topics:} ((( s.topics )))((* endif *))\par}
+{\small ((( s.summary )))((* if s.summary and s.topics *))\\ ((* endif *))((* if s.topics *))\textbf{Teaching topics:} ((( s.topics )))((* endif *))\par}\keepnext
 ((* endif *))
 ((* for school in s.schools *))
 ((* if doc.form == "long" *))
 \subhead{((( school.school )))}
 ((* for c in school.courses *))
-\textbf{((* if c.label *))((( c.label ))) – ((* endif *))((( c.title )))}\par
+\unbroken{\textbf{((* if c.label *))((( c.label ))) – ((* endif *))((( c.title )))}}
 ((( bullets(c.details) )))
 \vspace{0.25em}
 ((* endfor *))
@@ -110,7 +127,7 @@
 ((( bullets(s.items) )))
 ((* elif s.kind == "grants" *))
 ((* if s.note *))
-{\small\itshape ((( s.note )))\par\vspace{0.3em}}
+{\small\itshape ((( s.note )))\par}\keepnext\vspace{3pt}
 ((* endif *))
 ((* for g in s.items *))
 \entry{\textbf{((( g.title )))}}{((( g.when )))}

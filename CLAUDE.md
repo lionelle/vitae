@@ -148,7 +148,7 @@ CLI), the programs vitae runs never inherit stdout, and nothing prompts.
 cargo build
 cargo run -- --help
 memcap cargo test --all-features
-memcap cargo test --all-features --test latex -- --ignored   # real PDFs (and biber), samples included
+memcap cargo test --all-features --test latex -- --ignored   # real PDFs (biber, pdftotext), samples included
 memcap cargo test --all-features --test live -- --ignored    # the real doi.org/Crossref/OpenAlex; never in CI
 cargo lint                                       # clippy, -D warnings
 cargo fmt-check
