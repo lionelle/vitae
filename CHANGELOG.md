@@ -6,18 +6,6 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-### Security
-
-- Link targets in a rendered CV (a paper's DOI or URL, a website) are
-  percent-encoded. Before, TeX's `^^` notation got through: `^^7d` is a
-  closing brace to TeX, so a link from a Crossref or OpenAlex record could
-  end `\href`'s argument and run TeX, reading local files into the PDF.
-- LaTeX runs with `-no-shell-escape`.
-- The MCP `export` tool refuses paths outside the data folder (absolute,
-  or through `..`); before, it could write a `.json` file anywhere.
-- A render with contact details (PDF, `.tex`, or the `.tex` kept after a
-  LaTeX error) is written readable only by its owner, like `private.yml`.
-
 ### Added
 
 - A render with contact details writes a file of its own (`…-contact.pdf`)
@@ -105,6 +93,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- Link targets in a rendered CV (a paper's DOI or URL, a website) are
+  percent-encoded. Before, TeX's `^^` notation got through: `^^7d` is a
+  closing brace to TeX, so a link from a Crossref or OpenAlex record could
+  end `\href`'s argument and run TeX, reading local files into the PDF.
+- LaTeX runs with `-no-shell-escape`.
+- The MCP `export` tool refuses paths outside the data folder (absolute,
+  or through `..`); before, it could write a `.json` file anywhere.
+- A render with contact details (PDF, `.tex`, or the `.tex` kept after a
+  LaTeX error) is written readable only by its owner, like `private.yml`.
 - Templates auto-escape in a TeX mode of their own, so the `e` filter and any
   user template TeX-escape CV text too; only macro output, `rich` and `url`
   print as TeX.
