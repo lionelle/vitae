@@ -54,7 +54,7 @@ impl Server {
             };
             reply(tool(&ctx))
         });
-        let stopped = |err| reply(Err(Error::Usage(format!("the tool stopped: {err}"))));
+        let stopped = |err| reply(Err(Error::internal("the tool stopped", err)));
         task.await.unwrap_or_else(stopped)
     }
 }

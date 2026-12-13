@@ -55,6 +55,11 @@ pub enum Error {
         /// The id asked for.
         id: String,
     },
+
+    /// Something vitae itself got wrong, never the data or the command:
+    /// turning its own values into JSON, or a task that stopped early.
+    #[error("internal error (a bug in vitae): {0}")]
+    Internal(String),
 }
 
 /// The crate's result type.
@@ -75,6 +80,11 @@ impl Error {
             path: path.to_path_buf(),
             message: message.to_string(),
         }
+    }
+
+    /// An [`Error::Internal`]: `err`, met while doing `what`.
+    pub(crate) fn internal(what: &str, err: impl fmt::Display) -> Self {
+        Self::Internal(format!("{what}: {err}"))
     }
 }
 
@@ -102,6 +112,15 @@ mod tests {
         assert_eq!(err.to_string(), "data/employment.yml: line 3: bad date");
         let err = Error::io(Path::new("x.yml"), std::io::Error::other("denied"));
         assert_eq!(err.to_string(), "x.yml: denied");
+    }
+
+    #[test]
+    fn test_error_internal_says_what_it_was_doing() {
+        let err = Error::internal("the export as JSON", "key must be a string");
+        assert_eq!(
+            err.to_string(),
+            "internal error (a bug in vitae): the export as JSON: key must be a string"
+        );
     }
 
     #[test]

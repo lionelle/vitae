@@ -77,7 +77,7 @@ fn cut(mut ran: Ran) -> Ran {
 
 /// `value` as JSON.
 fn to_json<T: Serialize>(value: &T) -> Result<Value> {
-    serde_json::to_value(value).map_err(|err| Error::Usage(err.to_string()))
+    serde_json::to_value(value).map_err(|err| Error::internal("a result as JSON", err))
 }
 
 /// `vitae check`: every problem, and how many entries there are.

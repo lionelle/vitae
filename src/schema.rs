@@ -52,7 +52,7 @@ pub fn json(name: &str) -> Result<String> {
         ))
     })?;
     let mut text = serde_json::to_string_pretty(&schema)
-        .map_err(|err| Error::Usage(format!("schema `{name}`: {err}")))?;
+        .map_err(|err| Error::internal(&format!("schema `{name}` as JSON"), err))?;
     text.push('\n');
     Ok(text)
 }

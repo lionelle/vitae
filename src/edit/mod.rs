@@ -91,7 +91,7 @@ pub fn update(store: &Store, section: &str, id: &str, ops: &[Op]) -> Result<Chan
 /// as [`update`].
 pub fn end(store: &Store, section: &str, id: &str, date: Option<Date>) -> Result<Changed> {
     let date = date.unwrap_or_else(|| Date::Year(crate::date::this_year()));
-    let value = serde_json::to_value(date).map_err(|err| Error::Usage(err.to_string()))?;
+    let value = serde_json::to_value(date).map_err(|err| Error::internal("a date as JSON", err))?;
     change(store, section, Edit::End(id, value))
 }
 

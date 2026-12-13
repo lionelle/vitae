@@ -198,11 +198,11 @@ pub fn write_to(store: &Store, path: &Path) -> Result<bool> {
 ///
 /// # Errors
 ///
-/// [`Error::Usage`] if it cannot be serialised (which a valid CV always
+/// [`Error::Internal`] if it cannot be serialised (which a valid CV always
 /// can).
 pub fn to_json(export: &Export) -> Result<String> {
     let mut text = serde_json::to_string_pretty(export)
-        .map_err(|err| Error::Usage(format!("export: {err}")))?;
+        .map_err(|err| Error::internal("the export as JSON", err))?;
     text.push('\n');
     Ok(text)
 }
