@@ -117,10 +117,7 @@ fn test_text_of_values() {
 
 /// doi.org's BibTeX for the recorded conference paper.
 fn fetched() -> String {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/fixtures/http/doi-10.5555-2024.1001.bib"
-    );
+    let path = crate::testing::project("tests/fixtures/http/doi-10.5555-2024.1001.bib");
     std::fs::read_to_string(path).unwrap()
 }
 

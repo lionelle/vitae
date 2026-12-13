@@ -2,7 +2,6 @@
 //! into place, synced first) and takes the folder's [`Lock`].
 
 use std::fs::File;
-use std::path::Path;
 
 use serde::Serialize;
 
@@ -142,5 +141,5 @@ impl Store {
 
 /// `value` as YAML, for `file`.
 fn to_yaml<T: Serialize>(file: &str, value: &T) -> Result<String> {
-    serde_norway::to_string(value).map_err(|err| Error::format(Path::new(file), err))
+    serde_norway::to_string(value).map_err(|err| Error::internal(&format!("{file} as YAML"), err))
 }

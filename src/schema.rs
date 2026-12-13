@@ -43,7 +43,8 @@ pub const EXPORT: &str = "export";
 ///
 /// # Errors
 ///
-/// [`Error::Usage`] listing the names when there is no such schema.
+/// [`Error::Usage`] listing the names when there is no such schema, and
+/// [`Error::Internal`] if it cannot be serialised (which never happens).
 pub fn json(name: &str) -> Result<String> {
     let schema = schema(name).ok_or_else(|| {
         Error::Usage(format!(

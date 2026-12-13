@@ -8,7 +8,7 @@ use tempfile::TempDir;
 
 use crate::store::Store;
 
-/// `rel`, inside this project (`samples/academic`).
+/// `rel`, inside this project (such as `samples/academic`).
 pub(crate) fn project(rel: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(rel)
 }
@@ -22,7 +22,7 @@ pub(crate) fn website() -> PathBuf {
 pub(crate) fn with_profile(profile: &str) -> (TempDir, Store) {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::new(dir.path());
-    std::fs::write(store.path("profile.yml"), profile).unwrap();
+    std::fs::write(store.path(crate::model::profile::FILE), profile).unwrap();
     (dir, store)
 }
 

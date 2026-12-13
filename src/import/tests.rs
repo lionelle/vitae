@@ -2,11 +2,11 @@
 
 use super::*;
 use crate::model::Section;
-use crate::testing::website as fixture;
+use crate::testing::website;
 
 #[test]
 fn test_from_website_reads_every_section_with_ids() {
-    let imported = from_website(&fixture()).unwrap();
+    let imported = from_website(&website()).unwrap();
     let cv = &imported.cv;
     assert_eq!(cv.profile.name, "Ada Example");
     assert_eq!(cv.profile.education[0].id, "phd-2019");
@@ -24,7 +24,7 @@ fn test_from_website_reads_every_section_with_ids() {
 
 #[test]
 fn test_from_website_publications_survive_as_bibtex() {
-    let imported = from_website(&fixture()).unwrap();
+    let imported = from_website(&website()).unwrap();
     let parsed = bib::parse(&imported.bib);
     assert_eq!(parsed.problems, []);
     let keys: Vec<&str> = parsed.publications.iter().map(|p| p.key.as_str()).collect();
@@ -54,7 +54,7 @@ fn test_from_website_publications_survive_as_bibtex() {
 
 #[test]
 fn test_bibtex_text_is_escaped_and_readable() {
-    let imported = from_website(&fixture()).unwrap();
+    let imported = from_website(&website()).unwrap();
     for expected in [
         "= {Curricula \\& Complexity: 60 Programs},",
         "= {92--107},",

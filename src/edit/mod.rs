@@ -88,7 +88,8 @@ pub fn update(store: &Store, section: &str, id: &str, ops: &[Op]) -> Result<Chan
 /// # Errors
 ///
 /// [`Error::Usage`] when the section's entries have no end, and otherwise
-/// as [`update`].
+/// as [`update`] ([`Error::Internal`] if the date cannot be turned into
+/// JSON, which never happens).
 pub fn end(store: &Store, section: &str, id: &str, date: Option<Date>) -> Result<Changed> {
     let date = date.unwrap_or_else(|| Date::Year(crate::date::this_year()));
     let value = serde_json::to_value(date).map_err(|err| Error::internal("a date as JSON", err))?;
@@ -201,7 +202,7 @@ fn change(store: &Store, section: &str, edit: Edit<'_>) -> Result<Changed> {
 fn apply(cv: &mut Cv, section: &Section, edit: Edit<'_>) -> Result<String> {
     match edit {
         Edit::Add(fields) => entries::add(cv, section, fields),
-        Edit::AddBibtex(_) => Err(Error::Usage(format!("{section}: BibTeX is for papers"))),
+        Edit::AddBibtex(_) => Err(Error::Internal(format!("{section}: BibTeX is for papers"))),
         Edit::Update(id, ops) => entries::update(cv, section, id, ops),
         Edit::End(id, date) => {
             if !entries::field_names(section)?.iter().any(|f| f == END) {
@@ -239,7 +240,7 @@ fn change_bib(
             (text, vec![key])
         }
         Edit::End(..) => return Err(no_end(&Section::Publications)),
-        Edit::Semester(..) => return Err(Error::Usage("publications: no semesters".into())),
+        Edit::Semester(..) => return Err(Error::Internal("publications: no semesters".into())),
     };
     let before = std::mem::replace(&mut loaded.cv.publications, read_bib(&text)?);
     refuse_repeated_dois(&before, &loaded.cv.publications, &keys)?;

@@ -70,7 +70,9 @@ fn dispatch<V: Visit>(
             (None, Target::Any) => visit.visit(&mut Vec::<CustomEntry>::new()),
             (None, _) => return Err(not_found(section, name)),
         },
-        Section::Publications => return Err(Error::Usage("publications are not YAML".into())),
+        Section::Publications => {
+            return Err(Error::Internal("publications are not YAML".into()));
+        }
     };
     done.map_err(|message| Error::Usage(format!("{section}: {message}")))
 }
@@ -182,7 +184,8 @@ impl Visit for Schema {
 ///
 /// # Errors
 ///
-/// [`Error::Usage`] for publications, which are not YAML.
+/// [`Error::Internal`] for publications, which are not YAML (callers
+/// handle them first).
 pub fn schema(section: &Section) -> Result<Value> {
     dispatch(&mut Cv::default(), section, Target::Any, Schema)
 }
@@ -290,7 +293,8 @@ fn move_role(groups: &mut Vec<ServiceGroup>, id: &str, name: &str) -> Result<Str
 ///
 /// # Errors
 ///
-/// [`Error::Usage`] for publications, which are not YAML.
+/// [`Error::Internal`] for publications, which are not YAML (callers
+/// handle them first).
 pub fn field_names(section: &Section) -> Result<Vec<String>> {
     Ok(fields::property_names(&schema(section)?))
 }

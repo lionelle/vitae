@@ -279,7 +279,7 @@ pub(crate) mod recorded {
         /// Adds a response with `status` and the text of the fixture
         /// `tests/fixtures/http/<file>` for `url`.
         pub(crate) fn file(self, url: &str, status: u16, file: &str) -> Self {
-            let path = format!("{}/tests/fixtures/http/{file}", env!("CARGO_MANIFEST_DIR"));
+            let path = crate::testing::project(&format!("tests/fixtures/http/{file}"));
             self.text(url, status, &std::fs::read_to_string(path).unwrap())
         }
 

@@ -272,7 +272,10 @@ fn test_add_bibtex_refuses_a_doi_added_twice_in_one_change() {
     assert!(err.contains("10.1/x is already there"), "{err}");
     assert!(!store.path("publications.bib").exists());
     let yaml = change(&store, "talks", Edit::AddBibtex(vec![])).unwrap_err();
-    assert_eq!(yaml.to_string(), "presentations: BibTeX is for papers");
+    assert_eq!(
+        yaml.to_string(),
+        "a bug in vitae: presentations: BibTeX is for papers"
+    );
 }
 
 #[test]

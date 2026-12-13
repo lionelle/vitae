@@ -111,7 +111,7 @@ fn test_run_all_reads_large_output_without_blocking() {
 }
 
 #[test]
-fn test_ran_display_every_outcome() {
+fn test_ran_display_every_status() {
     let ran = |status| Ran {
         command: "x".into(),
         status,
@@ -153,7 +153,7 @@ fn test_event_change_copies_section_and_ids() {
 }
 
 #[test]
-fn test_ran_serialize_flattens_outcome() {
+fn test_ran_serialize_flattens_status() {
     let ran = Ran {
         command: "x".into(),
         status: Status::Exited { code: 2 },

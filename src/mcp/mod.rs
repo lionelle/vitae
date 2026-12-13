@@ -40,7 +40,8 @@ pub fn run(store: Store, hooks: bool) -> Result<()> {
             .serve(transport)
             .await
             .map_err(|err| failed(&err))?;
-        service.waiting().await.map_err(|err| failed(&err))?;
+        let stopped = |err| Error::internal("the MCP server stopped", err);
+        service.waiting().await.map_err(stopped)?;
         Ok(())
     })
 }

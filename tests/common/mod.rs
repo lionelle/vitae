@@ -2,10 +2,10 @@
 //! the developer's own environment, paths in this project, and new data
 //! folders for made-up people.
 //!
-//! Every file in `tests/` compiles this module and uses only part of it, so
-//! what one file leaves unused is not dead code. `#[expect]` cannot say
-//! that: in the files that do use an item the expectation would go
-//! unfulfilled, which is itself a warning.
+//! Each test file that declares `mod common` compiles its own copy and uses
+//! only part of it, so what one file leaves unused is not dead code. An
+//! `#[expect(dead_code)]` would go unfulfilled, itself a warning, in any
+//! file that came to use every helper.
 #![allow(
     dead_code,
     reason = "each test file uses only part of the shared setup"
@@ -14,7 +14,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// `rel`, inside this project (`samples/academic`).
+/// `rel`, inside this project (such as `samples/academic`).
 pub(crate) fn project(rel: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(rel)
 }
@@ -53,5 +53,15 @@ pub(crate) fn succeed(data: &Path, args: &[&str]) -> Output {
 pub(crate) fn new_folder() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     succeed(dir.path(), &["init", "--name", "Ada Example"]);
+    dir
+}
+
+/// A [`new_folder`] whose one hook runs `script` after every change.
+/// `script` goes in a TOML literal string, so it cannot hold a `'`.
+pub(crate) fn hooked(script: &str) -> tempfile::TempDir {
+    assert!(!script.contains('\''), "{script}");
+    let dir = new_folder();
+    let toml = format!("[[hooks]]\non = [\"change\"]\nrun = '{script}'\n");
+    std::fs::write(dir.path().join("vitae.toml"), toml).unwrap();
     dir
 }

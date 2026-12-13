@@ -297,10 +297,9 @@ fn read_back(file: &mut File) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-/// A hook's [`Status`], from the exit status it ended with.
-fn ended(status: ExitStatus) -> Status {
-    status
-        .code()
+/// A hook's [`Status`], from the `exit` status it ended with.
+fn ended(exit: ExitStatus) -> Status {
+    exit.code()
         .map_or(Status::Killed, |code| Status::Exited { code })
 }
 

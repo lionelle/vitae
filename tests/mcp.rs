@@ -14,10 +14,7 @@ mod common;
 
 /// A data folder with one noisy hook on every change.
 fn folder() -> tempfile::TempDir {
-    let dir = common::new_folder();
-    let hook = "[[hooks]]\non = [\"change\"]\nrun = \"echo NOISY-STDOUT; echo NOISY-STDERR >&2\"\n";
-    std::fs::write(dir.path().join("vitae.toml"), hook).unwrap();
-    dir
+    common::hooked("echo NOISY-STDOUT; echo NOISY-STDERR >&2")
 }
 
 /// The server, its stdin, and its stdout's lines arriving on a channel.

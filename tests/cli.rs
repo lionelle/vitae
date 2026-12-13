@@ -13,37 +13,30 @@ fn vitae(args: &[&str]) -> std::io::Result<Output> {
 /// A new data folder whose one hook, on every change, prints `HOOK-SAID`
 /// and appends a line to `ran.log`.
 fn hooked() -> tempfile::TempDir {
-    let dir = common::new_folder();
-    let toml = "[[hooks]]\non = [\"change\"]\nrun = \"echo HOOK-SAID; echo ran >> ran.log\"\n";
-    std::fs::write(dir.path().join("vitae.toml"), toml).unwrap();
-    dir
+    common::hooked("echo HOOK-SAID; echo ran >> ran.log")
 }
 
-/// The arguments that add a talk to the folder `data`.
-fn add_talk(data: &str) -> [&str; 13] {
-    [
-        "--data",
-        data,
-        "add",
-        "talk",
-        "--no-prompt",
-        "--set",
-        "type=Panel",
-        "--set",
-        "title=T",
-        "--set",
-        "event=E",
-        "--set",
-        "date=2026",
-    ]
-}
+/// The arguments that add a talk.
+const ADD_TALK: [&str; 11] = [
+    "add",
+    "talk",
+    "--no-prompt",
+    "--set",
+    "type=Panel",
+    "--set",
+    "title=T",
+    "--set",
+    "event=E",
+    "--set",
+    "date=2026",
+];
 
 #[test]
 fn test_main_io_error_is_printed_once() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("plain");
     std::fs::write(&file, "").unwrap();
-    let out = vitae(&["--data", file.to_str().unwrap(), "fmt"]).unwrap();
+    let out = common::vitae_in(&file, &["fmt"]).output().unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(1), "{stderr}");
     assert!(
@@ -81,7 +74,7 @@ fn test_main_version_prints_package_version() {
 fn test_main_error_goes_to_stderr_with_exit_one() {
     let dir = tempfile::tempdir().unwrap();
     let missing = dir.path().join("none");
-    let out = vitae(&["--data", missing.to_str().unwrap(), "list"]).unwrap();
+    let out = common::vitae_in(&missing, &["list"]).output().unwrap();
     assert_eq!(out.status.code(), Some(1));
     assert_eq!(String::from_utf8_lossy(&out.stdout), "");
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -95,27 +88,15 @@ fn test_main_error_goes_to_stderr_with_exit_one() {
 fn test_main_init_then_check_succeeds() {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("cv");
-    let data = data.to_str().unwrap();
-    assert!(
-        vitae(&["--data", data, "init", "--name", "Ada Example"])
-            .unwrap()
-            .status
-            .success()
-    );
-    let out = vitae(&["--data", data, "check"]).unwrap();
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stdout)
-    );
+    common::succeed(&data, &["init", "--name", "Ada Example"]);
+    common::succeed(&data, &["check"]);
 }
 
 #[cfg(unix)]
 #[test]
 fn test_main_hook_output_goes_to_stderr_never_stdout() {
     let dir = hooked();
-    let out = vitae(&add_talk(dir.path().to_str().unwrap())).unwrap();
-    assert!(out.status.success());
+    let out = common::succeed(dir.path(), &ADD_TALK);
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
         "Added t-2026 to presentations.yml\n"
@@ -127,7 +108,7 @@ fn test_main_hook_output_goes_to_stderr_never_stdout() {
 #[test]
 fn test_main_hooks_do_not_fire_inside_a_hook() {
     let dir = hooked();
-    let out = common::vitae(&add_talk(dir.path().to_str().unwrap()))
+    let out = common::vitae_in(dir.path(), &ADD_TALK)
         .env("VITAE_HOOK", "1")
         .output()
         .unwrap();

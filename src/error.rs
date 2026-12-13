@@ -57,8 +57,9 @@ pub enum Error {
     },
 
     /// Something vitae itself got wrong, never the data or the command:
-    /// turning its own values into JSON, or a task that stopped early.
-    #[error("internal error (a bug in vitae): {0}")]
+    /// turning its own values into JSON or YAML, a change sent to the wrong
+    /// kind of section, or a task that stopped early.
+    #[error("a bug in vitae: {0}")]
     Internal(String),
 }
 
@@ -119,7 +120,7 @@ mod tests {
         let err = Error::internal("the export as JSON", "key must be a string");
         assert_eq!(
             err.to_string(),
-            "internal error (a bug in vitae): the export as JSON: key must be a string"
+            "a bug in vitae: the export as JSON: key must be a string"
         );
     }
 
