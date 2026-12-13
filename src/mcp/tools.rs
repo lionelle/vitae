@@ -30,7 +30,7 @@ use crate::{check, export, render};
 const MAX_OUTPUT: usize = 8 * 1024;
 
 /// What the tools work on.
-pub struct Ctx<'a> {
+pub struct Context<'a> {
     /// The data folder.
     pub store: &'a Store,
     /// The web, for DOIs and OpenAlex.
@@ -39,7 +39,7 @@ pub struct Ctx<'a> {
     pub hooks: bool,
 }
 
-impl Ctx<'_> {
+impl Context<'_> {
     /// The hooks for `event` (none when hooks are off), each run's output
     /// cut to [`MAX_OUTPUT`], and why none ran if `vitae.toml` cannot be
     /// read.
@@ -76,13 +76,13 @@ fn cut(mut ran: Ran) -> Ran {
 }
 
 /// `value` as JSON.
-fn to_json<T: Serialize>(value: &T) -> Result<Value> {
+fn to_value<T: Serialize>(value: &T) -> Result<Value> {
     serde_json::to_value(value).map_err(|err| Error::internal("a result as JSON", err))
 }
 
 /// `vitae check`: every problem, and how many entries there are.
 #[must_use]
-pub fn check(ctx: &Ctx<'_>) -> Value {
+pub fn check(ctx: &Context<'_>) -> Value {
     let report = check::check(ctx.store, std::env::var_os("PATH").as_deref());
     let problems: Vec<String> = report.problems.iter().map(ToString::to_string).collect();
     json!({
@@ -100,7 +100,7 @@ pub fn check(ctx: &Ctx<'_>) -> Value {
 /// # Errors
 ///
 /// When the folder has errors (see `check`).
-pub fn list_sections(ctx: &Ctx<'_>) -> Result<Value> {
+pub fn list_sections(ctx: &Context<'_>) -> Result<Value> {
     let sections = query::overview(&ctx.store.load()?.cv);
     Ok(json!({ "sections": sections }))
 }
@@ -121,7 +121,7 @@ pub struct SectionRequest {
 /// # Errors
 ///
 /// When the section is unknown.
-pub fn describe_section(ctx: &Ctx<'_>, request: &SectionRequest) -> Result<Value> {
+pub fn describe_section(ctx: &Context<'_>, request: &SectionRequest) -> Result<Value> {
     if is_semester(&request.section) {
         return Ok(with_field(
             fields::schema::<Offering>(),
@@ -202,7 +202,7 @@ pub struct QueryRequest {
 /// # Errors
 ///
 /// When the folder has errors or the section is unknown.
-pub fn query(ctx: &Ctx<'_>, request: &QueryRequest) -> Result<Value> {
+pub fn query(ctx: &Context<'_>, request: &QueryRequest) -> Result<Value> {
     let cv = ctx.store.load()?.cv;
     let section = Section::parse(&request.section, &cv)?;
     let filter = Filter {
@@ -228,11 +228,11 @@ pub struct EntryRequest {
 ///
 /// When the folder has errors, the section is unknown, or there is no such
 /// entry.
-pub fn get_entry(ctx: &Ctx<'_>, request: &EntryRequest) -> Result<Value> {
+pub fn get_entry(ctx: &Context<'_>, request: &EntryRequest) -> Result<Value> {
     let cv = ctx.store.load()?.cv;
     let section = Section::parse(&request.section, &cv)?;
     let view = cv.views(&section).into_iter().find(|v| v.id == request.id);
-    to_json(&view.ok_or_else(|| edit::not_found(&section, &request.id))?)
+    to_value(&view.ok_or_else(|| edit::not_found(&section, &request.id))?)
 }
 
 /// A new entry.
@@ -253,7 +253,7 @@ pub struct AddRequest {
 /// # Errors
 ///
 /// When a field is unknown, missing or bad, or the result fails the check.
-pub fn add_entry(ctx: &Ctx<'_>, request: AddRequest) -> Result<Value> {
+pub fn add_entry(ctx: &Context<'_>, request: AddRequest) -> Result<Value> {
     let changed = edit::add(ctx.store, &request.section, request.fields)?;
     Ok(ctx.done(&changed))
 }
@@ -280,7 +280,7 @@ pub struct UpdateRequest {
 /// # Errors
 ///
 /// When there is nothing to change, no such entry, or as [`add_entry`].
-pub fn update_entry(ctx: &Ctx<'_>, request: UpdateRequest) -> Result<Value> {
+pub fn update_entry(ctx: &Context<'_>, request: UpdateRequest) -> Result<Value> {
     let pushes = request.push.into_iter().map(|(f, v)| Op::Push(f, v));
     let ops: Vec<Op> = Op::from_fields(request.set)
         .into_iter()
@@ -310,7 +310,7 @@ pub struct EndRequest {
 ///
 /// When the date is bad, the section's entries have no end, or as
 /// [`update_entry`].
-pub fn end_entry(ctx: &Ctx<'_>, request: &EndRequest) -> Result<Value> {
+pub fn end_entry(ctx: &Context<'_>, request: &EndRequest) -> Result<Value> {
     let date = request
         .date
         .as_deref()
@@ -346,7 +346,7 @@ pub struct CreateSectionRequest {
 /// # Errors
 ///
 /// When the name is taken, reserved or not a slug, or `after` is unknown.
-pub fn create_section(ctx: &Ctx<'_>, request: CreateSectionRequest) -> Result<Value> {
+pub fn create_section(ctx: &Context<'_>, request: CreateSectionRequest) -> Result<Value> {
     let new = NewSection {
         name: request.name,
         title: request.title,
@@ -374,7 +374,7 @@ pub struct AddPaperRequest {
 /// # Errors
 ///
 /// When the DOI is already there or unknown, or the network fails.
-pub fn add_paper_from_doi(ctx: &Ctx<'_>, request: AddPaperRequest) -> Result<Value> {
+pub fn add_paper_from_doi(ctx: &Context<'_>, request: AddPaperRequest) -> Result<Value> {
     let section = Section::Publications.name();
     let changed = edit::add_doi(ctx.store, ctx.http, section, &request.doi, request.fields)?;
     Ok(ctx.done(&changed))
@@ -406,7 +406,7 @@ pub struct ImportRequest {
 ///
 /// When there is no OpenAlex id, a requested work is not among the new
 /// ones, OpenAlex fails, or an entry does not read.
-pub fn pubs_import(ctx: &Ctx<'_>, request: &ImportRequest) -> Result<Value> {
+pub fn pubs_import(ctx: &Context<'_>, request: &ImportRequest) -> Result<Value> {
     let options = pubs::Options {
         author: request.openalex.as_deref(),
         since: request.since,
@@ -445,7 +445,7 @@ pub struct RenderRequest {
 ///
 /// When the folder has errors, the template is unknown, contact details are
 /// asked for with no `private.yml`, or LaTeX fails.
-pub fn render(ctx: &Ctx<'_>, request: &RenderRequest) -> Result<Value> {
+pub fn render(ctx: &Context<'_>, request: &RenderRequest) -> Result<Value> {
     let loaded = ctx.store.load()?;
     let options = render::Options::new(&request.template, request.contact, request.tex_only);
     let written = render::render(ctx.store, &loaded, &options)?;
@@ -475,10 +475,10 @@ pub struct ExportRequest {
 ///
 /// When the folder has errors, `to` is not a `.json` file or holds
 /// something else, or it cannot be written.
-pub fn export(ctx: &Ctx<'_>, request: &ExportRequest) -> Result<Value> {
+pub fn export(ctx: &Context<'_>, request: &ExportRequest) -> Result<Value> {
     let Some(to) = &request.to else {
         let loaded = ctx.store.load()?;
-        return to_json(&export::export(&loaded.cv, &loaded.settings));
+        return to_value(&export::export(&loaded.cv, &loaded.settings));
     };
     let path = export_target(ctx.store, to)?;
     let changed = export::write_to(ctx.store, &path)?;

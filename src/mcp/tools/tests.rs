@@ -18,7 +18,7 @@ fn folder() -> (tempfile::TempDir, Store) {
 }
 
 /// Runs `tool` on `store` with no network, hooks on.
-fn call(store: &Store, tool: impl FnOnce(&Ctx<'_>) -> Result<Value>) -> Result<Value> {
+fn call(store: &Store, tool: impl FnOnce(&Context<'_>) -> Result<Value>) -> Result<Value> {
     on_web(store, &Recorded::default(), tool)
 }
 
@@ -26,9 +26,9 @@ fn call(store: &Store, tool: impl FnOnce(&Ctx<'_>) -> Result<Value>) -> Result<V
 fn on_web(
     store: &Store,
     http: &Recorded,
-    tool: impl FnOnce(&Ctx<'_>) -> Result<Value>,
+    tool: impl FnOnce(&Context<'_>) -> Result<Value>,
 ) -> Result<Value> {
-    tool(&Ctx {
+    tool(&Context {
         store,
         http,
         hooks: true,
@@ -315,7 +315,7 @@ fn test_create_section_writes_it_and_refuses_reserved_names() {
 #[test]
 fn test_hooks_stay_quiet_when_off() {
     let (_dir, store) = folder();
-    let ctx = Ctx {
+    let ctx = Context {
         store: &store,
         http: &Recorded::default(),
         hooks: false,
@@ -336,7 +336,7 @@ fn test_hooks_stay_quiet_when_off() {
 fn test_cut_keeps_short_output_and_cuts_long() {
     let ran = |stdout: String| Ran {
         command: "x".into(),
-        outcome: hooks::Outcome::Exited { code: 0 },
+        status: hooks::Status::Exited { code: 0 },
         stdout,
         stderr: String::new(),
     };

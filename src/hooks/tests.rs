@@ -71,13 +71,13 @@ fn test_run_all_reports_failures_and_keeps_going() {
         hook(&[HookEvent::Change], "echo after", 10),
     ];
     let ran = run_all(&hooks, dir.path(), &change());
-    assert_eq!(ran[0].outcome, Outcome::Exited { code: 3 });
+    assert_eq!(ran[0].status, Status::Exited { code: 3 });
     assert_eq!(ran[0].stderr, "oops\n");
     assert_eq!(
         ran[0].to_string(),
         "hook `echo oops >&2; exit 3` failed: exit 3"
     );
-    assert_eq!(ran[1].outcome, Outcome::Killed);
+    assert_eq!(ran[1].status, Status::Killed);
     assert_eq!(ran[2].stdout, "after\n");
 }
 
@@ -88,7 +88,7 @@ fn test_run_all_stops_a_hook_past_its_limit_with_what_it_started() {
     let started = Instant::now();
     let slow = hook(&[HookEvent::Change], "sleep 30 && echo late", 0);
     let ran = run_all(&[slow], dir.path(), &change());
-    assert_eq!(ran[0].outcome, Outcome::TimedOut { seconds: 0 });
+    assert_eq!(ran[0].status, Status::TimedOut { seconds: 0 });
     assert_eq!(ran[0].stdout, "");
     assert!(
         started.elapsed() < Duration::from_secs(10),
@@ -112,28 +112,28 @@ fn test_run_all_reads_large_output_without_blocking() {
 
 #[test]
 fn test_ran_display_every_outcome() {
-    let ran = |outcome| Ran {
+    let ran = |status| Ran {
         command: "x".into(),
-        outcome,
+        status,
         stdout: String::new(),
         stderr: String::new(),
     };
     let cases = [
-        (Outcome::Exited { code: 0 }, "hook `x` ran"),
-        (Outcome::Killed, "hook `x` failed: killed by a signal"),
+        (Status::Exited { code: 0 }, "hook `x` ran"),
+        (Status::Killed, "hook `x` failed: killed by a signal"),
         (
-            Outcome::TimedOut { seconds: 5 },
+            Status::TimedOut { seconds: 5 },
             "hook `x` failed: still running after 5 s",
         ),
         (
-            Outcome::Failed {
+            Status::Failed {
                 message: "no sh".into(),
             },
             "hook `x` failed: no sh",
         ),
     ];
-    for (outcome, text) in cases {
-        assert_eq!(ran(outcome).to_string(), text);
+    for (status, text) in cases {
+        assert_eq!(ran(status).to_string(), text);
     }
 }
 
@@ -156,7 +156,7 @@ fn test_event_change_copies_section_and_ids() {
 fn test_ran_serialize_flattens_outcome() {
     let ran = Ran {
         command: "x".into(),
-        outcome: Outcome::Exited { code: 2 },
+        status: Status::Exited { code: 2 },
         stdout: "o".into(),
         stderr: String::new(),
     };
@@ -235,7 +235,7 @@ fn test_run_all_reports_a_hook_that_cannot_start() {
         &gone,
         &change(),
     );
-    let Outcome::Failed { message } = &ran[0].outcome else {
+    let Status::Failed { message } = &ran[0].status else {
         panic!("{ran:?}");
     };
     assert!(message.starts_with("could not start it in /"), "{message}");

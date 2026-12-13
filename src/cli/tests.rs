@@ -298,14 +298,6 @@ fn test_parse_enum() {
 }
 
 #[test]
-fn test_plural() {
-    assert_eq!(plural(1, "entry"), "1 entry");
-    assert_eq!(plural(0, "entry"), "0 entries");
-    assert_eq!(plural(2, "warning"), "2 warnings");
-    assert_eq!(plural(1, "error"), "1 error");
-}
-
-#[test]
 fn test_render_tex_only_prints_path_and_unknown_template_fails() {
     let dir = imported();
     let out = dir.path().join("build");

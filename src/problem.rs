@@ -9,6 +9,9 @@ use std::fmt;
 use serde::Serialize;
 
 /// `count` and `noun`, plural when `count` is not one (`entry` → `entries`).
+/// It lives here, not in the CLI, because the library's own messages use
+/// it too: [`Error::Invalid`](crate::error::Error::Invalid) counts its
+/// problems with it.
 #[must_use]
 pub fn plural(count: usize, noun: &str) -> String {
     match (count, noun.strip_suffix('y')) {
@@ -155,6 +158,14 @@ impl<'a> Checker<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_plural_counts_and_spells_y_as_ies() {
+        assert_eq!(plural(1, "entry"), "1 entry");
+        assert_eq!(plural(0, "entry"), "0 entries");
+        assert_eq!(plural(2, "warning"), "2 warnings");
+        assert_eq!(plural(1, "error"), "1 error");
+    }
 
     #[test]
     fn test_problem_display_forms() {

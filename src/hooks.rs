@@ -89,7 +89,7 @@ impl Event {
 /// How a hook's run ended.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case", tag = "result")]
-pub enum Outcome {
+pub enum Status {
     /// It exited with this code.
     Exited {
         /// The exit code; 0 is success.
@@ -116,7 +116,7 @@ pub struct Ran {
     pub command: String,
     /// How it ended.
     #[serde(flatten)]
-    pub outcome: Outcome,
+    pub status: Status,
     /// What it printed to stdout.
     pub stdout: String,
     /// What it printed to stderr.
@@ -127,7 +127,7 @@ impl Ran {
     /// Whether it exited with code 0.
     #[must_use]
     pub fn succeeded(&self) -> bool {
-        self.outcome == Outcome::Exited { code: 0 }
+        self.status == Status::Exited { code: 0 }
     }
 }
 
@@ -135,12 +135,12 @@ impl fmt::Display for Ran {
     /// `hook `cmd` failed: exit 1` and the like.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "hook `{}` ", self.command)?;
-        match &self.outcome {
-            Outcome::Exited { code: 0 } => write!(f, "ran"),
-            Outcome::Exited { code } => write!(f, "failed: exit {code}"),
-            Outcome::Killed => write!(f, "failed: killed by a signal"),
-            Outcome::TimedOut { seconds } => write!(f, "failed: still running after {seconds} s"),
-            Outcome::Failed { message } => write!(f, "failed: {message}"),
+        match &self.status {
+            Status::Exited { code: 0 } => write!(f, "ran"),
+            Status::Exited { code } => write!(f, "failed: exit {code}"),
+            Status::Killed => write!(f, "failed: killed by a signal"),
+            Status::TimedOut { seconds } => write!(f, "failed: still running after {seconds} s"),
+            Status::Failed { message } => write!(f, "failed: {message}"),
         }
     }
 }
@@ -178,7 +178,7 @@ fn absolute(path: &Path) -> PathBuf {
 /// Runs one hook.
 fn run(hook: &Hook, dir: &Path, event: &Event) -> Ran {
     let dir = absolute(dir);
-    let (outcome, stdout, stderr) = match spawn(hook, &dir, event) {
+    let (status, stdout, stderr) = match spawn(hook, &dir, event) {
         Ok(started) => finish(started, Duration::from_secs(hook.timeout)),
         Err(err) => {
             let message = format!("could not start it in {}: {err}", dir.display());
@@ -187,7 +187,7 @@ fn run(hook: &Hook, dir: &Path, event: &Event) -> Ran {
     };
     Ran {
         command: hook.run.clone(),
-        outcome,
+        status,
         stdout,
         stderr,
     }
@@ -227,15 +227,15 @@ fn spawn(hook: &Hook, dir: &Path, event: &Event) -> std::io::Result<Started> {
 }
 
 /// Waits for a started hook (up to `limit`), and reads back its output.
-fn finish(mut started: Started, limit: Duration) -> (Outcome, String, String) {
-    let outcome = wait(&mut started.child, limit);
+fn finish(mut started: Started, limit: Duration) -> (Status, String, String) {
+    let status = wait(&mut started.child, limit);
     let stdout = read_back(&mut started.stdout);
-    (outcome, stdout, read_back(&mut started.stderr))
+    (status, stdout, read_back(&mut started.stderr))
 }
 
-/// [`Outcome::Failed`] with `message`.
-fn failed(message: String) -> Outcome {
-    Outcome::Failed { message }
+/// [`Status::Failed`] with `message`.
+fn failed(message: String) -> Status {
+    Status::Failed { message }
 }
 
 /// The shell command that runs `script`.
@@ -266,7 +266,7 @@ fn environment(dir: &Path, event: &Event) -> [(&'static str, String); 5] {
 
 /// Waits up to `limit` for `child`, and stops it (with anything it
 /// started) when time runs out.
-fn wait(child: &mut Child, limit: Duration) -> Outcome {
+fn wait(child: &mut Child, limit: Duration) -> Status {
     let deadline = Instant::now().checked_add(limit);
     loop {
         match child.try_wait() {
@@ -274,7 +274,7 @@ fn wait(child: &mut Child, limit: Duration) -> Outcome {
             Ok(None) if deadline.is_some_and(|d| Instant::now() >= d) => {
                 stop(child);
                 let seconds = limit.as_secs();
-                return Outcome::TimedOut { seconds };
+                return Status::TimedOut { seconds };
             }
             Ok(None) => std::thread::sleep(POLL),
             Err(err) => {
@@ -297,11 +297,11 @@ fn read_back(file: &mut File) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-/// The outcome for a hook that ended with `status`.
-fn ended(status: ExitStatus) -> Outcome {
+/// A hook's [`Status`], from the exit status it ended with.
+fn ended(status: ExitStatus) -> Status {
     status
         .code()
-        .map_or(Outcome::Killed, |code| Outcome::Exited { code })
+        .map_or(Status::Killed, |code| Status::Exited { code })
 }
 
 /// Kills `child` and, on Unix, the process group it leads (anything the

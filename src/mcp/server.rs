@@ -10,7 +10,7 @@ use rmcp::{ServerHandler, tool, tool_handler, tool_router};
 use serde_json::Value;
 
 use super::tools::{
-    self, AddPaperRequest, AddRequest, CreateSectionRequest, Ctx, EndRequest, EntryRequest,
+    self, AddPaperRequest, AddRequest, Context, CreateSectionRequest, EndRequest, EntryRequest,
     ExportRequest, ImportRequest, QueryRequest, RenderRequest, SectionRequest, UpdateRequest,
 };
 use crate::error::{Error, Result};
@@ -43,11 +43,11 @@ impl Server {
     /// its result.
     async fn run<F>(&self, tool: F) -> CallToolResult
     where
-        F: FnOnce(&Ctx<'_>) -> Result<Value> + Send + 'static,
+        F: FnOnce(&Context<'_>) -> Result<Value> + Send + 'static,
     {
         let (store, web, hooks) = (self.store.clone(), self.web.clone(), self.hooks);
         let task = tokio::task::spawn_blocking(move || {
-            let ctx = Ctx {
+            let ctx = Context {
                 store: &store,
                 http: &web,
                 hooks,
