@@ -304,6 +304,7 @@ fn test_keep_tex_writes_the_source_for_external_errors_only() {
         },
         &path,
         "TEX",
+        false,
     );
     assert!(err.to_string().contains("line numbers refer to"), "{err}");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "TEX");
@@ -311,8 +312,32 @@ fn test_keep_tex_writes_the_source_for_external_errors_only() {
         Error::Usage("u".into()),
         &dir.path().join("other.tex"),
         "TEX",
+        false,
     );
     assert_eq!(other.to_string(), "u");
+}
+
+/// The permission bits of `path`.
+#[cfg(unix)]
+fn mode(path: &Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+#[cfg(unix)]
+#[test]
+fn test_render_with_contact_writes_owner_only_files() {
+    let (dir, store, loaded) = folder();
+    let written = render(&store, &loaded, &options("long", true)).unwrap();
+    assert_eq!(written, store.path("out/ada-example-long-contact.tex"));
+    assert_eq!(mode(&written), 0o600);
+    let kept = dir.path().join("kept.tex");
+    let failed = Error::External {
+        tool: "latexmk".into(),
+        message: "x".into(),
+    };
+    keep_tex(failed, &kept, "TEX", true);
+    assert_eq!(mode(&kept), 0o600);
 }
 
 #[test]

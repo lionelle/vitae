@@ -144,13 +144,15 @@ Its tools: `check`, `list_sections`, `describe_section` (an entry's fields),
 new OpenAlex works first), `pubs_sync`, `render` and `export`. Changes go
 through the same validation as the CLI and fire the same hooks; a hook's
 output comes back in the tool's result, since stdout carries the protocol.
-Nothing but `render` with `contact` reads `private.yml`.
+Nothing but `render` with `contact` reads `private.yml`, and `export` writes
+only a `.json` file inside the data folder.
 
 ## Rendering
 
-`render` builds through `latexmk -xelatex` in a temporary folder and writes
-`<data>/out/<your-name>-<template>.pdf`. `--contact` adds phone, email and address
-from `private.yml`, to a file of its own (`…-contact.pdf`), and fires no
+`render` builds through `latexmk -xelatex` in a temporary folder, with shell
+escape off, and writes `<data>/out/<your-name>-<template>.pdf`. `--contact`
+adds phone, email and address from `private.yml`, to a file of its own
+(`…-contact.pdf`, readable only by you, like `private.yml`), and fires no
 render hooks, which might publish it. Nothing else ever reads that file (but
 `init --from`, which copies it in).
 
@@ -162,7 +164,8 @@ render hooks, which might publish it. Nothing else ever reads that file (but
   it: a file with a built-in name replaces it (`cv.tex.j2` restyles both long and
   short), any other `NAME.tex.j2` becomes `vitae render NAME`.
 - Template syntax uses `((( value )))`, `((* block *))` and `((= comment =))` so it
-  never clashes with TeX. Every value is TeX-escaped for you.
+  never clashes with TeX. Every value is TeX-escaped for you, and link
+  targets are percent-encoded, so text from a web record cannot run TeX.
 - `vitae.toml`'s `[cv]` table sets `self_names` (bolded in author lists),
   `recent_years` and `order` (section order; the résumé keeps its own).
 

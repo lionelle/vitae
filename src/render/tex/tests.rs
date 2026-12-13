@@ -20,9 +20,26 @@ fn test_escape_every_special_character_and_brackets() {
 #[test]
 fn test_escape_url_keeps_url_characters() {
     assert_eq!(
-        escape_url("https://a.com/x_y?q=1%20#top"),
-        r"https://a.com/x_y?q=1\%20\#top"
+        escape_url("https://a.com/x_y?q=1%20&r=(2)#top"),
+        r"https://a.com/x_y?q=1\%20&r=(2)\#top"
     );
+}
+
+#[test]
+fn test_escape_url_encodes_whatever_tex_reads_specially() {
+    let cases = [
+        // `^^7d` is a closing brace to TeX: it would end `\href`'s argument.
+        (
+            r"https://a.com/^^7d^^5cinput",
+            r"https://a.com/\%5E\%5E7d\%5E\%5E5cinput",
+        ),
+        (r"https://a.com/{x}\y", r"https://a.com/\%7Bx\%7D\%5Cy"),
+        ("https://a.com/a b\u{b}\n", r"https://a.com/a\%20b\%0B\%0A"),
+        ("https://a.com/é", r"https://a.com/\%C3\%A9"),
+    ];
+    for (url, escaped) in cases {
+        assert_eq!(escape_url(url), escaped, "{url}");
+    }
 }
 
 #[test]

@@ -42,18 +42,19 @@ pub(crate) fn file_name(path: &Path) -> String {
         .map_or_default(|n| n.to_string_lossy().into_owned())
 }
 
-/// Writes `text` to `path` atomically (a synced temporary file renamed into
-/// place), creating folders as needed. A symlink is followed, the old
+/// Writes `contents` to `path` atomically (a synced temporary file renamed
+/// into place), creating folders as needed. A symlink is followed, the old
 /// file's permissions are kept, and a new file gets the usual mode, or an
 /// owner-only one when `private`. Does nothing when the file already holds
-/// `text`. Returns whether it changed.
+/// `contents`. Returns whether it changed.
 ///
 /// # Errors
 ///
 /// Returns an error when the file cannot be written.
-pub(crate) fn write_atomic(path: &Path, text: &str, private: bool) -> Result<bool> {
+pub(crate) fn write_atomic(path: &Path, contents: impl AsRef<[u8]>, private: bool) -> Result<bool> {
+    let contents = contents.as_ref();
     let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    if fs::read_to_string(&target).is_ok_and(|old| old == text) {
+    if fs::read(&target).is_ok_and(|old| old == contents) {
         return Ok(false);
     }
     let dir = match target.parent() {
@@ -62,7 +63,7 @@ pub(crate) fn write_atomic(path: &Path, text: &str, private: bool) -> Result<boo
     };
     fs::create_dir_all(&dir).map_err(|err| Error::io(&dir, err))?;
     let temp = temp_file(&dir, private).map_err(|err| Error::io(&dir, err))?;
-    fill(temp.as_file(), text, &target)?;
+    fill(temp.as_file(), contents, &target)?;
     temp.persist(&target)
         .map_err(|err| Error::io(&target, err.error))?;
     Ok(true)
@@ -83,14 +84,14 @@ fn temp_file(dir: &Path, private: bool) -> std::io::Result<tempfile::NamedTempFi
     builder.tempfile_in(dir)
 }
 
-/// Writes `text` into the temporary file `temp`, with the permissions of
-/// `target` if it exists, and syncs it to disk.
-fn fill(temp: &File, text: &str, target: &Path) -> Result<()> {
+/// Writes `contents` into the temporary file `temp`, with the permissions
+/// of `target` if it exists, and syncs it to disk.
+fn fill(temp: &File, contents: &[u8], target: &Path) -> Result<()> {
     let io = |err| Error::io(target, err);
     if let Ok(meta) = fs::metadata(target) {
         temp.set_permissions(meta.permissions()).map_err(io)?;
     }
-    std::io::Write::write_all(&mut &*temp, text.as_bytes()).map_err(io)?;
+    std::io::Write::write_all(&mut &*temp, contents).map_err(io)?;
     temp.sync_all().map_err(io)
 }
 

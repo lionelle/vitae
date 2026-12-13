@@ -131,7 +131,7 @@ pub fn encode_doi(doi: &str) -> String {
 
 /// `text` with every byte except ASCII letters, digits and `keep`
 /// percent-encoded.
-fn percent_encode(text: &str, keep: &[u8]) -> String {
+pub(crate) fn percent_encode(text: &str, keep: &[u8]) -> String {
     let mut out = String::with_capacity(text.len());
     for byte in text.bytes() {
         if byte.is_ascii_alphanumeric() || keep.contains(&byte) {

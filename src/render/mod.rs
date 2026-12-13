@@ -17,6 +17,7 @@ use std::process::Command;
 use minijinja::value::{Serde, Value};
 
 use crate::error::{Error, Result};
+use crate::fsutil::write_atomic;
 use crate::id;
 use crate::model::custom::{Form, check_name};
 use crate::store::{Loaded, Store};
@@ -142,21 +143,23 @@ pub fn render(store: &Store, loaded: &Loaded, options: &Options) -> Result<PathB
     let name = id::words(&loaded.cv.profile.name).join("-");
     let stem = format!("{name}-{}{contact}", options.template);
     let tex_path = out_dir.join(format!("{stem}.tex"));
+    // Whatever holds contact details is owner-only, like `private.yml`.
+    let private = options.contact;
     if options.tex_only {
-        std::fs::write(&tex_path, &tex).map_err(|err| Error::io(&tex_path, err))?;
+        write_atomic(&tex_path, &tex, private)?;
         return Ok(tex_path);
     }
     let pdf_path = out_dir.join(format!("{stem}.pdf"));
-    let built = build_pdf(LATEXMK, &tex).map_err(|err| keep_tex(err, &tex_path, &tex))?;
-    std::fs::write(&pdf_path, built).map_err(|err| Error::io(&pdf_path, err))?;
+    let built = build_pdf(LATEXMK, &tex).map_err(|err| keep_tex(err, &tex_path, &tex, private))?;
+    write_atomic(&pdf_path, built, private)?;
     Ok(pdf_path)
 }
 
-/// `err`, after writing `tex` to `path` and pointing the message at it, so
-/// the LaTeX line numbers mean something.
-fn keep_tex(err: Error, path: &Path, tex: &str) -> Error {
+/// `err`, after writing `tex` to `path` (owner-only when `private`) and
+/// pointing the message at it, so the LaTeX line numbers mean something.
+fn keep_tex(err: Error, path: &Path, tex: &str, private: bool) -> Error {
     match err {
-        Error::External { tool, message } if std::fs::write(path, tex).is_ok() => {
+        Error::External { tool, message } if write_atomic(path, tex, private).is_ok() => {
             let message = format!("{message}\n(line numbers refer to {})", path.display());
             Error::External { tool, message }
         }
@@ -173,6 +176,8 @@ fn build_pdf(program: &str, tex: &str) -> Result<Vec<u8>> {
     let output = Command::new(program)
         .args([
             "-xelatex",
+            // A CV never needs to run programs; nothing in one may.
+            "-no-shell-escape",
             "-interaction=nonstopmode",
             "-halt-on-error",
             "-file-line-error",

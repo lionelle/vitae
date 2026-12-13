@@ -101,6 +101,28 @@ fn test_special_characters_compile() {
     }
 }
 
+/// A link that, unescaped, ends `\href`'s argument early (TeX reads `^^7d`
+/// as `}`) and then inputs a file that does not exist, failing the build.
+const BREAKOUT: &str = "^^7d^^5cinput^^7b/no-such-vitae-file^^7d";
+
+#[test]
+#[ignore = "needs latexmk and xelatex"]
+fn test_links_from_records_cannot_run_tex() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("cv");
+    vitae(&data, &["init", "--name", "Ada Example"]);
+    let profile = format!("name: Ada Example\nwebsite: 'https://example.org/{BREAKOUT}'\n");
+    std::fs::write(data.join("profile.yml"), profile).unwrap();
+    let paper = format!(
+        "@article{{x, title={{T}}, author={{Ada Example}}, journal={{J}}, year={{2024}}, \
+         doi={{10.5555/{BREAKOUT}}}, url={{https://example.org/{BREAKOUT}}}}}\n"
+    );
+    std::fs::write(data.join("publications.bib"), paper).unwrap();
+    for template in ["long", "short", "resume"] {
+        vitae(&data, &["render", template]);
+    }
+}
+
 /// The `.bib` text vitae writes for new papers: doi.org's BibTeX, tidied,
 /// then an entry built from a service's record with TeX's special
 /// characters in it, after the academic sample's hand-written entries.

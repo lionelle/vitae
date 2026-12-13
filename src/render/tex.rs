@@ -53,16 +53,21 @@ pub fn escape(text: &str) -> String {
     out
 }
 
-/// A URL made safe inside `\href{…}`.
+/// The characters a link target keeps as they are: those URLs are made of,
+/// less every one TeX reads specially inside `\href{…}`. `%` and `#` stay
+/// and are escaped after.
+const URL_KEEPS: &[u8] = b"-._~:/?[]@!$&'()*+,;=%#";
+
+/// A URL made safe inside `\href{…}`: everything but [`URL_KEEPS`] is
+/// percent-encoded, then `%` and `#` are escaped as hyperref reads them.
+/// Braces, backslashes and `^` must never reach TeX here: it reads `^^7d`
+/// as a closing brace, which would end the argument early and run what
+/// follows, so a link from a web record could read local files into the
+/// PDF.
 fn escape_url(url: &str) -> String {
-    let mut out = String::with_capacity(url.len());
-    for c in url.chars() {
-        if matches!(c, '%' | '#' | '\\' | '{' | '}') {
-            out.push('\\');
-        }
-        out.push(c);
-    }
-    out
+    crate::fetch::percent_encode(url, URL_KEEPS)
+        .replace('%', r"\%")
+        .replace('#', r"\#")
 }
 
 /// One span as TeX. Awards use `\award{…}`, which every template defines.

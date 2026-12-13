@@ -507,3 +507,19 @@ fn test_export_refuses_other_files() {
         "{\"mine\": true}"
     );
 }
+
+#[test]
+fn test_export_refuses_paths_outside_the_folder() {
+    let (dir, store) = folder();
+    let elsewhere = dir.path().parent().unwrap().join("vitae-escaped.json");
+    for to in [
+        elsewhere.clone(),
+        PathBuf::from("../vitae-escaped.json"),
+        PathBuf::from("public/../../vitae-escaped.json"),
+    ] {
+        let request = ExportRequest { to: Some(to) };
+        let err = call(&store, |ctx| export(ctx, &request)).unwrap_err();
+        assert!(err.to_string().contains("outside the data folder"), "{err}");
+    }
+    assert!(!elsewhere.exists());
+}

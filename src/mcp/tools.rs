@@ -4,7 +4,7 @@
 //! (so the same validation), then fires the hooks and returns their runs.
 //! Every result is a JSON object, as MCP's structured content must be.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -490,10 +490,20 @@ pub fn export(ctx: &Context<'_>, request: &ExportRequest) -> Result<Value> {
     Ok(json!({"file": path, "changed": changed, "hooks": hooks, "hooks_error": hooks_error}))
 }
 
-/// Where an export asked for at `to` may go: relative to the data folder,
-/// a `.json` file, and either missing or an earlier vitae export, so a
-/// tool call cannot replace an unrelated file.
+/// Where an export asked for at `to` may go: inside the data folder (a
+/// relative path, never through `..`), a `.json` file, and either missing
+/// or an earlier vitae export, so a tool call cannot write elsewhere or
+/// replace an unrelated file.
 fn export_target(store: &Store, to: &Path) -> Result<PathBuf> {
+    let inside = to
+        .components()
+        .all(|part| matches!(part, Component::Normal(_) | Component::CurDir));
+    if !inside {
+        return Err(Error::Usage(format!(
+            "export: {} is outside the data folder; give a path inside it",
+            to.display()
+        )));
+    }
     let path = store.dir().join(to);
     if path.extension().is_none_or(|ext| ext != "json") {
         return Err(Error::Usage(format!(
