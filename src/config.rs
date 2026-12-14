@@ -10,6 +10,7 @@ use crate::error::{Error, Result};
 use crate::fsutil::read_optional;
 use crate::model::{Cv, Section};
 use crate::problem::{Checker, Problem};
+use crate::style::StyleSettings;
 
 /// The settings file inside the data folder.
 pub const SETTINGS_FILE: &str = "vitae.toml";
@@ -34,6 +35,30 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 # user-defined section not listed goes after its `after:`, else at the end.
 # order = ["education", "employment", "teaching", "publications",
 #          "presentations", "advising", "grants", "service"]
+
+[style]
+# How the CVs look: "plain" (black and white, the default) or "fancy" (a
+# band across the top of the first page, the name and headline on one
+# colour and the contact details on another, and a mark of colour on each
+# section title).
+# look = "fancy"
+
+# The colours to start from: ink (near-black and slate, the default),
+# harbor (navy and steel blue), forest (deep green and sage), plum
+# (aubergine and mauve), ember (charcoal and amber) or crimson (deep red
+# and grey).
+# palette = "harbor"
+
+# Any colour of your own, as six hex digits, over the palette's. The plain
+# look uses accent and muted only. (These are harbor's colours.)
+# [style.colors]
+# name = "1B2A41"          # behind the name and headline
+# name_text = "FFFFFF"     # the name and headline
+# contact = "2E5E82"       # behind the contact details
+# contact_text = "FFFFFF"  # the contact details
+# accent = "1B2A41"        # section titles, links and award labels
+# highlight = "2E5E82"     # the mark and rule on section titles
+# muted = "5A6270"         # dates, numbers and the footer
 
 [openalex]
 # Sent with OpenAlex requests (`vitae pubs import`). Without an API key,
@@ -131,6 +156,9 @@ pub struct Settings {
     /// OpenAlex requests.
     #[serde(default)]
     pub openalex: OpenAlexSettings,
+    /// How the CVs look.
+    #[serde(default)]
+    pub style: StyleSettings,
     /// Commands to run after changes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hooks: Vec<Hook>,
@@ -352,6 +380,25 @@ mod tests {
         let settings: Settings = toml::from_str(SETTINGS_TEMPLATE).unwrap();
         assert_eq!(settings, Settings::default());
         assert_eq!(settings.cv.recent_years, 5);
+    }
+
+    #[test]
+    fn test_settings_template_style_example_is_fancy_harbor() {
+        // Uncomment the template's keys (lines like `# key = …`, `# [table]`).
+        let start = SETTINGS_TEMPLATE.find("[style]").unwrap();
+        let end = SETTINGS_TEMPLATE.find("[openalex]").unwrap();
+        let uncommented: String = SETTINGS_TEMPLATE[start..end]
+            .lines()
+            .map(|line| match line.strip_prefix("# ") {
+                Some(key) if key.contains(" = ") || key.starts_with('[') => key,
+                _ => line,
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let settings: Settings = toml::from_str(&uncommented).unwrap();
+        let style = settings.style.resolve();
+        assert_eq!(style.look, crate::style::Look::Fancy);
+        assert_eq!(style.colors, crate::style::Palette::Harbor.colors());
     }
 
     #[test]

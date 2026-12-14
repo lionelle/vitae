@@ -11,6 +11,7 @@ use crate::model::custom::{CustomEntry, CustomSection, Form, Layout};
 use crate::model::profile::Degree;
 use crate::model::{Course, Cv, Entry, Private, Publication, Section};
 use crate::rich::Rich;
+use crate::style::Style;
 
 /// Built-in sections in academic CV order.
 const ACADEMIC_ORDER: [&str; 8] = [
@@ -53,6 +54,8 @@ pub struct Inputs<'a> {
 pub struct Document {
     /// `long`, `short` or `resume`.
     pub form: Form,
+    /// The look and its colours, from `[style]` in `vitae.toml`.
+    pub style: Style,
     /// Who it is about.
     pub person: Person,
     /// The sections, in order, empty ones left out.
@@ -78,7 +81,12 @@ pub struct Person {
     pub orcid: Option<Link>,
     /// Phone, email, address: only with `--contact`.
     pub contact: Option<Private>,
-    /// Location, phone, email and website on one line (résumé).
+    /// The contact details this form shows, one to a line, linked where a
+    /// link makes sense: phone, email and address (only with `--contact`),
+    /// website and ORCID in the CVs; location, phone, email (only with
+    /// `--contact`) and website in the résumé.
+    pub contact_lines: Vec<Rich>,
+    /// The same on one line (the plain résumé's header).
     pub contact_line: Rich,
 }
 
@@ -252,6 +260,7 @@ pub fn document(inputs: &Inputs<'_>) -> Document {
         .collect();
     Document {
         form: inputs.form,
+        style: inputs.settings.style.resolve(),
         person: person(inputs),
         sections,
     }
@@ -345,6 +354,15 @@ fn try_place(
 /// The header.
 fn person(inputs: &Inputs<'_>) -> Person {
     let profile = &inputs.cv.profile;
+    let website = profile.website.as_ref().map(|url| Link {
+        label: strip_scheme(url),
+        url: url.clone(),
+    });
+    let orcid = profile.orcid.as_ref().map(|id| Link {
+        label: format!("ORCID {id}"),
+        url: format!("https://orcid.org/{id}"),
+    });
+    let lines = contact_lines(inputs, website.as_ref(), orcid.as_ref());
     Person {
         name: profile.name.clone(),
         suffix: profile.suffix.clone(),
@@ -354,23 +372,18 @@ fn person(inputs: &Inputs<'_>) -> Person {
             .clone()
             .filter(|_| inputs.form == Form::Resume),
         location: profile.location.clone(),
-        website: profile.website.as_ref().map(|url| Link {
-            label: strip_scheme(url),
-            url: url.clone(),
-        }),
-        orcid: profile.orcid.as_ref().map(|id| Link {
-            label: format!("ORCID {id}"),
-            url: format!("https://orcid.org/{id}"),
-        }),
+        website,
+        orcid,
         contact: inputs.private.cloned(),
-        contact_line: contact_line(inputs),
+        contact_line: contact_line(&lines),
+        contact_lines: lines,
     }
 }
 
-/// Location, phone, email and website, separated, with links where they go.
-fn contact_line(inputs: &Inputs<'_>) -> Rich {
+/// The contact lines on one line, separated.
+fn contact_line(lines: &[Rich]) -> Rich {
     let mut line = Rich::default();
-    for (i, item) in contact_items(inputs).iter().enumerate() {
+    for (i, item) in lines.iter().enumerate() {
         if i > 0 {
             line.plain(CONTACT_SEPARATOR);
         }
@@ -379,38 +392,43 @@ fn contact_line(inputs: &Inputs<'_>) -> Rich {
     line
 }
 
-/// The contact line's items, each with a link where one makes sense.
-fn contact_items(inputs: &Inputs<'_>) -> Vec<Rich> {
-    let profile = &inputs.cv.profile;
+/// The contact details this form shows, one to a line (see
+/// [`Person::contact_lines`]). Phone, email and address come from
+/// `private.yml`, so only with `--contact`.
+fn contact_lines(inputs: &Inputs<'_>, website: Option<&Link>, orcid: Option<&Link>) -> Vec<Rich> {
     let private = inputs.private;
-    let texts = [
-        profile.location.as_ref(),
-        private.and_then(|p| p.phone.as_ref()),
-    ];
-    let mut items: Vec<Rich> = texts
-        .into_iter()
-        .flatten()
-        .map(|text| {
-            let mut rich = Rich::default();
-            rich.plain(text);
-            rich
-        })
-        .collect();
-    let links = [
-        private
-            .and_then(|p| p.email.as_ref())
-            .map(|e| (e.clone(), format!("mailto:{e}"))),
-        profile
-            .website
-            .as_ref()
-            .map(|url| (strip_scheme(url), url.clone())),
-    ];
-    for (label, url) in links.into_iter().flatten() {
-        let mut rich = Rich::default();
-        rich.link(&label, &url);
-        items.push(rich);
-    }
-    items
+    let cv = inputs.form != Form::Resume;
+    let location = inputs.cv.profile.location.as_deref().filter(|_| !cv);
+    let phone = private.and_then(|p| p.phone.as_deref());
+    let email = private.and_then(|p| p.email.as_ref()).map(|e| Link {
+        label: e.clone(),
+        url: format!("mailto:{e}"),
+    });
+    let address = private.filter(|_| cv).map_or(&[][..], |p| &p.address);
+    let mut lines: Vec<Rich> = location.into_iter().chain(phone).map(text_line).collect();
+    lines.extend(email.as_ref().map(link_line));
+    lines.extend(address.iter().map(|line| text_line(line)));
+    lines.extend(
+        website
+            .into_iter()
+            .chain(orcid.filter(|_| cv))
+            .map(link_line),
+    );
+    lines
+}
+
+/// `text` as a line of styled text.
+fn text_line(text: &str) -> Rich {
+    let mut rich = Rich::default();
+    rich.plain(text);
+    rich
+}
+
+/// `link` as a line of styled text.
+fn link_line(link: &Link) -> Rich {
+    let mut rich = Rich::default();
+    rich.link(&link.label, &link.url);
+    rich
 }
 
 /// The lines under the name: `headline` if set, else current roles.

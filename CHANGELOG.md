@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Styles: `[style]` in `vitae.toml` picks a look, `plain` (the default,
+  unchanged) or `fancy` (a band across the top of the first page, the name
+  and headline on one colour and the contact details on another, with a
+  mark of colour on every section title), and a palette: ink, harbor,
+  forest, plum, ember or crimson. `[style.colors]` replaces any of the
+  seven colours. Templates see it as `doc.style`.
 - A render with contact details writes a file of its own (`…-contact.pdf`)
   and fires no render hooks, so a hook cannot publish it by mistake.
 - `vitae mcp`: an MCP server over stdio (rmcp) with tools to check, list,

@@ -20,3 +20,58 @@
 \end{itemize}
 ((* endif *))
 ((* endmacro *))
+((= `items` (styled text) as the rows of a right-aligned tabular: the
+    contact details, in the plain header and the fancy band. =))
+((* macro lines(items) -*))
+((* for line in items *))((( line | rich )))((* if not loop.last *)) \\((* endif *))((* endfor *))
+((*- endmacro *))
+((= The fancy look's preamble, after hyperref and titlesec: colours `c`
+    (doc.style.colors); \band{name}{contact rows}; section titles with a
+    mark in the highlight colour; and a strip of the name's colour along the
+    top of every later page.
+    \band runs across the top of the first page out to the paper's edges,
+    the name on one colour and the contact rows (from `lines`) on another,
+    or the name alone across the page when there are none. It must come
+    first after \begin{document}: it climbs back over the top margin, plus
+    2pt so no hairline of paper shows. It reads the margins when used, and
+    the contact block is as wide as its longest row (at least 36% of the
+    page, at most 60%), so nothing runs over. A cell's end strips glue, so
+    the padding under each block is a kern. The section rule keeps its
+    \nobreak after \color, as the templates' page-break rules ask. =))
+((* macro fancy(c) *))
+\usepackage{colortbl}
+\definecolor{namebg}{HTML}{((( c.name )))}
+\definecolor{nametext}{HTML}{((( c.name_text )))}
+\colorlet{namesoft}{nametext!80!namebg}
+\definecolor{contactbg}{HTML}{((( c.contact )))}
+\definecolor{contacttext}{HTML}{((( c.contact_text )))}
+\definecolor{highlight}{HTML}{((( c.highlight )))}
+\newlength{\bandside}
+\newlength{\bandend}
+\newlength{\bandpad}
+\newlength{\bandright}
+\newcommand{\bandcell}[1]{\vspace*{1.4em}#1\par\kern1.3em}
+\newcommand{\bandrows}[1]{\begin{tabular}{@{}r@{}}#1\end{tabular}}
+\newcommand{\band}[2]{\par
+  \setlength{\bandside}{\dimexpr1in+\hoffset+\oddsidemargin\relax}%
+  \setlength{\bandend}{\dimexpr\paperwidth-\textwidth-\bandside\relax}%
+  \setlength{\bandpad}{1.3em}%
+  \vspace*{-\dimexpr\topskip+1in+\voffset+\topmargin+\headheight+\headsep+2pt\relax}%
+  {\setlength{\tabcolsep}{0pt}\hypersetup{urlcolor=contacttext}%
+  \noindent\makebox[\textwidth][l]{\hspace*{-\bandside}%
+  \if\relax\detokenize{#2}\relax
+    \begin{tabular}{@{\hspace{\bandside}}>{\columncolor{namebg}[\bandside][\bandend]}m{\textwidth}@{\hspace{\bandend}}}
+    \bandcell{\raggedright\color{nametext}#1}
+    \end{tabular}%
+  \else
+    \settowidth{\bandright}{\small\bandrows{#2}}%
+    \setlength{\bandright}{\dimexpr\bandright+\bandpad+\bandend\relax}%
+    \ifdim\bandright<0.36\paperwidth \setlength{\bandright}{0.36\paperwidth}\fi
+    \ifdim\bandright>0.6\paperwidth \setlength{\bandright}{0.6\paperwidth}\fi
+    \begin{tabular}{@{\hspace{\bandside}}>{\columncolor{namebg}[\bandside][\bandpad]}m{\dimexpr\paperwidth-\bandright-\bandside-\bandpad\relax}@{\hspace{2\bandpad}}>{\columncolor{contactbg}[\bandpad][\bandend]}m{\dimexpr\bandright-\bandpad-\bandend\relax}@{\hspace{\bandend}}}
+    \bandcell{\raggedright\color{nametext}#1} & \bandcell{\raggedleft\small\color{contacttext}\bandrows{#2}}
+    \end{tabular}%
+  \fi}}\par}
+\titleformat{\section}{\bfseries\large}{}{0pt}{{\color{highlight}\rule[-0.1em]{0.3em}{0.92em}}\hspace{0.5em}\color{accent}\MakeUppercase}[{\vspace{-0.2em}\color{highlight!45}\nobreak\titlerule[0.8pt]}]
+\AddToHook{shipout/background}{\ifnum\value{page}>1 \put(0,-3){\color{namebg}\rule{\paperwidth}{3pt}}\fi}
+((* endmacro *))

@@ -92,6 +92,8 @@ goes through the same validation and fires the same hooks.
 - `src/error.rs`, `src/problem.rs` — the error type; per-file problems and
   the `Checker` every section's check uses.
 - `src/config.rs` — data-folder resolution and `vitae.toml`.
+- `src/style.rs` — `[style]`: the look (`plain`, `fancy`), palettes and
+  colours, settled into `doc.style` for the templates.
 - `src/date.rs`, `src/id.rs` — the one `Date` type; entry ids and slugs.
 - `src/model/` — one file per section; `custom.rs` (user-defined sections),
   `section.rs` (names and aliases), `private.rs`, `bib.rs` (reading and

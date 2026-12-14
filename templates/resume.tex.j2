@@ -1,15 +1,15 @@
-((= One-page résumé. Rendered by vitae with `doc` (see src/render/model.rs):
+((= One-page résumé. Rendered by vitae with `doc` (see src/render/view.rs):
     experience, user-defined sections marked `forms: [resume]`, education.
     Delimiters: see src/render/tex.rs. =))
-((* from "macros.tex.j2" import bullets *))
+((* from "macros.tex.j2" import bullets, fancy, lines *))
 \documentclass[10pt]{article}
 \usepackage[letterpaper, margin=0.7in]{geometry}
 \usepackage{fontspec}
 ((= Libertinus when installed; otherwise fontspec's default, Latin Modern. =))
 \IfFontExistsTF{Libertinus Serif}{\setmainfont{Libertinus Serif}}{}
 \usepackage{xcolor}
-\definecolor{accent}{HTML}{1F2A33}
-\definecolor{muted}{HTML}{555555}
+\definecolor{accent}{HTML}{((( doc.style.colors.accent )))}
+\definecolor{muted}{HTML}{((( doc.style.colors.muted )))}
 \usepackage[colorlinks=true, urlcolor=accent]{hyperref}
 ((= Page breaks: a heading never ends a page, and a page never starts or
     ends with one line of a paragraph. Keep these if you restyle.
@@ -31,7 +31,11 @@
 \usepackage{enumitem}
 \setlist[itemize]{leftmargin=1.3em, itemsep=0.05em, topsep=0.15em, parsep=0pt, partopsep=0pt, beginpenalty=10000}
 \usepackage{titlesec}
+((* if doc.style.look == "fancy" *))
+((( fancy(doc.style.colors) )))
+((* else *))
 \titleformat{\section}{\color{accent}\scshape\large}{}{0pt}{}[{\vspace{-0.2em}\color{accent}\nobreak\titlerule[0.5pt]}]
+((* endif *))
 \titlespacing*{\section}{0pt}{0.9em}{0.45em}
 \usepackage{tabularx}
 \pagestyle{empty}
@@ -45,6 +49,13 @@
 
 \begin{document}
 
+((* if doc.style.look == "fancy" *))
+\band{{\fontsize{24}{28}\selectfont\bfseries ((( doc.person.name )))}
+((* for line in doc.person.headline *))
+\par\vspace{0.2em}{\large\color{namesoft}((( line )))}
+((* endfor *))
+}{((( lines(doc.person.contact_lines) )))}
+((* else *))
 \begin{center}
 {\fontsize{24}{28}\selectfont\color{accent}((( doc.person.name )))}\par\vspace{0.25em}
 ((* for line in doc.person.headline *))
@@ -54,6 +65,7 @@
 {\small\color{muted}((( doc.person.contact_line | rich )))}
 ((* endif *))
 \end{center}
+((* endif *))
 
 ((* if doc.person.summary *))
 \section{Summary}

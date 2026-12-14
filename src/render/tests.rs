@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::model::Private;
+use crate::style::Look;
 
 /// A data folder imported from the made-up fixture, with its store.
 fn folder() -> (tempfile::TempDir, Store, Loaded) {
@@ -63,18 +64,61 @@ fn test_to_tex_escapes_data_and_formats_citations() {
 
 #[test]
 fn test_contact_details_appear_only_with_contact() {
-    let (_dir, store, loaded) = folder();
+    let (_dir, store, mut loaded) = folder();
     let private: Private = store.load_private().unwrap().unwrap();
-    for template in ["long", "short", "resume"] {
-        let without = to_tex(&store, &loaded, &options(template, false)).unwrap();
-        for value in private.values() {
-            assert!(
-                !without.contains(&tex::escape(value)),
-                "{template} leaked {value}"
-            );
+    for look in [Look::Plain, Look::Fancy] {
+        loaded.settings.style.look = look;
+        for template in ["long", "short", "resume"] {
+            let without = to_tex(&store, &loaded, &options(template, false)).unwrap();
+            for value in private.values() {
+                let leaked = without.contains(&tex::escape(value));
+                assert!(!leaked, "{template} ({look:?}) leaked {value}");
+            }
+            let with = to_tex(&store, &loaded, &options(template, true)).unwrap();
+            assert!(with.contains("ada@example.com"), "{template} without email");
         }
-        let with = to_tex(&store, &loaded, &options(template, true)).unwrap();
-        assert!(with.contains("ada@example.com"), "{template} without email");
+    }
+}
+
+/// The plain look's section title, as it was before styles.
+const PLAIN_TITLE: &str = r"\titleformat{\section}{\color{accent}\bfseries\large}{}{0pt}{\MakeUppercase}[{\vspace{-0.2em}\color{accent}\nobreak\titlerule[0.6pt]}]";
+
+#[test]
+fn test_to_tex_plain_look_is_unchanged_and_takes_a_palette() {
+    let (_dir, store, mut loaded) = folder();
+    let plain = to_tex(&store, &loaded, &options("long", true)).unwrap();
+    assert!(plain.contains(PLAIN_TITLE));
+    assert!(plain.contains(r"\definecolor{accent}{HTML}{1F2A33}"));
+    for fancy_only in [r"\band{", "colortbl", "shipout/background"] {
+        assert!(!plain.contains(fancy_only), "{fancy_only}");
+    }
+    loaded.settings.style.palette = crate::style::Palette::Crimson;
+    let red = to_tex(&store, &loaded, &options("long", true)).unwrap();
+    assert!(red.contains(PLAIN_TITLE) && !red.contains(r"\band{"));
+    assert!(red.contains(r"\definecolor{accent}{HTML}{7A1F2B}"));
+}
+
+#[test]
+fn test_to_tex_fancy_look_draws_the_band_in_the_chosen_colours() {
+    let (_dir, store, mut loaded) = folder();
+    let style = "look = \"fancy\"\npalette = \"crimson\"\n[colors]\naccent = \"123456\"\n";
+    loaded.settings.style = toml::from_str(style).unwrap();
+    for template in ["long", "short", "resume"] {
+        let tex = to_tex(&store, &loaded, &options(template, true)).unwrap();
+        assert!(
+            tex.contains(r"\definecolor{namebg}{HTML}{7A1F2B}"),
+            "{template}"
+        );
+        assert!(
+            tex.contains(r"\definecolor{accent}{HTML}{123456}"),
+            "{template}"
+        );
+        let start = tex.find(r"\band{").unwrap();
+        let band = &tex[start..tex.find(r"\section{").unwrap()];
+        assert!(
+            band.contains("ada@example.com"),
+            "{template}: no email in the band"
+        );
     }
 }
 

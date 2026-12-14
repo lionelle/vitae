@@ -55,9 +55,16 @@ fn test_fixture_renders_with_every_template() {
     let data = dir.path().join("cv");
     let fixture = project("tests/fixtures/website");
     vitae(&data, &["init", "--from", fixture.to_str().unwrap()]);
-    for template in ["long", "short", "resume"] {
-        vitae(&data, &["render", template, "--contact"]);
-        assert_pdf(&data.join(format!("out/ada-example-{template}-contact.pdf")));
+    for look in ["plain", "fancy"] {
+        save(
+            &data,
+            "vitae.toml",
+            &format!("[style]\nlook = \"{look}\"\n"),
+        );
+        for template in ["long", "short", "resume"] {
+            vitae(&data, &["render", template, "--contact"]);
+            assert_pdf(&data.join(format!("out/ada-example-{template}-contact.pdf")));
+        }
     }
 }
 
@@ -183,7 +190,9 @@ const LONG: &str = "with a name long enough to wrap onto a second line of the pa
 /// it down, a line at a time. Which kinds land at the foot of a page depends
 /// on the fonts.
 fn crowded(data: &Path, lead: usize) {
-    let profile = "name: Ada Example\nteaching_summary: Opening note on teaching.\n";
+    // A website and ORCID fill the fancy look's band, as most CVs do.
+    let profile = "name: Ada Example\nwebsite: https://ada.example.com\n\
+                   orcid: 0000-0000-0000-0000\nteaching_summary: Opening note on teaching.\n";
     save(data, "profile.yml", profile);
     let first = format!(
         "- title: First Role\n  org: First Org\n  start: 2000\n  bullets:\n{}",
@@ -430,10 +439,18 @@ fn test_page_breaks_leave_no_heading_line_or_bullet_alone() {
     let data = dir.path().join("cv");
     vitae(&data, &["init", "--name", "Ada Example"]);
     let mut stranded = Vec::new();
-    for lead in 1..=8 {
-        crowded(&data, lead);
-        for template in ["long", "resume"] {
-            stranded.extend(strands(&data, template, lead));
+    for look in ["plain", "fancy"] {
+        save(
+            &data,
+            "vitae.toml",
+            &format!("[style]\nlook = \"{look}\"\n"),
+        );
+        for lead in 1..=8 {
+            crowded(&data, lead);
+            for template in ["long", "resume"] {
+                let found = strands(&data, template, lead);
+                stranded.extend(found.into_iter().map(|at| format!("{look}: {at}")));
+            }
         }
     }
     assert!(

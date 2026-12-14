@@ -207,6 +207,62 @@ fn test_short_override_forces_entries_in_and_out() {
     assert_eq!(positions[0].title, "Instructor");
 }
 
+/// `doc`'s contact lines, as plain text.
+fn contact_lines(doc: &Document) -> Vec<String> {
+    doc.person
+        .contact_lines
+        .iter()
+        .map(Rich::to_plain)
+        .collect()
+}
+
+/// The ORCID line of the fixture.
+const ORCID: &str = "ORCID 0000-0000-0000-0000";
+
+/// The fixture with a location, and contact details for `--contact`.
+fn contactable() -> (Cv, Private) {
+    let mut cv = cv();
+    cv.profile.location = Some("Springfield".into());
+    let private = Private {
+        phone: Some("555-0100".into()),
+        email: Some("ada@example.com".into()),
+        address: vec!["1 Main St".into(), "Springfield".into()],
+    };
+    (cv, private)
+}
+
+#[test]
+fn test_contact_lines_without_contact_are_public_only() {
+    let (cv, _) = contactable();
+    let long = doc_with(&cv, &Settings::default(), Form::Long, None);
+    assert_eq!(contact_lines(&long), ["ada.example.com", ORCID]);
+    let resume = doc_with(&cv, &Settings::default(), Form::Resume, None);
+    assert_eq!(contact_lines(&resume), ["Springfield", "ada.example.com"]);
+}
+
+#[test]
+fn test_contact_lines_with_contact_per_form() {
+    let (cv, private) = contactable();
+    let short = doc_with(&cv, &Settings::default(), Form::Short, Some(&private));
+    let want = [
+        "555-0100",
+        "ada@example.com",
+        "1 Main St",
+        "Springfield",
+        "ada.example.com",
+        ORCID,
+    ];
+    assert_eq!(contact_lines(&short), want);
+    let resume = doc_with(&cv, &Settings::default(), Form::Resume, Some(&private));
+    let want = [
+        "Springfield",
+        "555-0100",
+        "ada@example.com",
+        "ada.example.com",
+    ];
+    assert_eq!(contact_lines(&resume), want);
+}
+
 #[test]
 fn test_resume_form_order_and_contents() {
     let mut cv = cv();

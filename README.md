@@ -178,6 +178,41 @@ render hooks, which might publish it. Nothing else ever reads that file (but
 - `vitae.toml`'s `[cv]` table sets `self_names` (bolded in author lists),
   `recent_years` and `order` (section order; the résumé keeps its own).
 
+### Styles
+
+`[style]` in `vitae.toml` sets how every CV looks:
+
+```toml
+[style]
+look = "fancy"        # "plain" (the default) or "fancy"
+palette = "crimson"   # ink (the default), harbor, forest, plum, ember, crimson
+
+[style.colors]        # optional: any colour, as six hex digits
+highlight = "B22234"
+```
+
+- **plain**: black and white; `accent` on section titles, links and award
+  labels, `muted` grey on dates, numbers and the footer.
+- **fancy**: a band across the top of the first page, out to the paper's
+  edges: your name and headline on one colour, your contact details on
+  another (the name alone across the page when there are none to show).
+  Each section title gets a mark of colour, a tinted rule and bold capitals
+  (the résumé's small capitals too), and a thin strip of the name's colour
+  runs along the top of later pages. The rest stays black and white.
+- **Palettes**: ink (near-black and slate), harbor (navy and steel blue),
+  forest (deep green and sage), plum (aubergine and mauve), ember (charcoal
+  and amber) and crimson (deep red and grey).
+- **`[style.colors]`** replaces any of the palette's colours: `name` and
+  `name_text` (the name block and its text), `contact` and `contact_text`
+  (the contact block and its text), `accent` (section titles, links, award
+  labels), `highlight` (the marks and rules on section titles) and `muted`
+  (dates, numbers, the footer). The plain look uses `accent` and `muted`
+  only, so `look = "plain"` with a palette gives the plain layout in that
+  palette's colours.
+- A `cv.tex.j2`, `resume.tex.j2` or `macros.tex.j2` you copied into
+  `<data>/templates/` before styles existed ignores `[style]` (and the fancy
+  look fails on it): copy it again and redo your changes.
+
 ## License
 
 MIT

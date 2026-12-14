@@ -154,13 +154,18 @@ fn tex(data: &Path, template: &str, extra: &[&str]) -> String {
 #[test]
 fn test_render_holds_contact_details_only_with_contact() {
     let dir = folder();
-    for template in ["long", "short", "resume"] {
-        assert_private(&tex(dir.path(), template, &[]), template);
-        let with = tex(dir.path(), template, &["--contact"]);
-        let [phone, ..] = SENTINELS;
-        assert!(
-            with.contains(phone),
-            "--contact left the phone out of {template}"
-        );
+    for look in ["plain", "fancy"] {
+        let settings = format!("[style]\nlook = \"{look}\"\n");
+        std::fs::write(dir.path().join("vitae.toml"), settings).unwrap();
+        for template in ["long", "short", "resume"] {
+            let what = format!("{template} ({look})");
+            assert_private(&tex(dir.path(), template, &[]), &what);
+            let with = tex(dir.path(), template, &["--contact"]);
+            let [phone, ..] = SENTINELS;
+            assert!(
+                with.contains(phone),
+                "--contact left the phone out of {what}"
+            );
+        }
     }
 }
