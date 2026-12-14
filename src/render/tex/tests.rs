@@ -21,7 +21,7 @@ fn test_escape_every_special_character_and_brackets() {
 fn test_escape_url_keeps_url_characters() {
     assert_eq!(
         escape_url("https://a.com/x_y?q=1%20&r=(2)#top"),
-        r"https://a.com/x_y?q=1\%20&r=(2)\#top"
+        r"https://a.com/x_y?q=1\%20\&r=(2)\#top"
     );
 }
 

@@ -97,6 +97,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- A `&` in a link target is escaped for TeX, so a link with a query string
+  (`?a=1&b=2`) no longer breaks the build where it sits in a table cell
+  (the plain header's website).
 - Author lists bold nobody by default, in the CVs and the export: only the
   names `[cv] self_names` lists are bolded (before, an empty `self_names`
   meant the profile's name). Set `self_names = ["Your Name"]` to keep the
