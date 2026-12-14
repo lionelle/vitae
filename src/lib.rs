@@ -54,8 +54,8 @@
 //! # Shared pieces
 //!
 //! [`error`] (the error type, and the binary's exit codes), [`date`] (the
-//! one `Date`), [`id`] (entry ids and slugs), and [`query`] (`vitae list`
-//! and the MCP `query` tool).
+//! one `Date`), [`id`] (entry ids and slugs), [`link`] (what a link may
+//! be), and [`query`] (`vitae list` and the MCP `query` tool).
 //!
 //! # These pages
 //!
@@ -77,10 +77,12 @@ pub mod id;
 pub mod import;
 pub mod init;
 mod latex;
+pub mod link;
 #[cfg(feature = "mcp")]
 pub mod mcp;
 pub mod model;
 pub mod problem;
+mod process;
 pub mod prompt;
 pub mod pubs;
 pub mod query;

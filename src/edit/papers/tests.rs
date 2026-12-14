@@ -1,7 +1,7 @@
 //! Tests for adding and changing `.bib` entries, spliced into the file as text:
 //! keys, kinds, values and the entries left alone.
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::*;
 use crate::edit::fields::object;
@@ -222,4 +222,49 @@ fn test_schema_lists_the_kind_and_every_field() {
     );
     let asked = FIELDS.iter().filter(|f| f.asked).count();
     assert_eq!(asked, 9, "vitae add asks for the first nine");
+}
+
+/// What could end an entry early, set on `field`, and why it is refused.
+fn attacks() -> [(&'static str, Value, &'static str); 5] {
+    let preamble = "@preamble{\"\\input /etc/hostname\"}";
+    [
+        (
+            "key",
+            json!(format!("x,title={{A}}}}\n{preamble}\n@misc{{y")),
+            "is not a citation key",
+        ),
+        (
+            field::DOI,
+            json!(format!("10.1/x}}{preamble}@comment(")),
+            "is not one value",
+        ),
+        (
+            field::DOI,
+            json!("10.1/x^^5cinput/etc/passwd"),
+            "never needs",
+        ),
+        ("note", json!("an } unmatched brace"), "is not one value"),
+        ("url", json!("https://example.com/a b"), "never needs"),
+    ]
+}
+
+#[test]
+fn test_add_and_update_refuse_bibtex_that_ends_the_entry_early() {
+    let taken = HashSet::<String>::new();
+    let base =
+        json!({"kind": "journal", "title": "T", "author": "A B", "date": "2020", "journal": "J"});
+    for (name, value, said) in attacks() {
+        let mut fields = object(base.clone());
+        fields.insert(name.to_owned(), value);
+        let err = add("", &fields, &taken).unwrap_err().to_string();
+        assert!(err.contains(said), "{name}: {err}");
+    }
+    let (src, key) = add("", &object(base), &taken).unwrap();
+    for (name, value, said) in attacks() {
+        let err = update(&src, &key, &[Op::Set(name.to_owned(), value)]).unwrap_err();
+        assert!(err.to_string().contains(said), "{name}: {err}");
+    }
+    let named = [Op::Set("x={y}}\n@misc{z".into(), json!("v"))];
+    let err = update(&src, &key, &named).unwrap_err().to_string();
+    assert!(err.contains("is not a field name"), "{err}");
 }

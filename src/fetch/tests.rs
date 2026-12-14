@@ -142,3 +142,8 @@ fn test_doi_bibtex_reports_an_unreachable_network() {
         .to_string();
     assert_eq!(err, "doi.org failed:\nconnection refused");
 }
+
+#[test]
+fn test_clean_title_drops_terminal_escapes() {
+    assert_eq!(clean_title("Red\u{1b}[31m Title\u{7}\n"), "Red[31m Title");
+}

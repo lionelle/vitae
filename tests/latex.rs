@@ -141,7 +141,6 @@ fn test_special_characters_compile() {
 const BREAKOUT: &str = "^^7d^^5cinput^^7b/no-such-vitae-file^^7d";
 
 #[test]
-#[ignore = "needs latexmk and xelatex"]
 fn test_links_from_records_cannot_run_tex() {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("cv");
@@ -153,8 +152,15 @@ fn test_links_from_records_cannot_run_tex() {
          doi={{10.5555/{BREAKOUT}}}, url={{https://example.org/{BREAKOUT}}}}}\n"
     );
     std::fs::write(data.join("publications.bib"), paper).unwrap();
-    for template in ["long", "short", "resume"] {
-        vitae(&data, &["render", template]);
+    // Such links never reach TeX: the folder is refused before a render
+    // (and, should one get through, `escape_url` percent-encodes `^`).
+    let out = common::vitae_in(&data, &["render", "long"])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{stderr}");
+    for field in ["profile.yml website", "[x] url"] {
+        assert!(stderr.contains(field), "{field} missing from: {stderr}");
     }
 }
 

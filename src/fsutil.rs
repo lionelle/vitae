@@ -55,10 +55,11 @@ pub(crate) fn json_text<T: serde::Serialize>(value: &T, what: &str) -> Result<St
 }
 
 /// Writes `contents` to `path` atomically (a synced temporary file renamed
-/// into place), creating folders as needed. A symlink is followed, the old
-/// file's permissions are kept, and a new file gets the usual mode, or an
-/// owner-only one when `private`. Does nothing when the file already holds
-/// `contents`. Returns whether it changed.
+/// into place), creating folders as needed. A symlink is followed. When
+/// `private` the file is owner-only, whatever it was before; otherwise the
+/// old file's permissions are kept, and a new file gets the usual mode.
+/// Does nothing but that when the file already holds `contents`. Returns
+/// whether it changed.
 ///
 /// # Errors
 ///
@@ -67,6 +68,9 @@ pub(crate) fn write_atomic(path: &Path, contents: impl AsRef<[u8]>, private: boo
     let contents = contents.as_ref();
     let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     if fs::read(&target).is_ok_and(|old| old == contents) {
+        if private {
+            owner_only(&target)?;
+        }
         return Ok(false);
     }
     let dir = match target.parent() {
@@ -75,10 +79,43 @@ pub(crate) fn write_atomic(path: &Path, contents: impl AsRef<[u8]>, private: boo
     };
     fs::create_dir_all(&dir).map_err(|err| Error::io(&dir, err))?;
     let temp = temp_file(&dir, private).map_err(|err| Error::io(&dir, err))?;
-    fill(temp.as_file(), contents, &target)?;
+    fill(temp.as_file(), contents, &target, private)?;
     temp.persist(&target)
         .map_err(|err| Error::io(&target, err.error))?;
     Ok(true)
+}
+
+/// The mode of a file only its owner may read or write.
+#[cfg(unix)]
+const OWNER_ONLY: u32 = 0o600;
+
+/// Makes `path` readable and writable by its owner only.
+fn owner_only(path: &Path) -> Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(OWNER_ONLY))
+            .map_err(|err| Error::io(path, err))?;
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
+}
+
+/// Whether others than `path`'s owner can read it (never off Unix, where
+/// modes do not say).
+#[must_use]
+pub(crate) fn others_can_read(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::metadata(path).is_ok_and(|meta| meta.permissions().mode() & 0o044 != 0)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        false
+    }
 }
 
 /// A temporary file in `dir`. New files get the usual mode (`0666` less the
@@ -88,7 +125,7 @@ fn temp_file(dir: &Path, private: bool) -> std::io::Result<tempfile::NamedTempFi
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mode = if private { 0o600 } else { 0o666 };
+        let mode = if private { OWNER_ONLY } else { 0o666 };
         builder.permissions(fs::Permissions::from_mode(mode));
     }
     #[cfg(not(unix))]
@@ -97,10 +134,12 @@ fn temp_file(dir: &Path, private: bool) -> std::io::Result<tempfile::NamedTempFi
 }
 
 /// Writes `contents` into the temporary file `temp`, with the permissions
-/// of `target` if it exists, and syncs it to disk.
-fn fill(temp: &File, contents: &[u8], target: &Path) -> Result<()> {
+/// of `target` if it exists (unless `private`: the temporary file is
+/// owner-only already, and an older file's looser mode must not carry
+/// over), and syncs it to disk.
+fn fill(temp: &File, contents: &[u8], target: &Path, private: bool) -> Result<()> {
     let io = |err| Error::io(target, err);
-    if let Ok(meta) = fs::metadata(target) {
+    if let Some(meta) = fs::metadata(target).ok().filter(|_| !private) {
         temp.set_permissions(meta.permissions()).map_err(io)?;
     }
     std::io::Write::write_all(&mut &*temp, contents).map_err(io)?;

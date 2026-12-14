@@ -131,6 +131,11 @@ goes through the same validation and fires the same hooks.
   templates `macros`, `cv` (the long/short layout), `long`, `short`,
   `resume`.
 - `src/tools.rs` — external programs on `PATH`.
+- `src/link.rs` — what a link may be (web addresses, site paths, `mailto:`),
+  for the checks, the TeX writer and the `url` filter.
+- `src/process.rs` — running a program (a hook, latexmk) in its own process
+  group, output in unnamed temporary files, stopped with what it started
+  after its time limit.
 - `src/export.rs` — the public JSON snapshot (`schema_version`, cited
   entries, what `site: false` and `cvreview` leave out); never reads
   `private.yml`. `tests/privacy.rs` guards that with sentinel values.

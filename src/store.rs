@@ -182,9 +182,16 @@ impl Store {
         if is_blank(&text) {
             return Ok(Some(Private::default()));
         }
-        serde_norway::from_str(&text)
-            .map(Some)
-            .map_err(|err| Error::format(&path, err))
+        serde_norway::from_str(&text).map(Some).map_err(|err| {
+            // serde's messages quote the value they could not read: here
+            // a private one, which must not reach an error, a log or an
+            // MCP client.
+            let at = err
+                .location()
+                .map_or_default(|at| format!("line {}, column {}: ", at.line(), at.column()));
+            let message = format!("{at}not phone, email and address (the value is private)");
+            Error::format(&path, message)
+        })
     }
 
     /// YAML files in the folder (and in `sections/`) that vitae does not
@@ -321,7 +328,9 @@ impl Store {
     fn read_settings(&self, found: &mut Vec<Problem>) -> Settings {
         let path = self.path(SETTINGS_FILE);
         let parsed = read_optional(&path).and_then(|text| match text {
-            Some(text) => toml::from_str(&text).map_err(|err| Error::format(&path, err)),
+            Some(text) => {
+                toml::from_str(&text).map_err(|err| Error::format(&path, toml_error(&text, &err)))
+            }
             None => Ok(Settings::default()),
         });
         parsed.unwrap_or_else(|err| {
@@ -369,6 +378,18 @@ fn without_path(err: &Error) -> String {
         Error::Format { message, .. } => message.clone(),
         other => other.to_string(),
     }
+}
+
+/// A `vitae.toml` error as `line L, column C: message`. toml's own text
+/// quotes the whole line, which can hold the OpenAlex key.
+fn toml_error(text: &str, err: &toml::de::Error) -> String {
+    let Some(span) = err.span() else {
+        return err.message().to_owned();
+    };
+    let before = text.get(..span.start).unwrap_or_default();
+    let line = before.matches('\n').count() + 1;
+    let column = before.rsplit('\n').next().map_or(0, |l| l.chars().count()) + 1;
+    format!("line {line}, column {column}: {}", err.message())
 }
 
 #[cfg(test)]

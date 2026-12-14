@@ -13,6 +13,11 @@ pub(crate) fn push_special(out: &mut String, c: char) -> bool {
             out.push('\\');
             out.push(c);
         }
+        // A newline or tab is a space; a blank line would end the paragraph
+        // (and break a link's argument). Other control characters are
+        // dropped: TeX refuses DEL, and a terminal obeys ESC.
+        _ if c.is_whitespace() && c.is_control() => out.push(' '),
+        _ if c.is_control() => {}
         _ => return false,
     }
     true
@@ -31,6 +36,12 @@ mod tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn test_push_special_spaces_line_breaks_and_drops_other_controls() {
+        assert_eq!(escaped("a\nb\r\nc\td\u{c}e"), "a b  c d e");
+        assert_eq!(escaped("a\u{1b}[31mb\u{7f}c\u{85}d"), "a[31mbc d");
     }
 
     #[test]

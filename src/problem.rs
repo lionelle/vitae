@@ -8,6 +8,8 @@ use std::fmt;
 
 use serde::Serialize;
 
+use crate::link;
+
 /// `count` and `noun`, plural when `count` is not one (`entry` → `entries`).
 /// It lives here, not in the CLI, because the library's own messages use
 /// it too: [`Error::Invalid`](crate::error::Error::Invalid) counts its
@@ -77,10 +79,11 @@ impl Problem {
         self
     }
 
-    /// The same problem, placed in this field.
+    /// The same problem, placed in this field (none when empty).
     #[must_use]
     pub fn with_field(mut self, field: impl Into<String>) -> Self {
-        self.field = Some(field.into());
+        let field = field.into();
+        self.field = (!field.is_empty()).then_some(field);
         self
     }
 
@@ -143,6 +146,27 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// Records an error unless `value`, when there is one, is a web address
+    /// ([`link::is_web_address`]): another scheme could run something when
+    /// the link is clicked.
+    pub fn web_address(&mut self, id: &str, field: &str, value: Option<&str>) {
+        if value.is_some_and(|url| !link::is_web_address(url)) {
+            self.error(id, field, "must be a web address (http:// or https://)");
+        }
+    }
+
+    /// Like [`Checker::web_address`], but a path on the website itself
+    /// (`/teaching/`) will do too: a link the website, not the CV, follows.
+    pub fn site_link(&mut self, id: &str, field: &str, value: Option<&str>) {
+        if value.is_some_and(|url| !link::is_site_path(url) && !link::is_web_address(url)) {
+            self.error(
+                id,
+                field,
+                "must be a path on the site (/teaching/) or a web address",
+            );
+        }
+    }
+
     /// Records an error, in `field`, for every id in `ids` that appears more
     /// than once.
     pub fn unique_ids<'i>(&mut self, field: &str, ids: impl IntoIterator<Item = &'i str>) {
@@ -158,6 +182,19 @@ impl<'a> Checker<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_web_address_and_site_link_record_errors_only_for_bad_links() {
+        let mut found = Vec::new();
+        let mut check = Checker::new("f.yml", &mut found);
+        check.web_address("a", "website", None);
+        check.web_address("a", "website", Some("https://a.org"));
+        check.site_link("b", "url", Some("/teaching/"));
+        check.web_address("c", "website", Some("javascript:alert(1)"));
+        check.site_link("d", "url", Some("run:/usr/bin/true"));
+        let ids: Vec<Option<&str>> = found.iter().map(|p| p.id.as_deref()).collect();
+        assert_eq!(ids, [Some("c"), Some("d")]);
+    }
 
     #[test]
     fn test_plural_counts_and_spells_y_as_ies() {

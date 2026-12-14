@@ -74,6 +74,8 @@ pub fn check(positions: &[Position], found: &mut Vec<Problem>) {
         check.non_empty(&position.id, "title", &position.title);
         check.non_empty(&position.id, "org", &position.org);
         check_range(&mut check, &position.id, position.start, position.end);
+        let site = position.site_role.as_ref().map(|role| role.url.as_str());
+        check.site_link(&position.id, "site_role.url", site);
     }
     check.unique_ids("id", positions.iter().map(Entry::id));
 }
@@ -102,6 +104,31 @@ impl Entry for Position {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_check_refuses_a_site_role_url_off_the_site() {
+        let role = |url: &str| {
+            format!(
+                "- {{title: T, org: O, start: 2020, site_role: {{title: t, org: o, url: '{url}'}}}}\n"
+            )
+        };
+        for (url, problems) in [
+            ("/teaching/", 0),
+            ("https://a.org", 0),
+            ("run:/bin/sh", 1),
+            ("/\\evil.example", 1),
+        ] {
+            let positions: Vec<Position> = serde_norway::from_str(&role(url)).unwrap();
+            let mut found = Vec::new();
+            check(&positions, &mut found);
+            assert_eq!(found.len(), problems, "{url}: {found:?}");
+            assert!(
+                found
+                    .iter()
+                    .all(|p| p.field.as_deref() == Some("site_role.url"))
+            );
+        }
+    }
 
     /// Two positions, one current.
     const YAML: &str = "\

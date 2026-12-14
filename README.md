@@ -241,6 +241,18 @@ highlight = "B22234"
   `<data>/templates/` before styles existed ignores `[style]` (and the fancy
   look fails on it): copy it again and redo your changes.
 
+## Security
+
+vitae treats what an MCP client sends and what web services return as
+untrusted: every value reaches TeX and BibTeX escaped, links must be web
+addresses, the MCP tools write only inside the data folder, and nothing
+but a render with `contact` reads `private.yml`. The data folder's own
+`vitae.toml` and `templates/` are trusted, so do not run vitae on a folder
+you did not make or check: its hooks are shell commands that run after
+changes and renders, and its templates can make TeX read any file you can
+into the PDF (shell escape is off). Hook commands and their output come
+back in MCP results, so keep secrets out of hook commands.
+
 ## Development
 
 `vitae` is a Rust 2024 crate on the toolchain `rust-toolchain.toml` pins

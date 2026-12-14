@@ -325,10 +325,8 @@ fn test_add_paper_with_a_bad_key_is_invalid_and_leaves_file() {
     std::fs::write(store.path("publications.bib"), TWINS).unwrap();
     let paper =
         object(serde_json::json!({"key": "a b", "title": "T", "author": "A B", "date": "2020"}));
-    assert!(matches!(
-        add(&store, "papers", paper),
-        Err(Error::Invalid(_))
-    ));
+    let err = add(&store, "papers", paper).unwrap_err().to_string();
+    assert!(err.contains("is not a citation key"), "{err}");
     assert_eq!(read(&store, "publications.bib"), TWINS);
 }
 

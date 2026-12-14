@@ -114,6 +114,51 @@ impl BibEntry {
         }
     }
 
+    /// Fails unless the entry writes as exactly one entry whatever reads it
+    /// (BibTeX, biber, biblatex): a key, an entry type and field names
+    /// BibTeX cannot read past, values that are each one unit (`is_value`),
+    /// and verbatim fields (DOI, URL) with no braces, backslashes or spaces.
+    /// Without this, a crafted key or value could close the entry early and
+    /// add an `@preamble`, which BibTeX runs in any paper that uses the file.
+    ///
+    /// # Errors
+    ///
+    /// What is wrong, naming the field.
+    pub fn check(&self) -> Result<(), String> {
+        if !is_key(&self.key) {
+            return Err(format!(
+                "`{}` is not a citation key: use letters, digits and `_:./+-`",
+                self.key
+            ));
+        }
+        // In an @comment every `@` is live again to BibTeX; the other two
+        // are not entries at all.
+        let special = ["comment", "preamble", "string"];
+        if !is_name(&self.entry_type)
+            || special.contains(&self.entry_type.to_ascii_lowercase().as_str())
+        {
+            return Err(format!("`{}` is not an entry type", self.entry_type));
+        }
+        for (name, value) in &self.fields {
+            if !is_name(name) {
+                return Err(format!(
+                    "`{name}` is not a field name: use letters, digits, `_` and `-`"
+                ));
+            }
+            if !is_value(value) {
+                return Err(format!(
+                    "`{name}` is not one value: its braces or quotes do not match"
+                ));
+            }
+            if is_verbatim(name) && !is_verbatim_value(value) {
+                return Err(format!(
+                    "`{name}` has a brace, backslash, `^` or space, which a DOI or URL never needs"
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// The entry as BibTeX text, fields aligned, ending in a newline.
     #[must_use]
     pub fn to_bibtex(&self) -> String {
@@ -128,11 +173,88 @@ impl BibEntry {
     }
 }
 
+/// Whether `key` can be a citation key: BibTeX reads a key up to a comma,
+/// brace or space, so only these characters.
+#[must_use]
+pub(crate) fn is_key(key: &str) -> bool {
+    let mut chars = key.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
+        && chars.all(|c| c.is_ascii_alphanumeric() || "_:./+-".contains(c))
+}
+
+/// Whether `name` can be a field name or an entry type.
+fn is_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+/// Whether `value`, a field's BibTeX source, is one unit whatever reads it:
+/// a braced group whose braces balance counting every brace (BibTeX counts
+/// `\{` as a brace, the biblatex crate does not), a quoted string with no
+/// quote outside braces, or a bare number or macro name (`2024`, `mar`).
+#[must_use]
+pub(crate) fn is_value(value: &str) -> bool {
+    if let Some(inner) = value.strip_prefix('{').and_then(|v| v.strip_suffix('}')) {
+        // The biblatex crate reads `{abc\}` as never closed.
+        return balanced(inner, false) && !inner.ends_with('\\');
+    }
+    if let Some(inner) = value.strip_prefix('"').and_then(|v| v.strip_suffix('"')) {
+        return balanced(inner, true);
+    }
+    // A number, or a macro name (`mar`): BibTeX reads `2024a` as `2024` and
+    // then stops on the rest.
+    let number = !value.is_empty() && value.chars().all(|c| c.is_ascii_digit());
+    let mut chars = value.chars();
+    let name = chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || "_:.+-".contains(c));
+    number || name
+}
+
+/// Whether every brace in `text` is matched, never closing more than it
+/// opened; with `quoted`, also no `"` outside braces (it would end a quoted
+/// value).
+fn balanced(text: &str, quoted: bool) -> bool {
+    let mut depth = 0_usize;
+    for c in text.chars() {
+        match c {
+            '{' => depth += 1,
+            '}' => match depth.checked_sub(1) {
+                Some(less) => depth = less,
+                None => return false,
+            },
+            '"' if quoted && depth == 0 => return false,
+            _ => {}
+        }
+    }
+    depth == 0
+}
+
+/// Whether the field `name` is verbatim (a DOI, a URL): written as is.
+fn is_verbatim(name: &str) -> bool {
+    VERBATIM.iter().any(|v| v.eq_ignore_ascii_case(name))
+}
+
+/// Whether a verbatim field's `value` holds no brace, backslash, space or
+/// control character inside its delimiters: nothing a DOI or URL needs.
+fn is_verbatim_value(value: &str) -> bool {
+    let inner = value
+        .get(1..value.len().saturating_sub(1))
+        .unwrap_or_default();
+    let bare = !value.starts_with(['{', '"']);
+    let text = if bare { value } else { inner };
+    // `^^5c` is a backslash to TeX.
+    !text
+        .chars()
+        .any(|c| matches!(c, '{' | '}' | '\\' | '^') || c.is_whitespace() || c.is_control())
+}
+
 /// Plain `value` escaped for the field `name`, in braces.
 fn braced(name: &str, value: &str) -> String {
-    let verbatim = VERBATIM.iter().any(|v| v.eq_ignore_ascii_case(name));
-    let escaped = if verbatim {
-        escape_verbatim(value)
+    // A DOI or URL is written as it is; [`BibEntry::check`] refuses one with
+    // anything that would need escaping.
+    let escaped = if is_verbatim(name) {
+        value.to_owned()
     } else {
         escape(value)
     };
@@ -166,12 +288,6 @@ fn push_dash(out: &mut String, dash: char) {
         '—' => "---",
         _ => "-",
     });
-}
-
-/// Escapes a verbatim field (URL, DOI): only braces, which would otherwise
-/// unbalance the entry.
-fn escape_verbatim(text: &str) -> String {
-    text.replace('{', r"\{").replace('}', r"\}")
 }
 
 /// Where an entry is in a `.bib` text, and what it says.
@@ -231,6 +347,77 @@ mod tests {
     const SRC: &str = "% My papers\n@article{a2020x,\n  title = \"First\",\n  month = mar,\n  YEAR = 2020\n}\n\n@misc{b2021y, title={Second}, year={2021}}\n";
 
     #[test]
+    fn test_is_key_takes_only_what_bibtex_reads_as_one_key() {
+        for good in ["a2020x", "Example_2023", "doi:10.1/x", "a.b+c-d/e"] {
+            assert!(is_key(good), "{good}");
+        }
+        for bad in [
+            "", "_a", "a b", "a,b", "a}b", "a{b", "a\"b", "a\nb", "a=b", "a%b",
+        ] {
+            assert!(!is_key(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn test_is_value_counts_every_brace_and_quote() {
+        for good in [
+            "{T}",
+            r"{A \& B {C}}",
+            r"{\{x\}}",
+            "\"q {a\"b}\"",
+            "2024",
+            "mar",
+            "{}",
+            "m2",
+        ] {
+            assert!(is_value(good), "{good}");
+        }
+        let bad = [
+            r"{A \} B}",
+            "{a}b}",
+            "{a{b}",
+            "\"a\"b\"",
+            "a b",
+            "{x}@preamble{\"\\input y\"}@comment{",
+            "",
+            "2024a",
+            "{abc\\}",
+        ];
+        for value in bad {
+            assert!(!is_value(value), "{value}");
+        }
+    }
+
+    #[test]
+    fn test_check_refuses_whatever_could_end_the_entry_early() {
+        let preamble = "x,title={A}}\n@preamble{\"\\input /etc/hostname\"}\n@misc{y";
+        let mut entry = BibEntry::new("article", "ok2020");
+        entry.push("title", "Fine {Braces}");
+        entry.push("doi", "10.1/fine");
+        assert_eq!(entry.check(), Ok(()));
+        let mut key = entry.clone();
+        key.key = preamble.into();
+        let mut name = entry.clone();
+        name.fields
+            .push((format!("x={{y}}}}\n{preamble}"), "{z}".into()));
+        let mut value = entry.clone();
+        value.push("note", "unmatched } brace");
+        let mut doi = entry.clone();
+        doi.push("doi", "10.1/x}@preamble(\"\\input y\")@comment(");
+        let mut url = entry.clone();
+        url.push("url", "https://example.com/a b");
+        let mut caret = entry.clone();
+        caret.push("doi", "10.1/x^^5cinput/etc/passwd");
+        let mut kind = entry.clone();
+        kind.entry_type = "misc{x,}@preamble{y}".into();
+        let mut comment = entry.clone();
+        comment.entry_type = "Comment".into();
+        for bad in [key, name, value, doi, url, caret, kind, comment] {
+            assert!(bad.check().is_err(), "{}", bad.to_bibtex());
+        }
+    }
+
+    #[test]
     fn test_locate_finds_entry_span_and_raw_values() {
         let found = locate(SRC, "a2020x").unwrap().unwrap();
         assert!(SRC[found.range.clone()].starts_with("@article{a2020x"));
@@ -281,8 +468,12 @@ mod tests {
         entry.set("year", "2021");
         assert_eq!(entry.get("Year"), Some("{2021}"));
         assert_eq!(entry.fields.len(), 3);
-        entry.set("url", "https://x.org/{a}");
-        assert_eq!(entry.get("url"), Some(r"{https://x.org/\{a\}}"));
+        entry.set("url", "https://x.org/a_b%7B");
+        assert_eq!(
+            entry.get("url"),
+            Some("{https://x.org/a_b%7B}"),
+            "written as is"
+        );
         entry.set("title", "  ");
         assert_eq!(entry.get("title"), None);
         assert!(entry.remove("MONTH"));

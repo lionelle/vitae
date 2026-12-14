@@ -1,27 +1,58 @@
 //! The PDF renderer's last step: TeX built with `latexmk -xelatex` in a
-//! temporary folder, shell escape off, and LaTeX's errors picked out of its
-//! log when it fails.
+//! temporary folder, shell escape off, within a time limit (`process.rs`),
+//! and LaTeX's errors picked out of its log when it fails.
 
 use std::path::Path;
 use std::process::Command;
+use std::time::Duration;
 
 use crate::error::{Error, Result};
+use crate::process::{self, Status};
 
 /// The LaTeX log lines kept in an error message.
 const LOG_LINES: usize = 12;
+
+/// How long latexmk may take: a CV builds in seconds, and a template caught
+/// in a loop must not hang a render (one over MCP would never return).
+/// latexmk runs in a process group of its own so all of it can be stopped;
+/// so Ctrl-C at the terminal stops vitae, and latexmk finishes on its own.
+const LIMIT: Duration = Duration::from_secs(300);
 
 /// Builds `tex` with `program` (latexmk) in a temporary folder and returns
 /// the PDF.
 ///
 /// # Errors
 ///
-/// [`Error::External`] when `program` is missing or LaTeX fails, with the
-/// log's error lines.
+/// [`Error::External`] when `program` is missing, LaTeX fails (with the
+/// log's error lines), or it runs past [`LIMIT`] and is stopped.
 pub(super) fn build(program: &str, tex: &str) -> Result<Vec<u8>> {
     let dir = tempfile::tempdir().map_err(|err| Error::io(Path::new("temporary folder"), err))?;
     let source = dir.path().join("cv.tex");
     std::fs::write(&source, tex).map_err(|err| Error::io(&source, err))?;
-    let output = Command::new(program)
+    let run = process::run(latexmk(program, dir.path()), LIMIT)
+        .map_err(|err| Error::external(program, not_installed(&err)))?;
+    let pdf = dir.path().join("cv.pdf");
+    match run.status {
+        Status::Exited { code: 0 } if pdf.exists() => {
+            std::fs::read(&pdf).map_err(|err| Error::io(&pdf, err))
+        }
+        Status::Failed { message } => Err(Error::external(program, message)),
+        Status::TimedOut { seconds } => Err(Error::external(
+            program,
+            format!("stopped after {seconds} seconds"),
+        )),
+        _ => {
+            let log = std::fs::read_to_string(dir.path().join("cv.log")).unwrap_or_default();
+            Err(Error::external(program, latex_errors(&log, &run.stderr)))
+        }
+    }
+}
+
+/// `program` (latexmk) building `cv.tex` in `dir` to a PDF, never stopping
+/// to ask, with shell escape off.
+fn latexmk(program: &str, dir: &Path) -> Command {
+    let mut command = Command::new(program);
+    command
         .args([
             "-xelatex",
             // A CV never needs to run programs; nothing in one may.
@@ -32,16 +63,8 @@ pub(super) fn build(program: &str, tex: &str) -> Result<Vec<u8>> {
             "-quiet",
             "cv.tex",
         ])
-        .current_dir(dir.path())
-        .output()
-        .map_err(|err| Error::external(program, not_installed(&err)))?;
-    let pdf = dir.path().join("cv.pdf");
-    if !output.status.success() || !pdf.exists() {
-        let log = std::fs::read_to_string(dir.path().join("cv.log")).unwrap_or_default();
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(Error::external(program, latex_errors(&log, &stderr)));
-    }
-    std::fs::read(&pdf).map_err(|err| Error::io(&pdf, err))
+        .current_dir(dir);
+    command
 }
 
 /// What to say when `program` could not be started.

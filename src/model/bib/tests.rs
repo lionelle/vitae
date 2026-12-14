@@ -185,12 +185,12 @@ fn test_written_entries_read_back_unchanged() {
         entry.push("title", value);
         entry.push("author", "Ada Example");
         entry.push("year", "2020");
-        entry.push("url", "https://example.com/a_b%20c{x}");
+        entry.push("url", "https://example.com/a_b%20c%7Bx%7D");
         let pubs = parse_clean(&entry.to_bibtex());
         assert_eq!(pubs[0].title, value, "round trip of {value}");
         assert_eq!(
             pubs[0].url.as_deref(),
-            Some("https://example.com/a_b%20c{x}")
+            Some("https://example.com/a_b%20c%7Bx%7D")
         );
     }
 }
@@ -336,4 +336,81 @@ fn test_flags_accept_false_and_no() {
     let publication = &parse_clean(src)[0];
     assert_eq!(publication.short, Some(false));
     assert!(!publication.review);
+}
+
+#[test]
+fn test_parse_warns_of_entries_that_would_not_write_back_and_preambles() {
+    let src = "@preamble{\"\\input x\"}\n@string{j = {J}}\n\
+               @misc{good2020, title={T}, author={A B}, year={2020}}\n\
+               @misc{bad2021, title={T}, author={A B}, year={2021}, doi={10.1/a b}}\n";
+    let parsed = parse(src);
+    assert_eq!(parsed.publications.len(), 2, "both still read");
+    let messages: Vec<(Option<&str>, &str)> = parsed
+        .problems
+        .iter()
+        .inspect(|p| assert!(!p.is_error(), "{p}"))
+        .map(|p| (p.id.as_deref(), p.message.as_str()))
+        .collect();
+    let has =
+        |id: Option<&str>, words: &str| messages.iter().any(|(i, m)| *i == id && m.contains(words));
+    assert!(
+        has(Some("bad2021"), "vitae will not rewrite this entry"),
+        "{messages:?}"
+    );
+    assert!(
+        has(None, "@preamble") && has(None, "@string"),
+        "{messages:?}"
+    );
+}
+
+#[test]
+fn test_parse_finds_a_preamble_bibtex_sees_but_the_parser_does_not() {
+    for hidden in [
+        "% @preamble{\"\\input x\"}\n",
+        "@comment{ @preamble{\"\\input x\"} }\n",
+    ] {
+        let src = format!("{hidden}@misc{{a2020, title={{T}}, author={{A B}}, year={{2020}}}}\n");
+        let parsed = parse(&src);
+        let warned = parsed
+            .problems
+            .iter()
+            .any(|p| p.message.contains("@preamble"));
+        assert!(warned, "{hidden}: {:?}", parsed.problems);
+    }
+}
+
+#[test]
+fn test_check_refuses_keys_that_differ_only_in_case() {
+    let src = "@misc{Ab2020, title={T}, author={A B}, year={2020}}\n\
+               @misc{ab2020, title={U}, author={A B}, year={2020}}\n\
+               @misc{cd2020, title={V}, author={A B}, year={2020}}\n";
+    let publications = parse_clean(src);
+    let mut found = Vec::new();
+    check(&publications, &mut found);
+    let repeated: Vec<_> = found
+        .iter()
+        .filter(|p| p.is_error() && p.field.as_deref() == Some("key"))
+        .map(|p| p.id.as_deref().unwrap_or_default())
+        .collect();
+    assert_eq!(repeated, ["Ab2020", "ab2020"]);
+    assert!(keys(&publications).contains("ab2020"));
+}
+
+#[test]
+fn test_parse_refuses_a_url_that_is_not_a_web_address() {
+    for url in [
+        "run:/usr/bin/true",
+        "javascript:alert(1)",
+        "file:///etc/passwd",
+    ] {
+        let src =
+            format!("@misc{{k2020, title={{T}}, author={{A B}}, year={{2020}}, url={{{url}}}}}\n");
+        let parsed = parse(&src);
+        let urls: Vec<_> = parsed
+            .problems
+            .iter()
+            .filter(|p| p.field.as_deref() == Some("url"))
+            .collect();
+        assert_eq!(urls.len(), 1, "{url}: {:?}", parsed.problems);
+    }
 }

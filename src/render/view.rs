@@ -7,6 +7,7 @@ use serde::Serialize;
 use crate::cite::{self, Length};
 use crate::config::Settings;
 use crate::date::span_label;
+use crate::link::MAILTO;
 use crate::model::custom::{CustomEntry, CustomSection, Form, Layout};
 use crate::model::profile::Degree;
 use crate::model::{Course, Cv, Entry, Private, Publication, Section};
@@ -405,7 +406,7 @@ fn contact_lines(inputs: &Inputs<'_>, website: Option<&Link>, orcid: Option<&Lin
     let phone = private.and_then(|p| p.phone.as_deref());
     let email = private.and_then(|p| p.email.as_ref()).map(|e| Link {
         label: e.clone(),
-        url: format!("mailto:{e}"),
+        url: format!("{MAILTO}{e}"),
     });
     let address = private.filter(|_| cv).map_or(&[][..], |p| &p.address);
     let mut lines: Vec<Rich> = location.into_iter().chain(phone).map(text_line).collect();

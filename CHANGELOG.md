@@ -131,4 +131,42 @@ All notable changes to this project are documented here. The format follows
   LaTeX error) is written readable only by its owner, like `private.yml`.
 - Templates auto-escape in a TeX mode of their own, so the `e` filter and any
   user template TeX-escape CV text too; only macro output, `rich` and `url`
-  print as TeX.
+  print as TeX. The `safe` and `tojson` filters are gone: both printed a
+  value unescaped, even in a template of your own.
+- Nothing written to `publications.bib` can change its structure. Through
+  MCP, a crafted citation key, field name or DOI could close an entry early
+  and add an `@preamble`, which BibTeX and biber run in any paper using the
+  file (it could read local files into that paper). Keys, field names and
+  values are now checked before anything is written: braces must balance
+  counting every one (BibTeX does not skip `\{`), and a DOI or URL has no
+  brace, backslash, `^` (`^^5c` is a backslash to TeX) or space. A key must
+  differ from the others in more than case, which BibTeX ignores. BibTeX
+  fetched from doi.org is rewritten as the plain text vitae reads from it,
+  so no TeX in a registry's record reaches the file. `vitae check` warns of
+  an entry already in the file that vitae would not write that way, and of
+  an `@preamble` (found as BibTeX finds one) or `@string`.
+- Links must be web addresses: a profile `website` and a publication `url`
+  are `http://` or `https://` with nothing TeX or HTML reads specially (a
+  website role's link may also be a path on the site, `/teaching/`), or
+  `vitae check` reports an error. A `run:` link launched a program from the
+  PDF, and a `javascript:` one would run script on a website showing the
+  export. A rendered CV links only web and `mailto:` addresses.
+- Contact details stay owner-only: a render with them now makes the file
+  readable by its owner only even when an older copy was readable by
+  others, and `vitae check` warns of a `private.yml`, or a contact render in
+  `out/`, that others can read. A template's name cannot end in `-contact`,
+  which marks those files. `vitae init`'s `.gitignore` lists `private.yml`.
+- Errors no longer echo secrets: a `vitae.toml` error gives its line and
+  column, not the line (which can hold the OpenAlex key); a `private.yml`
+  error gives its place, not the value; and an error from a render with
+  contact details shows `[private]` for each of them, as typed or as TeX,
+  where LaTeX quotes it whole.
+- Control characters are dropped from TeX and BibTeX text (a newline or tab
+  is a space), refused in a DOI or URL, dropped from fetched titles, and
+  shown as `?` by `vitae list`, so data can neither break a render nor steer
+  the terminal.
+- latexmk runs within a time limit (5 minutes), stopped with what it started,
+  so a template caught in a loop cannot hang a render; at most 1 MiB of a
+  program's output is read back.
+- The MCP `export` tool refuses a path that leaves the data folder through
+  a symbolic link, and web requests refuse a redirect to plain `http`.

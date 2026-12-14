@@ -7,17 +7,17 @@
 //! inside a hook, so a hook that runs `vitae` cannot loop.
 
 use std::fmt;
-use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitStatus, Stdio};
-use std::time::{Duration, Instant};
+use std::process::Command;
+use std::time::Duration;
 
 use serde::Serialize;
 
 pub use crate::config::{DIR_VAR, Hook, HookEvent};
 use crate::edit::Changed;
 use crate::error::Result;
+use crate::process;
+pub use crate::process::Status;
 use crate::store::Store;
 
 /// Set in a hook's environment; no hooks fire while it is set.
@@ -36,9 +36,6 @@ pub const ID_VAR: &str = "VITAE_ID";
 /// [`DIR_VAR`]: the variable vitae itself reads, so a `vitae` command in a
 /// hook works on the same folder.)
 pub const FILE_VAR: &str = "VITAE_FILE";
-
-/// How often a running hook is checked on.
-const POLL: Duration = Duration::from_millis(20);
 
 /// What happened, as hooks see it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -84,29 +81,6 @@ impl Event {
             ..Self::new(kind)
         }
     }
-}
-
-/// How a hook's run ended.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case", tag = "result")]
-pub enum Status {
-    /// It exited with this code.
-    Exited {
-        /// The exit code; 0 is success.
-        code: i32,
-    },
-    /// A signal ended it.
-    Killed,
-    /// It ran past its time limit and was stopped.
-    TimedOut {
-        /// The limit, in seconds.
-        seconds: u64,
-    },
-    /// It could not be started or waited for.
-    Failed {
-        /// Why.
-        message: String,
-    },
 }
 
 /// One hook's run.
@@ -178,11 +152,17 @@ fn absolute(path: &Path) -> PathBuf {
 /// Runs one hook.
 fn run(hook: &Hook, dir: &Path, event: &Event) -> Ran {
     let dir = absolute(dir);
-    let (status, stdout, stderr) = match spawn(hook, &dir, event) {
-        Ok(started) => finish(started, Duration::from_secs(hook.timeout)),
+    let mut command = shell(&hook.run);
+    command
+        .current_dir(&dir)
+        .envs(environment(&dir, event))
+        .env(NESTED, "1");
+    let limit = Duration::from_secs(hook.timeout);
+    let (status, stdout, stderr) = match process::run(command, limit) {
+        Ok(run) => (run.status, run.stdout, run.stderr),
         Err(err) => {
             let message = format!("could not start it in {}: {err}", dir.display());
-            (failed(message), String::new(), String::new())
+            (Status::Failed { message }, String::new(), String::new())
         }
     };
     Ran {
@@ -191,51 +171,6 @@ fn run(hook: &Hook, dir: &Path, event: &Event) -> Ran {
         stdout,
         stderr,
     }
-}
-
-/// A started hook, and the files its output goes to.
-struct Started {
-    /// The shell running the hook.
-    child: Child,
-    /// Its stdout.
-    stdout: File,
-    /// Its stderr.
-    stderr: File,
-}
-
-/// Starts `hook` in `dir`, its output going to unnamed temporary files:
-/// unlike pipes, nothing waits on them when a hook leaves a process
-/// running in the background.
-fn spawn(hook: &Hook, dir: &Path, event: &Event) -> std::io::Result<Started> {
-    let (stdout, stderr) = (tempfile::tempfile()?, tempfile::tempfile()?);
-    let mut command = shell(&hook.run);
-    command
-        .current_dir(dir)
-        .envs(environment(dir, event))
-        .env(NESTED, "1")
-        .stdin(Stdio::null())
-        .stdout(stdout.try_clone()?)
-        .stderr(stderr.try_clone()?);
-    #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(&mut command, 0);
-    let child = command.spawn()?;
-    Ok(Started {
-        child,
-        stdout,
-        stderr,
-    })
-}
-
-/// Waits for a started hook (up to `limit`), and reads back its output.
-fn finish(mut started: Started, limit: Duration) -> (Status, String, String) {
-    let status = wait(&mut started.child, limit);
-    let stdout = read_back(&mut started.stdout);
-    (status, stdout, read_back(&mut started.stderr))
-}
-
-/// [`Status::Failed`] with `message`.
-fn failed(message: String) -> Status {
-    Status::Failed { message }
 }
 
 /// The shell command that runs `script`.
@@ -262,63 +197,6 @@ fn environment(dir: &Path, event: &Event) -> [(&'static str, String); 5] {
         (DIR_VAR, dir.display().to_string()),
         (FILE_VAR, file),
     ]
-}
-
-/// Waits up to `limit` for `child`, and stops it (with anything it
-/// started) when time runs out.
-fn wait(child: &mut Child, limit: Duration) -> Status {
-    let deadline = Instant::now().checked_add(limit);
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => return ended(status),
-            Ok(None) if deadline.is_some_and(|d| Instant::now() >= d) => {
-                stop(child);
-                let seconds = limit.as_secs();
-                return Status::TimedOut { seconds };
-            }
-            Ok(None) => std::thread::sleep(POLL),
-            Err(err) => {
-                stop(child);
-                return failed(format!("could not wait for it: {err}"));
-            }
-        }
-    }
-}
-
-/// What a hook wrote to `file`, from the start.
-fn read_back(file: &mut File) -> String {
-    let mut bytes = Vec::new();
-    let read = file
-        .seek(SeekFrom::Start(0))
-        .and_then(|_| file.read_to_end(&mut bytes));
-    if read.is_err() {
-        bytes.clear();
-    }
-    String::from_utf8_lossy(&bytes).into_owned()
-}
-
-/// A hook's [`Status`], from the `exit` status it ended with.
-fn ended(exit: ExitStatus) -> Status {
-    exit.code()
-        .map_or(Status::Killed, |code| Status::Exited { code })
-}
-
-/// Kills `child` and, on Unix, the process group it leads (anything the
-/// shell started), then reaps it. The `kill` program gets no stdin or
-/// stdout, which may be `vitae mcp`'s JSON-RPC stream.
-fn stop(child: &mut Child) {
-    #[cfg(unix)]
-    {
-        let group = format!("-{}", child.id());
-        let _ = Command::new("kill")
-            .args(["-s", "KILL", "--", &group])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-    }
-    let _ = child.kill();
-    let _ = child.wait();
 }
 
 #[cfg(test)]

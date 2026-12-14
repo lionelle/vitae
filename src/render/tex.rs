@@ -5,8 +5,9 @@
 //! Auto-escaping is on in a TeX mode of its own: every value a template
 //! prints is TeX-escaped (the `e`/`escape` filter does the same), except
 //! output that is TeX already — macro output, the `rich` filter (styled
-//! text) and the `url` filter (link targets). So CV text can never inject
-//! commands, even through a user's own template.
+//! text) and the `url` filter (link targets). So printing a value, `e` and
+//! the built-in filters never let CV text run TeX; `safe` and `tojson` are
+//! gone. A template of the user's own is still trusted: it is TeX.
 
 use std::path::PathBuf;
 
@@ -15,6 +16,7 @@ use minijinja::value::{Serde, Value};
 use minijinja::{AutoEscape, Environment, ErrorKind, UndefinedBehavior};
 
 use crate::fsutil::read_optional;
+use crate::link;
 use crate::rich::{Rich, Style};
 
 /// The auto-escape mode's name; the formatter does the escaping.
@@ -95,7 +97,7 @@ fn span(text: &str, style: Style, url: Option<&str>) -> String {
         Style::Award => format!(r"\award{{{shown}}}"),
     };
     match url {
-        Some(url) => {
+        Some(url) if link::is_linkable(url) => {
             let before = if text == url {
                 BREAK_BEFORE_ADDRESS
             } else {
@@ -103,7 +105,10 @@ fn span(text: &str, style: Style, url: Option<&str>) -> String {
             };
             format!(r"{before}\href{{{}}}{{{styled}}}", escape_url(url))
         }
-        None => styled,
+        // `vitae check` refuses other links; should one get here, it shows
+        // as text rather than a link a reader might follow (`run:` launches
+        // a program from a PDF).
+        _ => styled,
     }
 }
 
@@ -126,9 +131,16 @@ fn rich_filter(value: Serde<Rich>) -> Value {
     Value::from_safe_string(rich(&value))
 }
 
-/// The `url` filter: a link target for `\href{…}`.
+/// The `url` filter: a link target for `\href{…}`; empty (a link to
+/// nothing) for anything but a web or mail address, which `vitae check`
+/// refuses before a render could get one.
 fn url_filter(value: &str) -> Value {
-    Value::from_safe_string(escape_url(value))
+    let target = if link::is_linkable(value) {
+        escape_url(value)
+    } else {
+        String::new()
+    };
+    Value::from_safe_string(target)
 }
 
 /// Prints a value: nothing for none, TeX as is, anything else escaped.
@@ -171,6 +183,10 @@ pub fn environment(overrides: Option<PathBuf>) -> Result<Environment<'static>, m
     env.set_undefined_behavior(UndefinedBehavior::SemiStrict);
     env.add_filter("rich", rich_filter);
     env.add_filter("url", url_filter);
+    // Both would print a value unescaped, even in a template of the user's,
+    // and so let text from a web record run TeX.
+    env.remove_filter("safe");
+    env.remove_filter("tojson");
     env.set_loader(move |name| load(overrides.as_ref(), name));
     Ok(env)
 }

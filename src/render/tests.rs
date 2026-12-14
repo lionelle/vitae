@@ -338,6 +338,36 @@ fn test_render_with_contact_writes_owner_only_files() {
     assert_eq!(mode(&kept), 0o600);
 }
 
+#[cfg(unix)]
+#[test]
+fn test_render_with_contact_makes_an_older_readable_file_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_dir, store, loaded) = crate::testing::loaded();
+    let path = store.path("out/ada-example-long-contact.tex");
+    let open = |path: &Path| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o644)).unwrap();
+    };
+    std::fs::create_dir_all(store.path("out")).unwrap();
+    std::fs::write(&path, "older").unwrap();
+    open(&path);
+    render(&store, &loaded, &options("long", true)).unwrap();
+    assert_eq!(mode(&path), 0o600, "replaced");
+    open(&path);
+    render(&store, &loaded, &options("long", true)).unwrap();
+    assert_eq!(mode(&path), 0o600, "unchanged contents");
+}
+
+#[test]
+fn test_to_source_refuses_a_template_named_like_a_contact_file() {
+    let (_dir, store, loaded) = crate::testing::loaded();
+    let err = to_source(&store, &loaded, &options("long-contact", false)).unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("ends the names of files with contact details"),
+        "{err}"
+    );
+}
+
 #[test]
 fn test_stem_names_every_choice_that_differs_from_the_usual() {
     let settings = crate::style::StyleSettings::default();

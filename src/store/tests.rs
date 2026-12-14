@@ -432,3 +432,29 @@ fn test_validate_reports_errors_made_in_memory() {
     let err = loaded.validate().unwrap_err().to_string();
     assert!(err.contains("profile.yml"), "{err}");
 }
+
+#[test]
+fn test_settings_error_names_the_place_not_the_line() {
+    let (_dir, store) = crate::testing::with_profile("name: A\n");
+    let settings = "[openalex]\napikey = \"SECRET-KEY-123\"\n";
+    std::fs::write(store.path(crate::config::SETTINGS_FILE), settings).unwrap();
+    let err = store.settings().unwrap_err().to_string();
+    assert!(!err.contains("SECRET-KEY-123"), "{err}");
+    assert!(
+        err.contains("line 2, column 1: unknown field `apikey`"),
+        "{err}"
+    );
+}
+
+#[test]
+fn test_private_error_names_the_place_not_the_value() {
+    let (_dir, store) = crate::testing::with_profile("name: A\n");
+    std::fs::write(
+        store.path("private.yml"),
+        "phone: '1'\naddress: 1 Secret Street\n",
+    )
+    .unwrap();
+    let err = store.load_private().unwrap_err().to_string();
+    assert!(!err.contains("Secret Street"), "{err}");
+    assert!(err.contains("line 2, column"), "{err}");
+}

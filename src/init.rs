@@ -10,9 +10,10 @@ use crate::import;
 use crate::model::{Cv, Profile, bib, custom};
 use crate::store::{LOCK_FILE, Store};
 
-/// The data folder's `.gitignore`: build output and the lock file (whose
-/// name, [`LOCK_FILE`], a test keeps in step).
-pub const GITIGNORE: &str = "# Written by vitae init.\n/out/\n/.vitae.lock\n";
+/// The data folder's `.gitignore`: build output, the lock file (whose
+/// name, [`LOCK_FILE`], a test keeps in step), and the contact details, so
+/// pushing the folder somewhere never takes them along.
+pub const GITIGNORE: &str = "# Written by vitae init.\n/out/\n/.vitae.lock\n/private.yml\n";
 
 /// The name a new, empty data folder starts with.
 pub const PLACEHOLDER_NAME: &str = "Your Name";
@@ -152,7 +153,8 @@ mod tests {
     }
 
     #[test]
-    fn test_gitignore_names_the_lock_file() {
+    fn test_gitignore_names_the_lock_file_and_contact_details() {
         assert!(GITIGNORE.contains(&format!("/{LOCK_FILE}\n")));
+        assert!(GITIGNORE.contains(&format!("/{}\n", crate::model::private::FILE)));
     }
 }

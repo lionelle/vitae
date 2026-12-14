@@ -171,7 +171,8 @@ pub fn add_bibtex<S: BuildHasher + Clone>(
         .map_err(|err| usage(format!("the BibTeX does not parse: {}", err.kind)))?;
     let first = raw.entries.first();
     let first = first.ok_or_else(|| usage("the BibTeX has no entry"))?;
-    let mut entry = BibEntry::from_raw(bibtex, &first.v);
+    let plain = bib::plain_entry(bibtex, &first.v);
+    let mut entry = plain.map_err(|err| usage(format!("the BibTeX does not resolve: {err}")))?;
     tidy(&mut entry);
     complete(src, entry, fields, taken)
 }
@@ -216,10 +217,15 @@ fn complete<S: BuildHasher + Clone>(
     for (name, value) in plain {
         set(&mut entry, name, &text_of(name, value)?)?;
     }
+    // Before the key scheme reads the entry back, so a value that would
+    // end it early is refused as that, not as text that does not parse.
+    let refused = |err: String| usage(format!("the new entry: {err}"));
+    entry.check().map_err(refused)?;
     entry.key = match fields.get(KEY).or_else(|| fields.get(ID)) {
         Some(key) => text_of(KEY, key)?,
         None => key_for(&entry, taken)?,
     };
+    entry.check().map_err(refused)?;
     Ok((entry::append(src, &entry.to_bibtex()), entry.key))
 }
 
@@ -286,22 +292,25 @@ pub fn update(src: &str, key: &str, ops: &[Op]) -> Result<(String, String)> {
     let mut entry = located.entry;
     for op in ops {
         match op {
-            Op::Set(name, Value::Null) | Op::Unset(name) if is_key(name) => {
+            Op::Set(name, Value::Null) | Op::Unset(name) if is_key_field(name) => {
                 return Err(usage(format!("`{key}`: the key cannot be removed")));
             }
             Op::Set(name, Value::Null) | Op::Unset(name) => unset(&mut entry, name),
-            Op::Set(name, value) if is_key(name) => entry.key = text_of(name, value)?,
+            Op::Set(name, value) if is_key_field(name) => entry.key = text_of(name, value)?,
             Op::Set(name, value) if name == KIND => set_kind(&mut entry, &text_of(name, value)?)?,
             Op::Set(name, value) => set(&mut entry, name, &text_of(name, value)?)?,
             Op::Push(name, _) => return Err(usage(format!("`{name}` is not a list"))),
         }
     }
+    entry
+        .check()
+        .map_err(|err| usage(format!("`{key}`: {err}")))?;
     let text = entry::splice(src, located.range, &entry.to_bibtex());
     Ok((text, entry.key))
 }
 
-/// Whether `name` is the citation key ([`KEY`] or [`ID`]).
-fn is_key(name: &str) -> bool {
+/// Whether `name` is the citation key's field ([`KEY`] or [`ID`]).
+fn is_key_field(name: &str) -> bool {
     name == KEY || name == ID
 }
 

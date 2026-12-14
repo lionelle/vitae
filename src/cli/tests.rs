@@ -748,3 +748,8 @@ fn test_render_hooks_skip_trials() {
     ok(dir.path(), "render;long;--format;tex");
     assert_eq!(hook_log(dir.path()).len(), 1);
 }
+
+#[test]
+fn test_printable_shows_control_characters_as_question_marks() {
+    assert_eq!(printable("ok \u{1b}[2J\u{7f}é"), "ok ?[2J?é");
+}

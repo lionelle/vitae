@@ -13,7 +13,7 @@
 use std::collections::HashSet;
 use std::hash::BuildHasher;
 
-use biblatex::{Bibliography, ChunksExt, ParseErrorKind, RawBibliography};
+use biblatex::{Bibliography, ChunksExt, ParseErrorKind, RawBibliography, RawEntry};
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -240,6 +240,7 @@ pub fn parse(src: &str) -> Parsed {
         Ok(bib) => bib,
         Err(err) => return parse_failure(src, &err, parsed),
     };
+    check_raw(src, &raw, &mut parsed.problems);
     for entry in &raw.entries {
         let key = entry.v.key.v;
         let Some(resolved) = bib.get(key) else {
@@ -251,6 +252,74 @@ pub fn parse(src: &str) -> Parsed {
         }
     }
     parsed
+}
+
+/// Records what in the file could change what BibTeX reads, beyond what
+/// vitae reads: an entry that would not write back as one entry
+/// ([`entry::BibEntry::check`]) is an error; an `@preamble` (TeX that
+/// BibTeX runs in every paper using the file) or `@string` is a warning.
+fn check_raw(src: &str, raw: &RawBibliography<'_>, found: &mut Vec<Problem>) {
+    let mut check = Checker::new(FILE, found);
+    // A warning, not an error: an entry left alone changes nothing BibTeX
+    // reads, and refusing the file would stop every command on a `.bib`
+    // that is merely unusual (a `#` join, `{\_}` in a URL).
+    for spanned in &raw.entries {
+        let written = entry::BibEntry::from_raw(src, &spanned.v);
+        if let Err(err) = written.check() {
+            let message = format!("vitae will not rewrite this entry: {err}");
+            check.warning(&written.key, message);
+        }
+    }
+    if has_preamble(src) {
+        check.warning(
+            "",
+            "has an @preamble: TeX that BibTeX runs in any paper using this file",
+        );
+    }
+    if !raw.abbreviations.is_empty() {
+        check.warning(
+            "",
+            "has @string macros; vitae reads them, but writes plain values",
+        );
+    }
+}
+
+/// Whether `src` holds an `@preamble` as BibTeX finds one: it has no `%`
+/// comments, and an `@comment` hides nothing after its first word.
+fn has_preamble(src: &str) -> bool {
+    let lower = src.to_ascii_lowercase();
+    let after_ats = lower.split('@').skip(1);
+    after_ats
+        .map(str::trim_start)
+        .any(|rest| rest.starts_with("preamble"))
+}
+
+/// A field's value as the plain text vitae reads: TeX commands resolved,
+/// braces gone, spaces collapsed.
+fn plain(chunks: &[biblatex::Spanned<biblatex::Chunk>]) -> String {
+    let value = chunks.format_verbatim();
+    value.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The entry `raw` of `src`, each value rewritten as the plain text vitae
+/// reads from it (`plain`), to be written back escaped. BibTeX fetched
+/// from a registry can hold any TeX (anyone can mint a DOI); this way none
+/// of it reaches the `.bib`, where a paper built from it would run it.
+///
+/// # Errors
+///
+/// When `src` does not resolve (an `@string` it never defines, say).
+pub fn plain_entry(src: &str, raw: &RawEntry<'_>) -> Result<entry::BibEntry, String> {
+    let bib = Bibliography::parse(src).map_err(|err| err.kind.to_string())?;
+    let parsed = bib.get(raw.key.v).ok_or("the entry does not resolve")?;
+    let mut entry = entry::BibEntry::new(raw.kind.v, raw.key.v);
+    for pair in &raw.fields {
+        let name = pair.key.v.to_ascii_lowercase();
+        if let Some(chunks) = parsed.get(&name) {
+            entry.push(&name, plain(chunks));
+        }
+    }
+    Ok(entry)
 }
 
 /// `parsed` with one problem for a file that could not be read at all. An
@@ -292,7 +361,9 @@ fn read_entry(entry: &biblatex::Entry, kind: &str, check: &mut Checker<'_>) -> O
     }
     let (title, date) = (title?, date?);
     let authors = (!authors.is_empty()).then_some(authors)?;
-    Some(fields.publication(kind, title, authors, date, check))
+    let publication = fields.publication(kind, title, authors, date, check);
+    check.web_address(key, "url", publication.url.as_deref());
+    Some(publication)
 }
 
 /// Field access for one resolved entry.
@@ -307,8 +378,7 @@ impl Fields<'_> {
     /// The field `name` as plain text, or `None` when absent or blank. Runs
     /// of whitespace (line breaks inside a field) become single spaces.
     fn text(&self, name: &str) -> Option<String> {
-        let value = self.entry.get(name)?.format_verbatim();
-        let value = value.split_whitespace().collect::<Vec<_>>().join(" ");
+        let value = plain(self.entry.get(name)?);
         (!value.is_empty()).then_some(value)
     }
 
@@ -509,10 +579,14 @@ impl Entry for Publication {
     }
 }
 
-/// The citation keys of `publications`.
+/// The citation keys of `publications`, in lowercase: BibTeX ignores case,
+/// so a new key must differ from these in more than case.
 #[must_use]
 pub fn keys(publications: &[Publication]) -> HashSet<String> {
-    publications.iter().map(|p| p.key.clone()).collect()
+    publications
+        .iter()
+        .map(|p| p.key.to_ascii_lowercase())
+        .collect()
 }
 
 /// Records repeated citation keys (errors), repeated DOIs and entries
@@ -520,7 +594,18 @@ pub fn keys(publications: &[Publication]) -> HashSet<String> {
 /// parsing.)
 pub fn check(publications: &[Publication], found: &mut Vec<Problem>) {
     let mut check = Checker::new(FILE, found);
-    check.unique_ids("key", publications.iter().map(Entry::id));
+    // BibTeX ignores a key's case: `Ab2020` repeats `ab2020`, and it then
+    // skips the rest of that entry, reading what follows as BibTeX.
+    let lower: Vec<String> = publications
+        .iter()
+        .map(|p| p.key.to_ascii_lowercase())
+        .collect();
+    for (publication, key) in publications.iter().zip(&lower) {
+        if lower.iter().filter(|other| *other == key).count() > 1 {
+            let message = "is used by more than one entry (BibTeX ignores case)";
+            check.error(&publication.key, "key", message);
+        }
+    }
     let mut seen: Vec<(String, &str)> = Vec::new();
     for publication in publications {
         let Some(doi) = publication.doi.as_deref().map(doi_key) else {

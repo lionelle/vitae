@@ -528,6 +528,27 @@ fn test_export_refuses_paths_outside_the_folder() {
     assert!(!elsewhere.exists());
 }
 
+#[cfg(unix)]
+#[test]
+fn test_export_refuses_a_path_that_leaves_through_a_symlink() {
+    let (dir, store) = folder();
+    let outside = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(outside.path(), dir.path().join("site")).unwrap();
+    let file = outside.path().join("target.json");
+    std::os::unix::fs::symlink(&file, dir.path().join("linked.json")).unwrap();
+    for to in ["site/vitae.json", "linked.json"] {
+        let request = ExportRequest {
+            to: Some(PathBuf::from(to)),
+        };
+        let err = call(&store, |ctx| export(ctx, &request)).unwrap_err();
+        assert!(
+            err.to_string().contains("through a symbolic link"),
+            "{to}: {err}"
+        );
+    }
+    assert!(!outside.path().join("vitae.json").exists() && !file.exists());
+}
+
 #[test]
 fn test_render_takes_a_form_and_a_style() {
     let (_dir, store) = folder();

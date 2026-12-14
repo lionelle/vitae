@@ -64,6 +64,9 @@ impl Default for Web {
     fn default() -> Self {
         let config = ureq::Agent::config_builder()
             .timeout_global(Some(TIMEOUT))
+            // A redirect to plain http would let anyone on the way rewrite
+            // the BibTeX that goes into the .bib.
+            .https_only(true)
             .http_status_as_error(false)
             .user_agent(concat!("vitae/", env!("CARGO_PKG_VERSION")))
             .build();
@@ -251,6 +254,8 @@ pub fn clean_title(title: &str) -> String {
         }
     }
     text.push_str(rest);
+    // Control characters other than spaces (a terminal's ESC) go.
+    text.retain(|c| c.is_whitespace() || !c.is_control());
     let words: Vec<&str> = text.split_whitespace().collect();
     words.join(" ").trim_end_matches('.').to_owned()
 }

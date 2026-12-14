@@ -1,0 +1,119 @@
+//! What a link may be, wherever one ends up: in a PDF, or on the website
+//! that shows the export. Any scheme but the web's could run something when
+//! clicked (`run:` launches a program from a PDF, `javascript:` runs script
+//! on a page), and a few characters a URL never holds raw (RFC 3986 encodes
+//! them) mean something to TeX (`^^5c` is a backslash) or to HTML (`"` ends
+//! an attribute).
+
+/// The scheme of an email link.
+pub const MAILTO: &str = "mailto:";
+
+/// Whether `c` is one a URL never holds raw but TeX or HTML reads
+/// specially: whitespace, a control character, `"`, `<`, `>`, `\`, `^`, a
+/// backtick, `{`, `|` or `}`.
+#[must_use]
+pub fn is_unsafe_in_url(c: char) -> bool {
+    c.is_whitespace()
+        || c.is_control()
+        || matches!(c, '"' | '<' | '>' | '\\' | '^' | '`' | '{' | '|' | '}')
+}
+
+/// Whether `url` is a web address: `http://` or `https://` (in any case),
+/// then something, with no character [`is_unsafe_in_url`].
+#[must_use]
+pub fn is_web_address(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    let rest = lower
+        .strip_prefix("https://")
+        .or_else(|| lower.strip_prefix("http://"));
+    rest.is_some_and(|rest| !rest.is_empty()) && is_clean(url)
+}
+
+/// Whether `url` is a path on the website itself: `/`, but not `//` (which
+/// names another host), and no character [`is_unsafe_in_url`] (a browser
+/// reads `\` as `/`).
+#[must_use]
+pub fn is_site_path(url: &str) -> bool {
+    url.starts_with('/') && !url.starts_with("//") && is_clean(url)
+}
+
+/// Whether `url` may be a link in a CV: a web address, or `mailto:` and an
+/// address.
+#[must_use]
+pub fn is_linkable(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    let mail = lower
+        .strip_prefix(MAILTO)
+        .is_some_and(|to| to.contains('@'));
+    is_web_address(url) || (mail && is_clean(url))
+}
+
+/// Whether `url` holds no character [`is_unsafe_in_url`].
+fn is_clean(url: &str) -> bool {
+    !url.chars().any(is_unsafe_in_url)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_is_web_address_takes_http_and_https_with_nothing_unsafe() {
+        for good in [
+            "https://a.org",
+            "HTTP://a.org/x?y=1",
+            "https://a.org/%7Bx%7D",
+        ] {
+            assert!(is_web_address(good), "{good}");
+        }
+        let bad = [
+            "",
+            "https://",
+            "javascript:alert(1)",
+            "run:/usr/bin/true",
+            "file:///etc/passwd",
+            "www.a.org",
+            "https://a .org",
+            "/teaching/",
+            "https://a.org/^^5cinput",
+            "https://a.org/\"x",
+            "https://a.org/{x}",
+            "https://a.org/a\\b",
+        ];
+        for url in bad {
+            assert!(!is_web_address(url), "{url}");
+        }
+    }
+
+    #[test]
+    fn test_is_site_path_stays_on_the_site() {
+        assert!(is_site_path("/teaching/") && is_site_path("/"));
+        let bad = [
+            "//evil.example",
+            "/\\evil.example",
+            "teaching/",
+            "/a b",
+            "javascript:x",
+            "/a^^5c",
+        ];
+        for url in bad {
+            assert!(!is_site_path(url), "{url}");
+        }
+    }
+
+    #[test]
+    fn test_is_linkable_takes_web_and_mail_addresses() {
+        for good in ["https://a.org", "mailto:ada@example.org", "MAILTO:a@b"] {
+            assert!(is_linkable(good), "{good}");
+        }
+        for bad in [
+            "mailto:",
+            "mailto:nobody",
+            "mailto:a@b c",
+            "run:x",
+            "/teaching/",
+        ] {
+            assert!(!is_linkable(bad), "{bad}");
+        }
+    }
+}

@@ -37,6 +37,10 @@ pub const TEMPLATE_DIR: &str = "templates";
 /// The default output folder, inside the data folder.
 pub const OUT_DIR: &str = "out";
 
+/// How the name of a file with contact details ends (before its extension),
+/// so it never replaces the public one a hook might publish.
+pub const CONTACT_SUFFIX: &str = "-contact";
+
 /// What to render, and how.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Options {
@@ -106,12 +110,11 @@ impl Options {
             parts.push(form.name().to_owned());
         }
         parts.extend(settings.label(&self.style));
-        // Contact details get a name of their own, so they never replace
-        // the public file a hook might publish.
+        let stem = parts.join("-");
         if self.contact {
-            parts.push("contact".to_owned());
+            return format!("{stem}{CONTACT_SUFFIX}");
         }
-        parts.join("-")
+        stem
     }
 }
 
@@ -130,12 +133,7 @@ pub fn form_of(template: &str) -> Form {
 /// such template, or `contact` is asked for without a `private.yml`;
 /// [`Error::Format`] when the template fails.
 pub fn to_source(store: &Store, loaded: &Loaded, options: &Options) -> Result<String> {
-    if !id::is_slug(&options.template) {
-        return Err(Error::Usage(format!(
-            "`{}` is not a template name: use lowercase letters, digits and hyphens (`my-cv`)",
-            options.template
-        )));
-    }
+    check_template_name(&options.template)?;
     let document = document(store, loaded, options)?;
     let language = options.format.language();
     let file = language.template_file(&options.template);
@@ -150,6 +148,22 @@ pub fn to_source(store: &Store, loaded: &Loaded, options: &Options) -> Result<St
     template
         .render(minijinja::context! { doc })
         .map_err(|err| template_error(&file, &err))
+}
+
+/// Fails unless `name` can name a template: a slug (it is a file name),
+/// and not ending in [`CONTACT_SUFFIX`], which marks files with contact
+/// details.
+fn check_template_name(name: &str) -> Result<()> {
+    let why = if !id::is_slug(name) {
+        "use lowercase letters, digits and hyphens (`my-cv`)"
+    } else if name.ends_with(CONTACT_SUFFIX) {
+        "`-contact` ends the names of files with contact details"
+    } else {
+        return Ok(());
+    };
+    Err(Error::Usage(format!(
+        "`{name}` is not a template name: {why}"
+    )))
 }
 
 /// The error for a template that is neither built in nor in the data
@@ -210,6 +224,25 @@ fn template_error(file: &str, err: &minijinja::Error) -> Error {
 /// the format cannot finish: latexmk is missing or fails
 /// ([`Error::External`], with the LaTeX errors).
 pub fn render(store: &Store, loaded: &Loaded, options: &Options) -> Result<PathBuf> {
+    let rendered = render_file(store, loaded, options);
+    if !options.contact {
+        return rendered;
+    }
+    // LaTeX's errors quote the source line they stopped on, which may hold
+    // a private value, TeX-escaped (`a\_b@x.org`).
+    rendered.map_err(|err| match store.load_private() {
+        Ok(Some(private)) => {
+            let escaped: Vec<String> = private.values().iter().map(|v| tex::escape(v)).collect();
+            let mut secrets = private.values();
+            secrets.extend(escaped.iter().map(String::as_str));
+            err.redact(&secrets)
+        }
+        _ => err,
+    })
+}
+
+/// [`render`], before its errors are redacted.
+fn render_file(store: &Store, loaded: &Loaded, options: &Options) -> Result<PathBuf> {
     let source = to_source(store, loaded, options)?;
     let out_dir = options
         .out_dir

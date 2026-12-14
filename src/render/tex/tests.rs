@@ -213,3 +213,34 @@ fn test_unreadable_override_is_an_error_not_a_fallback() {
     let err = env.get_template("long.tex.j2").unwrap_err().to_string();
     assert!(err.contains("long.tex.j2"), "{err}");
 }
+
+#[test]
+fn test_rich_to_tex_links_only_web_and_mail_addresses() {
+    let cases = [
+        ("https://a.org", true),
+        ("mailto:ada@example.org", true),
+        ("run:/usr/bin/true", false),
+        ("javascript:alert(1)", false),
+        ("file:///etc/passwd", false),
+    ];
+    for (url, linked) in cases {
+        let mut text = Rich::default();
+        text.link("here", url);
+        let tex = rich(&text);
+        assert_eq!(tex.contains(r"\href"), linked, "{url}: {tex}");
+        assert!(tex.contains("here"), "{url}: the text stays");
+    }
+}
+
+#[test]
+fn test_environment_has_no_filter_that_skips_escaping() {
+    let env = environment(None).unwrap();
+    let ctx = minijinja::context! { x => r"^^5cinput{/etc/passwd}" };
+    for source in ["((( x | safe )))", "((( x | tojson )))"] {
+        assert!(env.render_str(source, &ctx).is_err(), "{source}");
+    }
+    assert_eq!(
+        env.render_str("((( x | e )))", ctx).unwrap(),
+        r"\textasciicircum{}\textasciicircum{}5cinput\{/etc/passwd\}"
+    );
+}

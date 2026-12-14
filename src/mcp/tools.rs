@@ -450,7 +450,8 @@ pub struct ExportRequest {
 ///
 /// # Errors
 ///
-/// When the folder has errors, `to` is not a `.json` file or holds
+/// When the folder has errors, `to` is outside the data folder (or leads
+/// out of it through a symbolic link), is not a `.json` file or holds
 /// something else, or it cannot be written.
 pub fn export(ctx: &Context<'_>, request: &ExportRequest) -> Result<Value> {
     let Some(to) = &request.to else {
@@ -464,34 +465,41 @@ pub fn export(ctx: &Context<'_>, request: &ExportRequest) -> Result<Value> {
     Ok(ctx.with_hooks(result, changed.then_some(&event)))
 }
 
+/// Whether `path`, inside `dir` as written, stays there once symbolic links
+/// are followed: it is not a link itself, and the nearest part of it that
+/// exists resolves inside `dir`.
+fn stays_inside(dir: &Path, path: &Path) -> bool {
+    let Ok(root) = std::fs::canonicalize(dir) else {
+        return false;
+    };
+    let is_link = std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink());
+    let existing = path.ancestors().find(|part| part.exists());
+    let real = existing.and_then(|part| std::fs::canonicalize(part).ok());
+    !is_link && real.is_some_and(|real| real.starts_with(&root))
+}
+
 /// Where an export asked for at `to` may go: inside the data folder (a
 /// relative path, never through `..`), a `.json` file, and either missing
 /// or an earlier vitae export, so a tool call cannot write elsewhere or
 /// replace an unrelated file.
 fn export_target(store: &Store, to: &Path) -> Result<PathBuf> {
+    let refuse = |why: &str| Err(Error::Usage(format!("export: {} {why}", to.display())));
     let inside = to
         .components()
         .all(|part| matches!(part, Component::Normal(_) | Component::CurDir));
     if !inside {
-        return Err(Error::Usage(format!(
-            "export: {} is outside the data folder; give a path inside it",
-            to.display()
-        )));
+        return refuse("is outside the data folder; give a path inside it");
     }
     let path = store.dir().join(to);
+    if !stays_inside(store.dir(), &path) {
+        return refuse("leads outside the data folder through a symbolic link");
+    }
     if path.extension().is_none_or(|ext| ext != "json") {
-        return Err(Error::Usage(format!(
-            "export: {} is not a .json file",
-            path.display()
-        )));
+        return refuse("is not a .json file");
     }
     let existing = crate::fsutil::read_optional(&path)?;
     if existing.is_some_and(|text| !export::is_export(&text)) {
-        let message = format!(
-            "export: {} holds something other than a vitae export",
-            path.display()
-        );
-        return Err(Error::Usage(message));
+        return refuse("holds something other than a vitae export");
     }
     Ok(std::path::absolute(&path).unwrap_or(path))
 }

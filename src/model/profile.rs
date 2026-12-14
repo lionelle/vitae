@@ -109,6 +109,7 @@ impl Profile {
     pub fn check(&self, found: &mut Vec<Problem>) {
         let mut check = Checker::new(FILE, found);
         check.non_empty("", "name", &self.name);
+        check.web_address("", "website", self.website.as_deref());
         for degree in &self.education {
             check.non_empty(&degree.id, "degree", &degree.degree);
             check.non_empty(&degree.id, "school", &degree.school);
@@ -153,6 +154,16 @@ impl Entry for Certification {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_check_refuses_a_website_that_is_not_a_web_address() {
+        let profile: Profile =
+            serde_norway::from_str("name: A\nwebsite: 'javascript:alert(1)'\n").unwrap();
+        let mut found = Vec::new();
+        profile.check(&mut found);
+        let fields: Vec<_> = found.iter().filter_map(|p| p.field.as_deref()).collect();
+        assert_eq!(fields, ["website"]);
+    }
     use crate::model::assign_ids;
 
     /// A profile with one degree and one certification.

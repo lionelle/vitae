@@ -523,6 +523,14 @@ fn print_overview(sections: &[SectionSummary], out: &mut dyn Write) -> std::io::
     Ok(())
 }
 
+/// `text` with each control character shown as `?`, so data cannot steer
+/// the terminal it is printed on.
+fn printable(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_control() { '?' } else { c })
+        .collect()
+}
+
 /// One line per entry: id, date, summary, in aligned columns.
 fn print_views(views: &[EntryView], out: &mut dyn Write) -> std::io::Result<()> {
     let dates: Vec<String> = views
@@ -532,11 +540,8 @@ fn print_views(views: &[EntryView], out: &mut dyn Write) -> std::io::Result<()> 
     let id_width = views.iter().map(|v| v.id.len()).max().unwrap_or(0);
     let date_width = dates.iter().map(|d| d.chars().count()).max().unwrap_or(0);
     for (view, date) in views.iter().zip(&dates) {
-        writeln!(
-            out,
-            "{:<id_width$}  {date:<date_width$}  {}",
-            view.id, view.summary
-        )?;
+        let (id, summary) = (printable(&view.id), printable(&view.summary));
+        writeln!(out, "{id:<id_width$}  {date:<date_width$}  {summary}")?;
     }
     Ok(())
 }

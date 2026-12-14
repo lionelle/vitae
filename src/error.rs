@@ -91,6 +91,38 @@ impl Error {
         }
     }
 
+    /// The same error with each of `secrets` in its message replaced by
+    /// `[private]`: an error from a render with contact details can quote
+    /// them (LaTeX's log shows the line it stopped on).
+    #[must_use]
+    pub fn redact(self, secrets: &[&str]) -> Self {
+        // Longest first, so a short secret ("555") cannot break up a longer
+        // one ("555 Main St") and leave the rest showing.
+        let mut secrets: Vec<&str> = secrets
+            .iter()
+            .copied()
+            .filter(|s| !s.trim().is_empty())
+            .collect();
+        secrets.sort_by_key(|secret| std::cmp::Reverse(secret.len()));
+        let hide = |message: String| {
+            let replace = |text: String, secret: &&str| text.replace(secret, "[private]");
+            secrets.iter().fold(message, replace)
+        };
+        match self {
+            Self::Format { path, message } => Self::Format {
+                path,
+                message: hide(message),
+            },
+            Self::External { tool, message } => Self::External {
+                tool,
+                message: hide(message),
+            },
+            Self::Usage(message) => Self::Usage(hide(message)),
+            Self::Internal(message) => Self::Internal(hide(message)),
+            other => other,
+        }
+    }
+
     /// An [`Error::Internal`]: `err`, met while doing `what`.
     pub(crate) fn internal(what: &str, err: impl fmt::Display) -> Self {
         Self::Internal(format!("{what}: {err}"))
@@ -114,6 +146,31 @@ impl fmt::Display for Problems<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_redact_hides_each_secret_in_every_message() {
+        let secrets = ["555-0100", "1 Main St", " "];
+        let hidden = |err: Error| err.redact(&secrets).to_string();
+        let external = Error::external("latexmk", "l.42 call 555-0100 at 1 Main St");
+        assert_eq!(
+            hidden(external),
+            "latexmk failed:\nl.42 call [private] at [private]"
+        );
+        let format = Error::format(Path::new("cv.tex"), "555-0100");
+        assert_eq!(hidden(format), "cv.tex: [private]");
+        assert_eq!(hidden(Error::Usage("1 Main St".into())), "[private]");
+        let io = Error::io(Path::new("555-0100"), std::io::Error::other("x"));
+        assert!(hidden(io).contains("555-0100"), "a path is not a message");
+    }
+
+    #[test]
+    fn test_redact_hides_a_longer_secret_before_a_shorter_one() {
+        let err = Error::Usage("at 555 Main St".into());
+        assert_eq!(
+            err.redact(&["555", "555 Main St"]).to_string(),
+            "at [private]"
+        );
+    }
 
     #[test]
     fn test_error_display_names_the_file() {

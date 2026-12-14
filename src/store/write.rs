@@ -128,8 +128,9 @@ impl Store {
 
     /// Writes `text` to `rel` atomically, creating folders as needed. A
     /// symlink is followed (the file it points to is replaced), and the old
-    /// file's permissions are kept. Does nothing when the file already holds
-    /// `text`. Returns whether it changed.
+    /// file's permissions are kept, but `private.yml` is always made
+    /// readable by its owner only. Does nothing else when the file already
+    /// holds `text`. Returns whether it changed.
     ///
     /// # Errors
     ///
