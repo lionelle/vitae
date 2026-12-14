@@ -1,7 +1,7 @@
 ((= One-page résumé. Rendered by vitae with `doc` (see src/render/view.rs):
     experience, user-defined sections marked `forms: [resume]`, education.
     Delimiters: see src/render/tex.rs. =))
-((* from "macros.tex.j2" import bullets, fancy, lines *))
+((* from "macros.tex.j2" import bullets, fancy, linked, lines *))
 \documentclass[10pt]{article}
 \usepackage[letterpaper, margin=0.7in]{geometry}
 \usepackage{fontspec}
@@ -93,12 +93,12 @@
 ((* elif s.kind == "custom" *))
 ((* for e in s.entries *))
 ((* if s.layout == "categories" *))
-\textbf{((( e.label ))):} ((( e.title )))\par\vspace{0.15em}
+\textbf{((( linked(e.label, e.url) ))):} ((( e.title )))\par\vspace{0.15em}
 ((* elif s.layout == "dated" *))
-\entry{\textbf{((( e.title )))}((* if e.label *)) \textemdash{} ((( e.label )))((* endif *))}{((( e.when )))}
+\entry{\textbf{((( linked(e.title, e.url) )))}((* if e.label *)) \textemdash{} ((( e.label )))((* endif *))}{((( e.when )))}
 ((( bullets(e.details) )))
 ((* else *))
-\entry{((( e.title )))((* if e.label *)) \textemdash{} ((( e.label )))((* endif *))}{((( e.when )))}
+\entry{((( linked(e.title, e.url) )))((* if e.label *)) \textemdash{} ((( e.label )))((* endif *))}{((( e.when )))}
 ((( bullets(e.details) )))
 ((* endif *))
 ((* endfor *))

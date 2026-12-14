@@ -77,6 +77,32 @@ fn test_to_source_links_news_titles_when_shown() {
 }
 
 #[test]
+fn test_to_source_links_user_defined_entries_in_every_layout() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    for layout in ["categories", "list", "dated"] {
+        let yaml = format!(
+            "title: T\nlayout: {layout}\nforms: [long, resume]\nentries:\n\
+             - {{label: L, items: [x], title: Name, date: 2020, url: 'https://example.org/{layout}/'}}\n\
+             - {{label: K, items: [y], title: Path, date: 2020, url: /on/the/site/}}\n"
+        );
+        let mut section: crate::model::CustomSection = serde_norway::from_str(&yaml).unwrap();
+        section.name = format!("s-{layout}");
+        loaded.cv.custom.push(section);
+    }
+    for template in ["long", "resume"] {
+        let tex = to_source(&store, &loaded, &options(template, false)).unwrap();
+        for layout in ["categories", "list", "dated"] {
+            let link = format!(r"\href{{https://example.org/{layout}/}}{{");
+            assert!(tex.contains(&link), "{template}: {layout}");
+        }
+        assert!(
+            !tex.contains("/on/the/site/"),
+            "{template}: a site path is no link"
+        );
+    }
+}
+
+#[test]
 fn test_contact_details_appear_only_with_contact() {
     let (_dir, store, mut loaded) = crate::testing::loaded();
     let private: Private = store.load_private().unwrap().unwrap();

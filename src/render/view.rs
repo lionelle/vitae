@@ -263,8 +263,8 @@ pub struct Row {
     pub when: Option<String>,
     /// Detail lines.
     pub details: Vec<String>,
-    /// Where the title links to: a web address, never a site path (which
-    /// means nothing in a PDF).
+    /// Where the title (a category's label) links to: a web address, never
+    /// a site path (which means nothing in a PDF).
     pub url: Option<String>,
 }
 
@@ -785,7 +785,7 @@ fn news(inputs: &Inputs<'_>) -> Option<Block> {
         }),
         when: story.date.map(|date| date.to_string()),
         details: Vec::new(),
-        url: Some(story.url.clone()).filter(|url| link::is_web_address(url)),
+        url: web_link(Some(&story.url)),
     });
     Some(Block::News {
         title: "In the News".to_owned(),
@@ -839,6 +839,13 @@ fn custom_block(inputs: &Inputs<'_>, section: &CustomSection) -> Option<Block> {
     })
 }
 
+/// The link a row prints: `url` when it is a web address. A path on the
+/// website means nothing in a PDF, and `vitae check` refuses anything else.
+fn web_link(url: Option<&str>) -> Option<String> {
+    url.filter(|url| link::is_web_address(url))
+        .map(str::to_owned)
+}
+
 /// One entry of a user-defined section as a row.
 fn custom_row(layout: Layout, entry: &CustomEntry) -> Row {
     let when = match (entry.date, entry.start) {
@@ -852,14 +859,14 @@ fn custom_row(layout: Layout, entry: &CustomEntry) -> Row {
             label: entry.label.clone(),
             when: None,
             details: entry.details.clone(),
-            url: None,
+            url: web_link(entry.url.as_deref()),
         },
         Layout::List | Layout::Dated => Row {
             title: entry.title.clone().unwrap_or_default(),
             label: entry.org.clone(),
             when,
             details: entry.details.clone(),
-            url: None,
+            url: web_link(entry.url.as_deref()),
         },
     }
 }

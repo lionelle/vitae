@@ -9,9 +9,11 @@ entries:
 - id: maintainer-tidyq-2020
   title: Maintainer, tidyq
   org: A small job-queue library for Go (1,200 stars)
+  url: https://code.example.com/tidyq/
   start: 2020
 - id: contributor-pgmigrate-2022
   title: Contributor, pgmigrate
   org: Schema migration tool for PostgreSQL
+  url: https://code.example.com/pgmigrate/?tab=readme&lang=en
   start: 2019
   end: 2022

@@ -183,7 +183,7 @@ fn test_ask_entry_custom_section_uses_its_entry_fields() {
         name: "skills".into(),
         ..skills
     });
-    let mut script = Script::new(&["Languages", "Rust", "", "", "", "", "", "", ""]);
+    let mut script = Script::new(&["Languages", "Rust", "", "", "", "", "", "", "", ""]);
     let mut fields = Fields::new();
     ask_entry(&mut script, &cv, "skill", &mut fields, false).unwrap();
     assert_eq!(fields["label"], "Languages");

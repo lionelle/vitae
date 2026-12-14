@@ -113,6 +113,11 @@ title=… --set url=… --set source=…`. The export always carries them; the C
 leave them out unless `[cv] show = ["news"]` (see Rendering). `vitae init
 --from` imports a `news.yml` it finds with the other files.
 
+An entry of a user-defined section may carry a `url`: a web address, or a
+path on your website (`/projects/align/`). The export keeps it as written,
+and the CVs link the entry's title (a category's label) when it is a web
+address.
+
 ## Hooks
 
 `vitae.toml` can run commands after every change (`add`, `edit`, `end`,

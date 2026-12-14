@@ -134,6 +134,11 @@ pub struct CustomEntry {
     /// The organisation (`dated` layout).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub org: Option<String>,
+    /// A link for the entry: a web address, or a path on your website
+    /// (`/projects/align/`). The CVs link the title (a category's label)
+    /// to a web address only; the export keeps either.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
     /// A single date.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub date: Option<Date>,
@@ -185,9 +190,11 @@ impl CustomSection {
 }
 
 impl CustomEntry {
-    /// Records the fields this entry is missing for `layout`.
+    /// Records the fields this entry is missing for `layout`, and a link
+    /// that is neither a web address nor a site path.
     fn check(&self, layout: Layout, check: &mut Checker<'_>) {
         let id = self.id.as_str();
+        check.site_link(id, "url", self.url.as_deref());
         match layout {
             Layout::Categories => {
                 require(check, id, "label", self.label.as_deref(), layout);
@@ -342,6 +349,25 @@ entries:
         );
         let dated_ok = "title: D\nlayout: dated\nentries:\n- title: T\n  date: 2020\n";
         assert_eq!(problems(&section("d", dated_ok)), Vec::<String>::new());
+    }
+
+    #[test]
+    fn test_check_url_takes_web_addresses_and_site_paths() {
+        let with_url = |url: &str| {
+            let yaml =
+                format!("title: L\nlayout: list\nentries:\n- id: a\n  title: T\n  url: '{url}'\n");
+            problems(&section("l", &yaml))
+        };
+        for good in ["https://example.org/a?b=1&c=2", "/projects/align/"] {
+            assert_eq!(with_url(good), Vec::<String>::new(), "{good}");
+        }
+        for bad in ["javascript:alert(1)", "//evil.example/", "example.org"] {
+            let found = with_url(bad);
+            assert!(
+                found.len() == 1 && found[0].contains("[a] url:"),
+                "{bad}: {found:?}"
+            );
+        }
     }
 
     #[test]

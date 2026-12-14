@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `url` on a user-defined section's entries: a web address or a path on
+  your website, checked like a position's `site_role` link and exported as
+  written; the CVs link the title (a category's label) to a web address.
 - News: `news.yml` keeps stories about your work for a website's news page
   (`title`, `url`, `source`, and optionally `date` and `tag`, the fields a
   website's news list uses), with `vitae add news`, the MCP tools, and a
