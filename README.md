@@ -265,6 +265,7 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo clippy --all-targets --no-default-features -- -D warnings   # without the MCP server
 cargo test --all-features
 cargo test --all-features --test latex -- --ignored   # real PDFs: needs TeX, biber, pdftotext
+cargo audit                                            # known vulnerabilities in Cargo.lock
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --document-private-items
 ```
 

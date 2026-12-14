@@ -78,3 +78,21 @@ jobs:
       # `missing_docs_in_private_items` makes sure those docs exist.
       - name: Build docs
         run: cargo doc --locked --no-deps --all-features --document-private-items
+
+  audit:
+    name: cargo audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # A prebuilt cargo-audit, rather than building it on every run.
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      # Fails on a known vulnerability in Cargo.lock, from the RustSec
+      # advisory database fetched fresh each run. An unmaintained crate is
+      # only a warning (chrono and paste are, with no replacement yet).
+      # Called directly, not as `cargo audit`, so the pinned toolchain need
+      # not be installed: it reads only Cargo.lock.
+      - name: Audit dependencies
+        run: cargo-audit audit

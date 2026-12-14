@@ -127,6 +127,8 @@ All notable changes to this project are documented here. The format follows
 - LaTeX runs with `-no-shell-escape`.
 - The MCP `export` tool refuses paths outside the data folder (absolute,
   or through `..`); before, it could write a `.json` file anywhere.
+- CI runs `cargo audit` on every push and pull request, failing on a known
+  vulnerability in a dependency.
 - A render with contact details (PDF, `.tex`, or the `.tex` kept after a
   LaTeX error) is written readable only by its owner, like `private.yml`.
 - Templates auto-escape in a TeX mode of their own, so the `e` filter and any

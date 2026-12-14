@@ -169,5 +169,6 @@ cargo lint                                       # clippy, -D warnings
 cargo fmt-check
 RUSTDOCFLAGS="-D warnings" cargo doc-private     # rustdoc, private items included
 scripts/api-docs.sh                              # the same, copied into docs/api/ (gitignored)
+cargo audit                                      # RustSec advisories against Cargo.lock (CI runs it too)
 pre-commit run --all-files
 ```
