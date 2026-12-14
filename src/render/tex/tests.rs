@@ -58,6 +58,22 @@ fn test_rich_to_tex_styles_and_links() {
 }
 
 #[test]
+fn test_rich_to_tex_lets_only_a_printed_address_move_to_the_next_line() {
+    let url = "https://doi.org/10.1/a_b";
+    let mut text = Rich::default();
+    text.plain("In Venue. ").link(url, url);
+    assert_eq!(
+        rich(&text),
+        format!(
+            r"In Venue. {BREAK_BEFORE_ADDRESS}\href{{https://doi.org/10.1/a_b}}{{https://doi.org/10.1/a\_b}}"
+        )
+    );
+    let mut named = Rich::default();
+    named.plain("See ").link("the paper", url);
+    assert!(!rich(&named).contains(BREAK_BEFORE_ADDRESS));
+}
+
+#[test]
 fn test_formatter_escapes_values_and_prints_none_as_nothing() {
     let ctx = minijinja::context! { x => "50% & $5", n => minijinja::Value::from(()) };
     assert_eq!(render("[((( x )))][((( n )))]", ctx), r"[50\% \& \$5][]");

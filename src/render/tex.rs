@@ -70,17 +70,34 @@ fn escape_url(url: &str) -> String {
         .replace('#', r"\#")
 }
 
-/// One span as TeX. Awards use `\award{…}`, which every template defines.
+/// Goes before a printed address (a DOI's, say), which TeX breaks almost
+/// nowhere: where it would run into the margin, it moves to the next line
+/// and leaves this one short (one longer than a line still overflows). At
+/// a break the glue after the penalty goes with it; unbroken, the two glues
+/// cancel out. The penalty keeps an address that fits where it is, unless
+/// that line would be very loose.
+const BREAK_BEFORE_ADDRESS: &str = r"\hskip0pt plus 1fil\penalty100\hskip0pt plus -1fil\relax";
+
+/// One span as TeX. Awards use `\award{…}`, which every template defines. A
+/// link that shows its own address (a citation's DOI or URL) gets
+/// [`BREAK_BEFORE_ADDRESS`] before it.
 fn span(text: &str, style: Style, url: Option<&str>) -> String {
-    let text = escape(text);
+    let shown = escape(text);
     let styled = match style {
-        Style::Plain => text,
-        Style::Strong => format!(r"\textbf{{{text}}}"),
-        Style::Emph => format!(r"\emph{{{text}}}"),
-        Style::Award => format!(r"\award{{{text}}}"),
+        Style::Plain => shown,
+        Style::Strong => format!(r"\textbf{{{shown}}}"),
+        Style::Emph => format!(r"\emph{{{shown}}}"),
+        Style::Award => format!(r"\award{{{shown}}}"),
     };
     match url {
-        Some(url) => format!(r"\href{{{}}}{{{styled}}}", escape_url(url)),
+        Some(url) => {
+            let before = if text == url {
+                BREAK_BEFORE_ADDRESS
+            } else {
+                ""
+            };
+            format!(r"{before}\href{{{}}}{{{styled}}}", escape_url(url))
+        }
         None => styled,
     }
 }

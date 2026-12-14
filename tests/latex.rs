@@ -19,6 +19,25 @@ fn vitae(data: &Path, args: &[&str]) -> String {
     String::from_utf8(common::succeed(data, args).stdout).unwrap()
 }
 
+/// Builds `tex` in `dir` with latexmk, failing on a LaTeX error.
+fn latexmk(dir: &Path, tex: &str) {
+    let out = Command::new("latexmk")
+        .args([
+            "-xelatex",
+            "-interaction=nonstopmode",
+            "-halt-on-error",
+            tex,
+        ])
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+}
+
 /// Asserts `path` is a PDF.
 fn assert_pdf(path: &Path) {
     let bytes = std::fs::read(path).unwrap();
@@ -414,22 +433,46 @@ fn test_written_bib_compiles_with_biber() {
                \\addbibresource{refs.bib}\n\\begin{document}\n\\nocite{*}\n\
                \\printbibliography\n\\end{document}\n";
     std::fs::write(dir.path().join("refs.tex"), tex).unwrap();
-    let out = Command::new("latexmk")
-        .args([
-            "-xelatex",
-            "-interaction=nonstopmode",
-            "-halt-on-error",
-            "refs.tex",
-        ])
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stdout)
-    );
+    latexmk(dir.path(), "refs.tex");
     assert_pdf(&dir.path().join("refs.pdf"));
     let log = std::fs::read_to_string(dir.path().join("refs.blg")).unwrap();
     assert!(!log.contains("ERROR"), "{log}");
+}
+
+/// Papers with a DOI, their titles two words longer each time, so the
+/// printed addresses that end them land all along a line.
+fn papers() -> String {
+    (1..=24).fold(String::new(), |mut out, i| {
+        let title = format!("Paper {i}{}", " and more".repeat(i));
+        writeln!(
+            out,
+            "@article{{p{i}, title={{{title}}}, author={{Ada Example}}, \
+             journal={{Journal}}, year={{2020}}, doi={{10.5555/3770762.37725{i:02}}}}}"
+        )
+        .unwrap();
+        out
+    })
+}
+
+#[test]
+#[ignore = "needs latexmk and xelatex"]
+fn test_printed_addresses_never_run_into_the_margin() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("cv");
+    vitae(&data, &["init", "--name", "Ada Example"]);
+    save(&data, "publications.bib", &papers());
+    let out = dir.path().join("tex");
+    let at = out.to_str().unwrap();
+    vitae(&data, &["render", "long", "--tex-only", "--out", at]);
+    let tex = std::fs::read_to_string(out.join("ada-example-long.tex")).unwrap();
+    let addresses = tex.matches(r"plus -1fil\relax\href{https://doi.org/10.5555/");
+    assert_eq!(addresses.count(), 24, "every paper prints its DOI");
+    latexmk(&out, "ada-example-long.tex");
+    let log = std::fs::read_to_string(out.join("ada-example-long.log")).unwrap();
+    let overfull: Vec<&str> = log
+        .lines()
+        .filter(|l| l.contains("Overfull \\hbox"))
+        .collect();
+    // Any line into the margin is a bug, whatever runs over.
+    assert!(overfull.is_empty(), "{}", overfull.join("\n"));
 }

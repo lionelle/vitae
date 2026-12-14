@@ -169,6 +169,8 @@ render hooks, which might publish it. Nothing else ever reads that file (but
   bullet or citation (a widow or an orphan): one split across pages leaves
   at least two lines on each. If you restyle, keep the page-break rules
   listed in the comment at the top of the built-in template.
+- A DOI or other address that does not fit at the end of a line moves to
+  the next one, instead of running into the margin.
 - Template syntax uses `((( value )))`, `((* block *))` and `((= comment =))` so it
   never clashes with TeX. Every value is TeX-escaped for you, and link
   targets are percent-encoded, so text from a web record cannot run TeX.
