@@ -5,7 +5,7 @@ use std::ffi::OsStr;
 /// The program that builds PDFs.
 pub const LATEXMK: &str = "latexmk";
 
-/// The programs `vitae render` needs.
+/// The programs a PDF render needs (`--format tex` needs neither).
 pub const RENDER_TOOLS: [&str; 2] = [LATEXMK, "xelatex"];
 
 /// The programs in `names` that are not on `path` (a `PATH`-style list).

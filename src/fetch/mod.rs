@@ -86,10 +86,8 @@ impl Http for Web {
 
 /// [`Error::External`] for a request to `url` that failed with `err`.
 fn failed(url: &str, err: impl fmt::Display) -> Error {
-    Error::External {
-        tool: host(url).to_owned(),
-        message: err.to_string().replace(url, without_query(url)),
-    }
+    let message = err.to_string().replace(url, without_query(url));
+    Error::external(host(url), message)
 }
 
 /// `url` without its query, which can hold an API key or an email address

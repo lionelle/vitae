@@ -1,5 +1,6 @@
-//! Command-line interface: argument parsing, dispatch, and printing. No
-//! logic lives here beyond choosing what to call and how to show it.
+//! Command-line interface: argument parsing, dispatch, printing, and firing
+//! the hooks a command's `Event` names. No logic lives here beyond choosing
+//! what to call and how to show it.
 
 mod args;
 
@@ -178,11 +179,7 @@ fn run_hooks(
     let failed = runs.iter().filter(|r| !r.succeeded()).count();
     if failed > 0 {
         let message = format!("{failed} of {} failed", runs.len());
-        return Err(Error::External {
-            tool: "hooks".into(),
-            message,
-        }
-        .into());
+        return Err(Error::external("hooks", message).into());
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -343,8 +340,9 @@ fn run_check(store: &Store, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// `vitae render`, or with `--list` what it takes.
-/// A render with contact details fires no hooks: they may publish the file.
+/// `vitae render`, or with `--list` what it takes. A render with contact
+/// details, or a trial, fires no hooks ([`render::Options::fires_hooks`]):
+/// a hook may publish the file.
 fn run_render(store: &Store, args: &RenderArgs, out: &mut dyn Write) -> Fired {
     if args.list {
         print_catalog(&catalog(store, &store.settings()?.style)?, out)?;

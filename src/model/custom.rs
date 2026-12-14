@@ -65,6 +65,12 @@ impl Layout {
     }
 }
 
+/// The file of the user-defined section `name`, in the data folder.
+#[must_use]
+pub fn file(name: &str) -> String {
+    format!("{DIR}/{name}.yml")
+}
+
 /// Fails unless `name` is a lowercase slug: letters, digits and hyphens,
 /// starting with a letter or digit. Section names are file names.
 ///
@@ -72,12 +78,7 @@ impl Layout {
 ///
 /// A message explaining the rule.
 pub fn check_name(name: &str) -> Result<(), String> {
-    let mut chars = name.chars();
-    let first_ok = chars
-        .next()
-        .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
-    let rest_ok = chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
-    if first_ok && rest_ok {
+    if crate::id::is_slug(name) {
         return Ok(());
     }
     Err(format!(
@@ -85,7 +86,8 @@ pub fn check_name(name: &str) -> Result<(), String> {
     ))
 }
 
-/// Which CV a section appears in.
+/// A CV: long, short or résumé. A user-defined section lists the ones it
+/// appears in; a render builds one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Form {

@@ -25,7 +25,8 @@ const TEX: &str = "tex";
 pub const TEMPLATES: [&str; 3] = ["long", "short", "resume"];
 
 /// The built-in templates, by file name. `cv.tex.j2` is the layout `long`
-/// and `short` share; `macros.tex.j2` holds macros every template imports.
+/// and `short` share; `macros.tex.j2` holds the macros `cv.tex.j2` and
+/// `resume.tex.j2` import.
 pub const BUILT_IN: [(&str, &str); 5] = [
     (
         "macros.tex.j2",

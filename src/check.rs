@@ -41,7 +41,7 @@ pub fn check(store: &Store, path: Option<&OsStr>) -> Report {
     for tool in tools::missing(&tools::RENDER_TOOLS, path) {
         problems.push(Problem::warning(
             tool,
-            "is not installed; `vitae render` needs it",
+            "is not installed; `vitae render` needs it for a PDF",
         ));
     }
     let entries = query::overview(&loaded.cv).iter().map(|s| s.entries).sum();

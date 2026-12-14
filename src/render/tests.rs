@@ -4,13 +4,6 @@ use super::*;
 use crate::model::Private;
 use crate::style::{ColorChoices, Look, Palette, StyleOverride};
 
-/// A data folder imported from the made-up fixture, with its store.
-fn folder() -> (tempfile::TempDir, Store, Loaded) {
-    let (dir, store) = crate::testing::imported();
-    let loaded = store.load().unwrap();
-    (dir, store, loaded)
-}
-
 /// Options for `template`, as TeX in 2026.
 fn options(template: &str, contact: bool) -> Options {
     Options {
@@ -29,7 +22,7 @@ fn test_form_of_templates() {
 
 #[test]
 fn test_to_source_every_template_is_a_full_document() {
-    let (_dir, store, loaded) = folder();
+    let (_dir, store, loaded) = crate::testing::loaded();
     for template in ["long", "short", "resume"] {
         let tex = to_source(&store, &loaded, &options(template, false)).unwrap();
         assert!(
@@ -45,7 +38,7 @@ fn test_to_source_every_template_is_a_full_document() {
 
 #[test]
 fn test_to_source_escapes_data_and_formats_citations() {
-    let (_dir, store, loaded) = folder();
+    let (_dir, store, loaded) = crate::testing::loaded();
     let tex = to_source(&store, &loaded, &options("long", false)).unwrap();
     assert!(tex.contains(r"Curricula \& Complexity"), "escaped title");
     assert!(tex.contains(r"\award{Best Paper, SIGCSE 2025}"));
@@ -61,7 +54,7 @@ fn test_to_source_escapes_data_and_formats_citations() {
 
 #[test]
 fn test_contact_details_appear_only_with_contact() {
-    let (_dir, store, mut loaded) = folder();
+    let (_dir, store, mut loaded) = crate::testing::loaded();
     let private: Private = store.load_private().unwrap().unwrap();
     for look in [Look::Plain, Look::Fancy] {
         loaded.settings.style.look = look;
@@ -82,7 +75,7 @@ const PLAIN_TITLE: &str = r"\titleformat{\section}{\color{accent}\bfseries\large
 
 #[test]
 fn test_to_source_plain_look_is_unchanged_and_takes_a_palette() {
-    let (_dir, store, mut loaded) = folder();
+    let (_dir, store, mut loaded) = crate::testing::loaded();
     let plain = to_source(&store, &loaded, &options("long", true)).unwrap();
     assert!(plain.contains(PLAIN_TITLE));
     assert!(plain.contains(r"\definecolor{accent}{HTML}{1F2A33}"));
@@ -97,7 +90,7 @@ fn test_to_source_plain_look_is_unchanged_and_takes_a_palette() {
 
 #[test]
 fn test_to_source_fancy_look_draws_the_band_in_the_chosen_colours() {
-    let (_dir, store, mut loaded) = folder();
+    let (_dir, store, mut loaded) = crate::testing::loaded();
     let style = "look = \"fancy\"\npalette = \"crimson\"\n[colors]\naccent = \"123456\"\n";
     loaded.settings.style = toml::from_str(style).unwrap();
     for template in ["long", "short", "resume"] {
@@ -121,7 +114,7 @@ fn test_to_source_fancy_look_draws_the_band_in_the_chosen_colours() {
 
 #[test]
 fn test_unknown_template_and_template_errors() {
-    let (_dir, store, loaded) = folder();
+    let (_dir, store, loaded) = crate::testing::loaded();
     let err = to_source(&store, &loaded, &options("fancy", false))
         .unwrap_err()
         .to_string();
@@ -136,7 +129,7 @@ fn test_unknown_template_and_template_errors() {
 
 #[test]
 fn test_user_template_sees_the_document() {
-    let (_dir, store, loaded) = folder();
+    let (_dir, store, loaded) = crate::testing::loaded();
     std::fs::create_dir_all(store.path(TEMPLATE_DIR)).unwrap();
     std::fs::write(
         store.path("templates/names.tex.j2"),
@@ -151,7 +144,7 @@ fn test_user_template_sees_the_document() {
 
 #[test]
 fn test_render_tex_only_writes_named_file() {
-    let (dir, store, loaded) = folder();
+    let (dir, store, loaded) = crate::testing::loaded();
     let out = dir.path().join("build");
     let written = render(
         &store,
@@ -170,21 +163,18 @@ fn test_render_tex_only_writes_named_file() {
 
 #[test]
 fn test_to_source_rejects_template_paths() {
-    let (_dir, store, loaded) = folder();
+    let (_dir, store, loaded) = crate::testing::loaded();
     for name in ["../x", "/tmp/x", "a/b", "Long"] {
         let err = to_source(&store, &loaded, &options(name, false))
             .unwrap_err()
             .to_string();
-        assert!(
-            err.contains("not a section name") || err.contains("template"),
-            "{name}: {err}"
-        );
+        assert!(err.contains("is not a template name"), "{name}: {err}");
     }
 }
 
 #[test]
 fn test_to_source_unreadable_override_is_not_reported_missing() {
-    let (_dir, store, loaded) = folder();
+    let (_dir, store, loaded) = crate::testing::loaded();
     std::fs::create_dir_all(store.path("templates/long.tex.j2")).unwrap();
     let err = to_source(&store, &loaded, &options("long", false))
         .unwrap_err()
@@ -197,7 +187,7 @@ fn test_to_source_unreadable_override_is_not_reported_missing() {
 
 #[test]
 fn test_to_source_contact_without_private_file_is_an_error() {
-    let (_dir, store, loaded) = folder();
+    let (_dir, store, loaded) = crate::testing::loaded();
     std::fs::remove_file(store.path("private.yml")).unwrap();
     let err = to_source(&store, &loaded, &options("long", true))
         .unwrap_err()
@@ -207,7 +197,7 @@ fn test_to_source_contact_without_private_file_is_an_error() {
 
 #[test]
 fn test_to_source_bracket_at_item_start_is_not_a_label() {
-    let (_dir, store, mut loaded) = folder();
+    let (_dir, store, mut loaded) = crate::testing::loaded();
     loaded.cv.employment[0].bullets = vec!["[Remote] Led a team".into()];
     let tex = to_source(&store, &loaded, &options("long", false)).unwrap();
     assert!(
@@ -218,7 +208,7 @@ fn test_to_source_bracket_at_item_start_is_not_a_label() {
 
 #[test]
 fn test_to_source_teaching_topics_without_summary() {
-    let (_dir, store, mut loaded) = folder();
+    let (_dir, store, mut loaded) = crate::testing::loaded();
     loaded.cv.profile.teaching_summary = None;
     let tex = to_source(&store, &loaded, &options("long", false)).unwrap();
     assert!(tex.contains(r"\textbf{Teaching topics:} Programming"));
@@ -226,7 +216,7 @@ fn test_to_source_teaching_topics_without_summary() {
 
 #[test]
 fn test_to_source_header_urls_use_url_escaping() {
-    let (_dir, store, mut loaded) = folder();
+    let (_dir, store, mut loaded) = crate::testing::loaded();
     loaded.cv.profile.website = Some("https://example.edu/~ada_e".into());
     let tex = to_source(&store, &loaded, &options("long", false)).unwrap();
     assert!(
@@ -268,7 +258,7 @@ fn every_layout() -> Vec<crate::model::CustomSection> {
 
 #[test]
 fn test_to_source_renders_every_custom_layout() {
-    let (_dir, store, mut loaded) = folder();
+    let (_dir, store, mut loaded) = crate::testing::loaded();
     loaded.cv.custom = every_layout();
     let long = to_source(&store, &loaded, &options("long", false)).unwrap();
     assert!(long.contains(r"\textbf{Languages:} Rust, C"), "categories");
@@ -286,7 +276,7 @@ fn test_to_source_renders_every_custom_layout() {
 
 #[test]
 fn test_render_file_name_keeps_the_whole_name() {
-    let (dir, store, mut loaded) = folder();
+    let (dir, store, mut loaded) = crate::testing::loaded();
     loaded.cv.profile.name = "Mary Anne de la Cruz".into();
     let out = dir.path().join("build");
     let written = render(
@@ -335,7 +325,7 @@ fn mode(path: &Path) -> u32 {
 #[cfg(unix)]
 #[test]
 fn test_render_with_contact_writes_owner_only_files() {
-    let (dir, store, loaded) = folder();
+    let (dir, store, loaded) = crate::testing::loaded();
     let written = render(&store, &loaded, &options("long", true)).unwrap();
     assert_eq!(written, store.path("out/ada-example-long-contact.tex"));
     assert_eq!(mode(&written), 0o600);
@@ -376,7 +366,7 @@ fn test_stem_names_every_choice_that_differs_from_the_usual() {
 
 #[test]
 fn test_render_takes_its_own_style_and_names_the_file_for_it() {
-    let (_dir, store, loaded) = folder();
+    let (_dir, store, loaded) = crate::testing::loaded();
     let accent = [("accent".to_owned(), "123456".to_owned())];
     let options = Options {
         style: StyleOverride {
@@ -397,7 +387,7 @@ fn test_render_takes_its_own_style_and_names_the_file_for_it() {
 
 #[test]
 fn test_to_source_gives_a_template_the_form_asked_for() {
-    let (_dir, store, loaded) = folder();
+    let (_dir, store, loaded) = crate::testing::loaded();
     let short = Options {
         form: Some(Form::Short),
         ..options("long", false)
@@ -421,7 +411,7 @@ fn bare_headings(tex: &str) -> Vec<String> {
 
 #[test]
 fn test_to_source_every_template_takes_every_form() {
-    let (_dir, store, loaded) = folder();
+    let (_dir, store, loaded) = crate::testing::loaded();
     for template in tex::TEMPLATES {
         for form in Form::ALL {
             let options = Options {

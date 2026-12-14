@@ -30,8 +30,113 @@ pub const KEY: &str = "key";
 /// Another name for [`KEY`], as every other section calls it.
 pub const ID: &str = "id";
 
+/// The field giving when a publication appeared, as vitae writes it.
+pub const DATE: &str = "date";
+
 /// The fields `date` replaces: a date is written as one of these.
-const DATE_FIELDS: [&str; 3] = ["date", "year", "month"];
+const DATE_FIELDS: [&str; 3] = [DATE, "year", "month"];
+
+/// A field vitae reads on a publication, besides its kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PaperField {
+    /// Its BibTeX name.
+    pub name: &'static str,
+    /// What it holds.
+    pub help: &'static str,
+    /// Whether a new publication needs it.
+    pub required: bool,
+    /// Whether `vitae add` asks for it; the others are marks an import or a
+    /// hand sets.
+    pub asked: bool,
+}
+
+/// A [`PaperField`].
+const fn paper(name: &'static str, help: &'static str, required: bool, asked: bool) -> PaperField {
+    PaperField {
+        name,
+        help,
+        required,
+        asked,
+    }
+}
+
+/// The fields vitae reads on a publication, besides its kind, in the order
+/// `vitae add` asks for them. Any other BibTeX field is kept as it is.
+pub const FIELDS: [PaperField; 14] = [
+    paper("title", "The title.", true, true),
+    paper(
+        "author",
+        "Authors: `Family, Given and Family, Given`, or a list.",
+        true,
+        true,
+    ),
+    paper(
+        DATE,
+        "When it was published (2026, 2026-03); written as year and month.",
+        true,
+        true,
+    ),
+    paper("booktitle", "The proceedings or book.", false, true),
+    paper("journal", "The journal.", false, true),
+    paper(
+        field::VENUESHORT,
+        "The venue's short name (SIGCSE 2026).",
+        false,
+        true,
+    ),
+    paper("pages", "The page range.", false, true),
+    paper(field::DOI, "The DOI.", false, true),
+    paper(field::AWARD, "An award (Best Paper).", false, true),
+    paper(
+        KEY,
+        "The citation key; set on an entry, it renames it.",
+        false,
+        false,
+    ),
+    paper(
+        field::CVSHORT,
+        "true or false: force it into or out of the short CV.",
+        false,
+        false,
+    ),
+    paper(
+        field::CVVENUE,
+        "The venue as the CV shows it, when not the book or journal.",
+        false,
+        false,
+    ),
+    paper(
+        field::CVREVIEW,
+        "true while imported and not yet checked; remove it (null) once checked.",
+        false,
+        false,
+    ),
+    paper(field::OPENALEX, "The OpenAlex work id.", false, false),
+];
+
+/// The fields a publication is written with, as a JSON Schema: its kind and
+/// [`FIELDS`].
+#[must_use]
+pub fn schema() -> Value {
+    let text = |help: &str| serde_json::json!({"type": "string", "description": help});
+    let mut properties = serde_json::Map::new();
+    let kinds = format!("The kind: {}.", PubKind::names());
+    properties.insert(KIND.into(), text(&kinds));
+    for field in FIELDS {
+        properties.insert(field.name.into(), text(field.help));
+    }
+    let required: Vec<&str> = FIELDS
+        .iter()
+        .filter(|f| f.required)
+        .map(|f| f.name)
+        .collect();
+    serde_json::json!({
+        "type": "object",
+        "description": "Any BibTeX field by name; these are the ones vitae reads.",
+        "properties": properties,
+        "required": required,
+    })
+}
 
 /// Adds a publication built from `fields` to the `.bib` text `src`, with a
 /// key from the key scheme (avoiding `taken`) unless `fields` gives one.

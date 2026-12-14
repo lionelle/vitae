@@ -20,7 +20,7 @@ cargo install --path .
 ```
 
 Hooks and MCP registration call `vitae` by name, so it needs to be on your `PATH`.
-Rendering needs `latexmk` and `xelatex`; the templates use the Libertinus fonts when they
+Rendering a PDF needs `latexmk` and `xelatex` (`--format tex` needs neither); the templates use the Libertinus fonts when they
 are installed, and Latin Modern otherwise.
 
 ## Your data
@@ -61,7 +61,7 @@ vitae --data samples/resume render resume --contact
 | `vitae add SECTION [--set FIELD=VALUE]… [--no-prompt]` | Add an entry; at a terminal it asks for the fields not given |
 | `vitae add semester --set course=ID --set term="Fall 2026"` | Add a term to a course |
 | `vitae edit SECTION ID [--set F=V]… [--unset F]… [--push F=V]…` | Change an entry's fields |
-| `vitae end SECTION ID [--date DATE]` | End a position or service role (default: this year) |
+| `vitae end SECTION ID [--date DATE]` | End a position, a service role or a user-defined section's entry (default: this year) |
 | `vitae add paper --doi DOI [--set venueshort=…]` | Add a paper by DOI: BibTeX from doi.org, or built from Crossref |
 | `vitae pubs import [--openalex ID] [--since YEAR] [--select] [--dry-run]` | Import your works from OpenAlex into `publications.bib` |
 | `vitae pubs sync` | The same, asking nothing: every new work |
@@ -146,8 +146,8 @@ Its tools: `check`, `list_sections`, `describe_section` (an entry's fields),
 `query`, `get_entry`, `add_entry`, `update_entry`, `end_entry`,
 `create_section`, `add_paper_from_doi`, `pubs_import` (with `dry_run` to list
 new OpenAlex works first), `pubs_sync`, `render`, `render_options` and
-`export`. `render` takes the same choices as the command, with the style as
-one object (`look`, `palette`, and any of the seven `colors`), and
+`export`. `render` (always into `<data>/out/`) takes the same choices as the
+command, with the style as one object (`look`, `palette`, and any of the seven `colors`), and
 `render_options` lists every choice with each palette's colours. Changes go
 through the same validation as the CLI and fire the same hooks; a hook's
 output comes back in the tool's result, since stdout carries the protocol.
@@ -240,6 +240,29 @@ highlight = "B22234"
 - A `cv.tex.j2`, `resume.tex.j2` or `macros.tex.j2` you copied into
   `<data>/templates/` before styles existed ignores `[style]` (and the fancy
   look fails on it): copy it again and redo your changes.
+
+## Development
+
+`vitae` is a Rust 2024 crate on the toolchain `rust-toolchain.toml` pins
+(rustup installs it on first use). The pre-commit hook runs the first, the
+second, the fourth and the last of these checks; CI runs them all:
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --all-targets --all-features -- -D warnings
+cargo clippy --all-targets --no-default-features -- -D warnings   # without the MCP server
+cargo test --all-features
+cargo test --all-features --test latex -- --ignored   # real PDFs: needs TeX, biber, pdftotext
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --document-private-items
+```
+
+`scripts/api-docs.sh` builds the code documentation (every module, type
+and function, private ones too) into `docs/api/`; open
+`docs/api/vitae/index.html`. Its front page walks from a data folder to a
+rendered file. The pages are generated, so git ignores them. `CLAUDE.md`
+holds the working agreement (the lint rules, the test layout, and a map of
+the modules), and `docs/PLAN.md` the original plan with notes on what was
+built.
 
 ## License
 

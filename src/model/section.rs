@@ -108,7 +108,7 @@ impl Section {
             Self::Service => service::FILE,
             Self::Advising => advising::FILE,
             Self::Grants => grants::FILE,
-            Self::Custom(name) => return format!("{}/{name}.yml", custom::DIR),
+            Self::Custom(name) => return custom::file(name),
         };
         file.to_owned()
     }

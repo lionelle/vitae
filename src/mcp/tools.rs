@@ -11,16 +11,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::date::Date;
-use crate::edit::fields::{self, Fields, Op};
-use crate::edit::{self, COURSE, Changed, NewSection, entries};
+use crate::edit::fields::{Fields, Op};
+use crate::edit::{self, Changed, NewSection, entries};
 use crate::error::{Error, Result};
 use crate::fetch::Http;
 use crate::hooks::{self, Event, HookEvent, Ran};
 use crate::model::Section;
-use crate::model::bib::{PubKind, field};
 use crate::model::custom::{Form, Layout};
-use crate::model::section::is_semester;
-use crate::model::teaching::Offering;
 use crate::pubs::{self, Outcome};
 use crate::query::{self, Filter};
 use crate::render::Format;
@@ -37,7 +34,7 @@ pub struct Context<'a> {
     pub store: &'a Store,
     /// The web, for DOIs and OpenAlex.
     pub http: &'a dyn Http,
-    /// Whether to fire hooks after a change (not inside a hook).
+    /// Whether hooks fire at all (not with `--no-hooks`, nor inside a hook).
     pub hooks: bool,
 }
 
@@ -57,8 +54,18 @@ impl Context<'_> {
 
     /// `changed` and the hooks it fired, as JSON.
     fn done(&self, changed: &Changed) -> Value {
-        let (hooks, hooks_error) = self.fire(&Event::change(changed));
-        json!({"changed": changed, "hooks": hooks, "hooks_error": hooks_error})
+        self.with_hooks(json!({"changed": changed}), Some(&Event::change(changed)))
+    }
+
+    /// `result` (a JSON object) with what firing `event` did beside its own
+    /// keys: `hooks` (each run) and `hooks_error`. No event fires none.
+    fn with_hooks(&self, mut result: Value, event: Option<&Event>) -> Value {
+        let (hooks, error) = event.map_or_else(|| (Vec::new(), None), |event| self.fire(event));
+        if let Some(object) = result.as_object_mut() {
+            object.insert("hooks".into(), json!(hooks));
+            object.insert("hooks_error".into(), json!(error));
+        }
+        result
     }
 }
 
@@ -124,63 +131,7 @@ pub struct SectionRequest {
 ///
 /// When the section is unknown.
 pub fn describe_section(ctx: &Context<'_>, request: &SectionRequest) -> Result<Value> {
-    if is_semester(&request.section) {
-        return Ok(with_field(
-            fields::schema::<Offering>(),
-            COURSE,
-            "The course's id.",
-        ));
-    }
-    let cv = ctx.store.diagnose().cv;
-    let section = Section::parse(&request.section, &cv)?;
-    match section {
-        Section::Publications => Ok(paper_schema()),
-        Section::Service => {
-            let help = "Where the role is held (an existing group, or a new one).";
-            Ok(with_field(entries::schema(&section)?, entries::GROUP, help))
-        }
-        _ => entries::schema(&section),
-    }
-}
-
-/// `schema` with a required text field `name` described by `help`.
-fn with_field(mut schema: Value, name: &str, help: &str) -> Value {
-    if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {
-        properties.insert(name.into(), json!({"type": "string", "description": help}));
-    }
-    if let Some(required) = schema.get_mut("required").and_then(Value::as_array_mut) {
-        required.push(Value::from(name));
-    }
-    schema
-}
-
-/// The fields a publication is written with, as a JSON Schema: BibTeX's own
-/// names, vitae's, and the three it reads itself.
-fn paper_schema() -> Value {
-    let text = |help: &str| json!({"type": "string", "description": help});
-    let kinds = format!("The kind: {}.", PubKind::names());
-    json!({
-        "type": "object",
-        "description": "Any BibTeX field by name; these are the ones vitae reads.",
-        "properties": {
-            "kind": text(&kinds),
-            "title": text("The title."),
-            "author": text("Authors: `Family, Given and Family, Given`, or a list."),
-            "date": text("When it was published (2026, 2026-03); written as year and month."),
-            "key": text("The citation key; set on an entry, it renames it."),
-            "booktitle": text("The proceedings or book."),
-            "journal": text("The journal."),
-            "pages": text("The page range."),
-            "doi": text("The DOI."),
-            field::VENUESHORT: text("The venue's short name (SIGCSE 2026)."),
-            field::AWARD: text("An award (Best Paper)."),
-            field::CVSHORT: text("true or false: force it into or out of the short CV."),
-            field::CVVENUE: text("The venue as the CV shows it, when not the book or journal."),
-            field::CVREVIEW: text("true while imported and not yet checked; remove it (null) once checked."),
-            field::OPENALEX: text("The OpenAlex work id."),
-        },
-        "required": ["title", "author", "date"],
-    })
+    entries::add_schema(&ctx.store.diagnose().cv, &request.section)
 }
 
 /// Which entries to list.
@@ -441,7 +392,8 @@ pub struct RenderRequest {
     /// This render's own style, over `[style]` in vitae.toml: `look`
     /// (`plain` or `fancy`), `palette` (which starts from its own colours),
     /// and any of the seven `colors` (six hex digits each). Choices other
-    /// than vitae.toml's go into the file name.
+    /// than vitae.toml's go into the file name, and the render fires no
+    /// hooks.
     #[serde(default)]
     pub style: StyleOverride,
     /// Include phone, email and address from `private.yml`: a file of its
@@ -477,12 +429,9 @@ pub fn render(ctx: &Context<'_>, request: &RenderRequest) -> Result<Value> {
         ..render::Options::new(&request.template, request.format, request.contact)
     };
     let written = render::render(ctx.store, &loaded, &options)?;
-    let (hooks, hooks_error) = if options.fires_hooks() {
-        ctx.fire(&Event::wrote(HookEvent::Render, &written))
-    } else {
-        (Vec::new(), None)
-    };
-    Ok(json!({"file": written, "hooks": hooks, "hooks_error": hooks_error}))
+    let event = Event::wrote(HookEvent::Render, &written);
+    let fired = options.fires_hooks().then_some(&event);
+    Ok(ctx.with_hooks(json!({"file": written}), fired))
 }
 
 /// Where to export.
@@ -510,12 +459,9 @@ pub fn export(ctx: &Context<'_>, request: &ExportRequest) -> Result<Value> {
     };
     let path = export_target(ctx.store, to)?;
     let changed = export::write_to(ctx.store, &path)?;
-    let (hooks, hooks_error) = if changed {
-        ctx.fire(&Event::wrote(HookEvent::Export, &path))
-    } else {
-        (Vec::new(), None)
-    };
-    Ok(json!({"file": path, "changed": changed, "hooks": hooks, "hooks_error": hooks_error}))
+    let event = Event::wrote(HookEvent::Export, &path);
+    let result = json!({"file": path, "changed": changed});
+    Ok(ctx.with_hooks(result, changed.then_some(&event)))
 }
 
 /// Where an export asked for at `to` may go: inside the data folder (a
@@ -540,8 +486,7 @@ fn export_target(store: &Store, to: &Path) -> Result<PathBuf> {
         )));
     }
     let existing = crate::fsutil::read_optional(&path)?;
-    let ours = |text: &String| text.contains(r#""generator": "vitae "#);
-    if existing.is_some_and(|text| !ours(&text)) {
+    if existing.is_some_and(|text| !export::is_export(&text)) {
         let message = format!(
             "export: {} holds something other than a vitae export",
             path.display()

@@ -38,3 +38,10 @@ pub(crate) fn imported() -> (TempDir, Store) {
     crate::init::init(&store, Some(&website()), None).unwrap();
     (dir, store)
 }
+
+/// [`imported`], and what loads from it.
+pub(crate) fn loaded() -> (tempfile::TempDir, Store, crate::store::Loaded) {
+    let (dir, store) = imported();
+    let loaded = store.load().unwrap();
+    (dir, store, loaded)
+}

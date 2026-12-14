@@ -79,9 +79,31 @@ pub fn unique<S: BuildHasher>(base: &str, taken: &mut HashSet<String, S>) -> Str
     candidate
 }
 
+/// Whether `name` is a slug: lowercase letters, digits and hyphens,
+/// starting with a letter or digit. Section and template names are file
+/// names, so they must be.
+#[must_use]
+pub fn is_slug(name: &str) -> bool {
+    let mut chars = name.chars();
+    let first_ok = chars
+        .next()
+        .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
+    first_ok && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_is_slug_takes_lowercase_letters_digits_and_hyphens() {
+        for good in ["a", "long", "my-cv", "2024-cv", "a-b-c"] {
+            assert!(is_slug(good), "{good}");
+        }
+        for bad in ["", "-a", "Long", "a b", "a/b", "../x", "a_b", "café", "a."] {
+            assert!(!is_slug(bad), "{bad}");
+        }
+    }
 
     #[test]
     fn test_words_folds_accents_and_splits_punctuation() {

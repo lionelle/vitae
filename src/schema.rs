@@ -52,10 +52,7 @@ pub fn json(name: &str) -> Result<String> {
             NAMES.join(", ")
         ))
     })?;
-    let mut text = serde_json::to_string_pretty(&schema)
-        .map_err(|err| Error::internal(&format!("schema `{name}` as JSON"), err))?;
-    text.push('\n');
-    Ok(text)
+    crate::fsutil::json_text(&schema, &format!("schema `{name}` as JSON"))
 }
 
 /// The schema called `name`.

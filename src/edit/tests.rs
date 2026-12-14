@@ -1,3 +1,8 @@
+//! Tests for changes as a whole: `fmt`, new sections, adds, updates and
+//! ends that write only their own file, semesters, publications by hand and
+//! by DOI (repeated keys and DOIs), and validation before anything is
+//! written.
+
 use super::*;
 use crate::edit::fields::object;
 

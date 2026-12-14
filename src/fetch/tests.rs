@@ -1,3 +1,6 @@
+//! Tests for fetching a DOI's BibTeX (doi.org, then Crossref) and the HTTP
+//! helpers' messages, against recorded responses.
+
 use super::recorded::Recorded;
 use super::*;
 

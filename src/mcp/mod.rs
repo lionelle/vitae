@@ -48,8 +48,5 @@ pub fn run(store: Store, hooks: bool) -> Result<()> {
 
 /// [`Error::External`] for the MCP server.
 fn failed(err: &dyn std::fmt::Display) -> Error {
-    Error::External {
-        tool: "vitae mcp".into(),
-        message: err.to_string(),
-    }
+    Error::external("vitae mcp", err)
 }

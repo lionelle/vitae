@@ -8,7 +8,8 @@ use serde::Serialize;
 use super::{Format, Language, TEMPLATE_DIR};
 use crate::error::Result;
 use crate::fsutil::{file_name, read_dir_optional};
-use crate::model::custom::{Form, check_name};
+use crate::id::is_slug;
+use crate::model::custom::Form;
 use crate::store::Store;
 use crate::style::{Colors, Look, Palette, Style, StyleSettings};
 
@@ -131,7 +132,7 @@ pub(crate) fn templates(store: &Store) -> Result<(Vec<Template>, Vec<String>)> {
         }) else {
             continue;
         };
-        if check_name(name).is_err() || !path.is_file() {
+        if !is_slug(name) || !path.is_file() {
             continue;
         }
         match found

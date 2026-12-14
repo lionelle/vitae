@@ -1,3 +1,6 @@
+//! Tests for the public JSON snapshot: what stays off the website, its version,
+//! citations, and its schema.
+
 use super::*;
 use crate::store::Store;
 
@@ -169,4 +172,14 @@ fn test_snapshot_needs_a_valid_folder_but_not_private_yml() {
     let file = dir.path().join("out/site.json");
     assert!(write_to(&store, &file).unwrap());
     assert!(!write_to(&store, &file).unwrap());
+}
+
+#[test]
+fn test_is_export_knows_any_version_and_nothing_else() {
+    let text = to_json(&export(&Cv::default(), &Settings::default())).unwrap();
+    assert!(is_export(&text));
+    assert!(is_export(r#"{"generator": "vitae 0.0.1"}"#));
+    for other in ["", "{}", r#"{"generator": "other 1.0"}"#, "vitae"] {
+        assert!(!is_export(other), "{other}");
+    }
 }

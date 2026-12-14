@@ -1,3 +1,6 @@
+//! Tests for the rmcp wrappers: every tool answers with a JSON object or a
+//! tool error.
+
 use serde_json::json;
 
 use super::*;

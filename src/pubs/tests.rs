@@ -1,3 +1,6 @@
+//! Tests for `pubs import`/`sync`: matching works to the `.bib`, importing the
+//! new ones for review, and previews that write nothing.
+
 use super::*;
 use crate::fetch::recorded::Recorded;
 use crate::model::bib::PubKind;

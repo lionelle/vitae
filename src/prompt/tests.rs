@@ -1,3 +1,6 @@
+//! Tests for `vitae add`'s questions: built from an entry type's JSON Schema,
+//! asked through a scripted `Ask`.
+
 use serde_json::json;
 
 use super::script::Script;

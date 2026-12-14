@@ -87,6 +87,9 @@ The CLI and the MCP server are thin shells over one library, so every write
 goes through the same validation and fires the same hooks.
 
 - `src/main.rs` — the binary: parse, run, print the error once, exit 1 or 3.
+- `src/lib.rs` — the module list and the crate's front page, which
+  `scripts/api-docs.sh` opens on; keep it in step when a module is added or
+  moved.
 - `src/cli.rs` (+ `cli/args.rs`, the clap definitions) — dispatch, printing
   and firing hooks; **no logic**.
 - `src/error.rs`, `src/problem.rs` — the error type; per-file problems and
@@ -160,5 +163,6 @@ memcap cargo test --all-features --test live -- --ignored    # the real doi.org/
 cargo lint                                       # clippy, -D warnings
 cargo fmt-check
 RUSTDOCFLAGS="-D warnings" cargo doc-private     # rustdoc, private items included
+scripts/api-docs.sh                              # the same, copied into docs/api/ (gitignored)
 pre-commit run --all-files
 ```

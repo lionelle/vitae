@@ -7,14 +7,11 @@ use serde_json::Value;
 
 use crate::date::Date;
 use crate::edit::entries::{self, GROUP};
-use crate::edit::fields;
 use crate::edit::fields::Fields;
-use crate::edit::papers::ID;
-use crate::edit::papers::KIND;
+use crate::edit::papers::{self, ID, KIND};
 use crate::edit::{COURSE, is_semester};
 use crate::error::{Error, Result};
 use crate::model::bib::{PubKind, field};
-use crate::model::teaching::Offering;
 use crate::model::{Cv, Entry, Section};
 
 /// How a field is asked for.
@@ -207,47 +204,28 @@ pub fn ask_entry(
     fields: &mut Fields,
     required_only: bool,
 ) -> Result<()> {
-    let schema = if is_semester(section) {
+    if is_semester(section) {
         pick_course(ask, cv, fields)?;
-        fields::schema::<Offering>()
     } else {
-        let section = Section::parse(section, cv)?;
-        if section == Section::Publications {
-            return interview(ask, &paper_questions(), fields, required_only);
+        match Section::parse(section, cv)? {
+            Section::Publications => {
+                return interview(ask, &paper_questions(), fields, required_only);
+            }
+            Section::Service => pick_group(ask, cv, fields)?,
+            _ => {}
         }
-        if section == Section::Service {
-            pick_group(ask, cv, fields)?;
-        }
-        entries::schema(&section)?
-    };
-    interview(ask, &questions(&schema), fields, required_only)
+    }
+    // A course and a group are picked from lists above, never typed in.
+    let picked = [COURSE, GROUP];
+    let questions: Vec<Question> = questions(&entries::add_schema(cv, section)?)
+        .into_iter()
+        .filter(|question| !picked.contains(&question.field.as_str()))
+        .collect();
+    interview(ask, &questions, fields, required_only)
 }
 
-/// The BibTeX fields a new publication is asked for after its kind: name,
-/// help, whether it is required, and how it is asked.
-const PAPER_FIELDS: [(&str, &str, bool, Kind); 9] = [
-    ("title", "The title", true, Kind::Text),
-    (
-        "author",
-        "Family, Given and Family, Given",
-        true,
-        Kind::Text,
-    ),
-    ("date", "When it was published", true, Kind::Date),
-    ("booktitle", "The proceedings or book", false, Kind::Text),
-    ("journal", "The journal", false, Kind::Text),
-    (
-        field::VENUESHORT,
-        "The venue's short name (SIGCSE 2026)",
-        false,
-        Kind::Text,
-    ),
-    ("pages", "The page range", false, Kind::Text),
-    (field::DOI, "The DOI", false, Kind::Text),
-    (field::AWARD, "An award (Best Paper)", false, Kind::Text),
-];
-
-/// The questions for a new publication: its kind, then [`PAPER_FIELDS`].
+/// The questions for a new publication: its kind, then the
+/// [`papers::FIELDS`] `vitae add` asks for.
 fn paper_questions() -> Vec<Question> {
     let kind = Question {
         field: KIND.into(),
@@ -255,13 +233,18 @@ fn paper_questions() -> Vec<Question> {
         required: true,
         kind: Kind::Text,
     };
-    let fields = PAPER_FIELDS
+    let fields = papers::FIELDS
         .iter()
-        .map(|&(field, help, required, kind)| Question {
-            field: field.into(),
-            help: help.into(),
-            required,
-            kind,
+        .filter(|field| field.asked)
+        .map(|field| Question {
+            field: field.name.into(),
+            help: field.help.into(),
+            required: field.required,
+            kind: if field.name == papers::DATE {
+                Kind::Date
+            } else {
+                Kind::Text
+            },
         });
     std::iter::once(kind).chain(fields).collect()
 }

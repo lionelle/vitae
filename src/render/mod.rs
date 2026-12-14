@@ -3,8 +3,9 @@
 //! The data becomes a [`view::Document`] (every rule about what a form
 //! shows, and the style settled from `vitae.toml` and the render's own
 //! [`StyleOverride`]). A template in the format's language fills it in
-//! ([`tex`] for TeX), and the format finishes the file ([`format`](mod@format)): a PDF
-//! is that TeX built by latexmk in a temporary folder ([`pdf`]). The
+//! ([`tex`] for TeX), and the format finishes the file
+//! ([`format`](mod@format)): a PDF is that TeX built by latexmk in a
+//! temporary folder ([`pdf`]). The
 //! built-in templates are `long`, `short` and `resume`; `long` and `short`
 //! share the layout in `cv.tex.j2`. A file with the same name in
 //! `<data>/templates/` overrides a built-in one, and any other `NAME.tex.j2`
@@ -26,7 +27,7 @@ pub use format::{Format, Language};
 use crate::error::{Error, Result};
 use crate::fsutil::write_atomic;
 use crate::id;
-use crate::model::custom::{Form, check_name};
+use crate::model::custom::Form;
 use crate::store::{Loaded, Store};
 use crate::style::{StyleOverride, StyleSettings};
 
@@ -129,7 +130,12 @@ pub fn form_of(template: &str) -> Form {
 /// such template, or `contact` is asked for without a `private.yml`;
 /// [`Error::Format`] when the template fails.
 pub fn to_source(store: &Store, loaded: &Loaded, options: &Options) -> Result<String> {
-    check_name(&options.template).map_err(|err| Error::Usage(format!("template {err}")))?;
+    if !id::is_slug(&options.template) {
+        return Err(Error::Usage(format!(
+            "`{}` is not a template name: use lowercase letters, digits and hyphens (`my-cv`)",
+            options.template
+        )));
+    }
     let document = document(store, loaded, options)?;
     let language = options.format.language();
     let file = language.template_file(&options.template);

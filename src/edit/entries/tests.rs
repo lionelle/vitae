@@ -1,3 +1,6 @@
+//! Tests for adding, updating and ending entries in the YAML sections: ids,
+//! newest-first order, service groups, and the errors each refusal names.
+
 use serde_json::json;
 
 use super::*;

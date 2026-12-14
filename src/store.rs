@@ -3,9 +3,9 @@
 //! Reading collects every problem instead of stopping at the first, so
 //! `vitae check` can list them all; [`Store::load`] then refuses to hand out
 //! a CV with errors in it, because writing one back would replace a file
-//! that failed to parse with an empty one. Writing (in `store/write.rs`) is atomic and
-//! needs the folder's [`Lock`], so the CLI and a running MCP server cannot
-//! interleave.
+//! that failed to parse with an empty one. Writing (in `store/write.rs`) is
+//! atomic and needs the folder's [`Lock`], so the CLI and a running MCP
+//! server cannot interleave.
 
 mod write;
 
@@ -291,7 +291,7 @@ impl Store {
     /// The user-defined section `name`; `None` (recorded in `found`) when
     /// its name is not allowed, or it cannot be read, or it is blank.
     fn read_section(&self, name: String, found: &mut Vec<Problem>) -> Option<CustomSection> {
-        let file = format!("{}/{name}.yml", custom::DIR);
+        let file = custom::file(&name);
         if let Err(message) = custom::check_name(&name) {
             found.push(Problem::error(file, message));
             return None;

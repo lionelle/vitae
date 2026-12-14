@@ -83,6 +83,14 @@ impl Error {
         }
     }
 
+    /// An [`Error::External`]: `tool` failed, as `message` says.
+    pub(crate) fn external(tool: &str, message: impl fmt::Display) -> Self {
+        Self::External {
+            tool: tool.to_owned(),
+            message: message.to_string(),
+        }
+    }
+
     /// An [`Error::Internal`]: `err`, met while doing `what`.
     pub(crate) fn internal(what: &str, err: impl fmt::Display) -> Self {
         Self::Internal(format!("{what}: {err}"))

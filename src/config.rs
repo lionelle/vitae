@@ -74,7 +74,9 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 # goes to stderr; a failing hook is reported and the change stays. Hooks
 # do not fire inside a hook. `vitae hooks run --event change` tries them.
 # `timeout` is 1 to 86400 seconds. An export fires its hooks only when
-# `--to` changed the file; printing the export is a preview.
+# `--to` changed the file; printing the export is a preview. A render fires
+# none with --contact, or with its own --form, --look, --palette or --color
+# (a trial).
 # [[hooks]]
 # on = ["change"]          # also "render", "export"
 # run = "vitae export --to ~/site/data/vitae.json"
@@ -159,7 +161,7 @@ pub struct Settings {
     /// How the CVs look.
     #[serde(default)]
     pub style: StyleSettings,
-    /// Commands to run after changes.
+    /// Commands to run after a change, a render or an export.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hooks: Vec<Hook>,
 }

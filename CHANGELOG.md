@@ -18,9 +18,12 @@ All notable changes to this project are documented here. The format follows
   a template gets), `--look`, `--palette` and `--color NAME=HEX` for one
   render, without touching `vitae.toml`; what differs from the usual goes
   into the file name, and such a trial fires no render hooks. `vitae render
-  --list` shows every choice. The MCP
-  `render` tool takes the same (`format`, `form`, and `style` with `look`,
-  `palette` and `colors`), and a new `render_options` tool lists them.
+  --list` shows every choice. The MCP `render` tool takes the same
+  (`format`, `form`, and `style` with `look`, `palette` and `colors`), and
+  a new `render_options` tool lists them.
+- Code documentation: `scripts/api-docs.sh` builds rustdoc, private items
+  included, into `docs/api/` (gitignored), with a front page that walks
+  from a data folder to a rendered file; test files say what they test.
 - A render with contact details writes a file of its own (`…-contact.pdf`)
   and fires no render hooks, so a hook cannot publish it by mistake.
 - `vitae mcp`: an MCP server over stdio (rmcp) with tools to check, list,

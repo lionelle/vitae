@@ -12,7 +12,7 @@ use serde::Serialize;
 
 use crate::cite::{self, Length};
 use crate::config::Settings;
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::fsutil::write_atomic;
 use crate::model::presentations::Talk;
 use crate::model::teaching::Course;
@@ -26,6 +26,16 @@ use crate::store::Store;
 /// trip over (a field removed, renamed or retyped), and noted in the
 /// changelog.
 pub const SCHEMA_VERSION: u32 = 1;
+
+/// What writes an export: `vitae` and its version.
+pub const GENERATOR: &str = concat!("vitae ", env!("CARGO_PKG_VERSION"));
+
+/// Whether `text` is an export vitae wrote, whatever its version: the only
+/// file `export` may replace.
+#[must_use]
+pub fn is_export(text: &str) -> bool {
+    text.contains(r#""generator": "vitae "#)
+}
 
 /// The JSON `vitae export` writes.
 #[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
@@ -104,7 +114,7 @@ pub struct Named {
 pub fn export(cv: &Cv, settings: &Settings) -> Export {
     Export {
         schema_version: SCHEMA_VERSION,
-        generator: concat!("vitae ", env!("CARGO_PKG_VERSION")).to_owned(),
+        generator: GENERATOR.to_owned(),
         profile: cv.profile.clone(),
         employment: cv.employment.clone(),
         teaching: cv
@@ -198,13 +208,10 @@ pub fn write_to(store: &Store, path: &Path) -> Result<bool> {
 ///
 /// # Errors
 ///
-/// [`Error::Internal`] if it cannot be serialised (which a valid CV always
-/// can).
+/// [`Error::Internal`](crate::error::Error::Internal) if it cannot be
+/// serialised (which a valid CV always can).
 pub fn to_json(export: &Export) -> Result<String> {
-    let mut text = serde_json::to_string_pretty(export)
-        .map_err(|err| Error::internal("the export as JSON", err))?;
-    text.push('\n');
-    Ok(text)
+    crate::fsutil::json_text(export, "the export as JSON")
 }
 
 #[cfg(test)]

@@ -1,14 +1,6 @@
 //! Tests for listing what a render takes.
 
 use super::*;
-use crate::store::Loaded;
-
-/// A data folder imported from the made-up fixture, with its store.
-fn folder() -> (tempfile::TempDir, Store, Loaded) {
-    let (dir, store) = crate::testing::imported();
-    let loaded = store.load().unwrap();
-    (dir, store, loaded)
-}
 
 /// `catalog`'s templates as `(name, origin)`.
 fn templates_of(catalog: &Catalog) -> Vec<(&str, Origin)> {
@@ -18,7 +10,7 @@ fn templates_of(catalog: &Catalog) -> Vec<(&str, Origin)> {
 
 #[test]
 fn test_catalog_lists_every_choice() {
-    let (_dir, store, loaded) = folder();
+    let (_dir, store, loaded) = crate::testing::loaded();
     let catalog = catalog(&store, &loaded.settings.style).unwrap();
     let built_in = [
         ("long", Origin::BuiltIn),
@@ -43,7 +35,7 @@ fn test_catalog_lists_every_choice() {
 
 #[test]
 fn test_catalog_marks_own_templates_and_overrides() {
-    let (dir, store, loaded) = folder();
+    let (dir, store, loaded) = crate::testing::loaded();
     let templates = dir.path().join(TEMPLATE_DIR);
     std::fs::create_dir_all(&templates).unwrap();
     for file in [
@@ -68,7 +60,7 @@ fn test_catalog_marks_own_templates_and_overrides() {
 
 #[test]
 fn test_catalog_lists_only_names_render_takes() {
-    let (dir, store, loaded) = folder();
+    let (dir, store, loaded) = crate::testing::loaded();
     let templates = dir.path().join(TEMPLATE_DIR);
     std::fs::create_dir_all(templates.join("folder.tex.j2")).unwrap();
     for file in [
@@ -92,7 +84,7 @@ fn test_catalog_lists_only_names_render_takes() {
 
 #[test]
 fn test_catalog_templates_folder_that_is_a_file_is_an_error() {
-    let (dir, store, loaded) = folder();
+    let (dir, store, loaded) = crate::testing::loaded();
     std::fs::write(dir.path().join(TEMPLATE_DIR), "x").unwrap();
     let err = catalog(&store, &loaded.settings.style).unwrap_err();
     assert!(err.to_string().contains(TEMPLATE_DIR), "{err}");

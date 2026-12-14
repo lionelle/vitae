@@ -49,7 +49,7 @@ repos:
       # Private items too: rustdoc only lints the items it documents.
       - id: cargo-doc
         name: cargo doc (-D warnings)
-        entry: env RUSTDOCFLAGS=-Dwarnings cargo doc --no-deps --all-features --document-private-items
+        entry: env "RUSTDOCFLAGS=-D warnings" cargo doc --no-deps --all-features --document-private-items
         language: system
         types_or: [rust, toml]
         pass_filenames: false

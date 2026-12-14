@@ -1,3 +1,5 @@
+//! Tests for what each MCP tool does over the library, with recorded HTTP.
+
 use serde_json::json;
 
 use super::*;

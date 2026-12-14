@@ -1,3 +1,6 @@
+//! Tests for adding and changing `.bib` entries, spliced into the file as text:
+//! keys, kinds, values and the entries left alone.
+
 use serde_json::json;
 
 use super::*;
@@ -199,4 +202,24 @@ fn test_add_all_keys_avoid_each_other() {
     let (text, keys) = add_all("", &entries, &HashSet::<String>::new()).unwrap();
     assert_eq!(keys, ["example2024testing", "example2024testing-2"]);
     assert_eq!(bib::parse(&text).publications.len(), 2);
+}
+
+#[test]
+fn test_schema_lists_the_kind_and_every_field() {
+    let schema = schema();
+    let properties = schema["properties"].as_object().unwrap();
+    assert!(properties.contains_key(KIND));
+    for field in FIELDS {
+        assert_eq!(
+            properties[field.name]["description"], field.help,
+            "{}",
+            field.name
+        );
+    }
+    assert_eq!(
+        schema["required"],
+        serde_json::json!(["title", "author", "date"])
+    );
+    let asked = FIELDS.iter().filter(|f| f.asked).count();
+    assert_eq!(asked, 9, "vitae add asks for the first nine");
 }

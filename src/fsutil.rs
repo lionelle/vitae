@@ -42,6 +42,18 @@ pub(crate) fn file_name(path: &Path) -> String {
         .map_or_default(|n| n.to_string_lossy().into_owned())
 }
 
+/// `value` as pretty JSON ending in a newline, as vitae writes JSON files;
+/// `what` names it in the error.
+///
+/// # Errors
+///
+/// [`Error::Internal`] if it cannot be serialised.
+pub(crate) fn json_text<T: serde::Serialize>(value: &T, what: &str) -> Result<String> {
+    let mut text = serde_json::to_string_pretty(value).map_err(|err| Error::internal(what, err))?;
+    text.push('\n');
+    Ok(text)
+}
+
 /// Writes `contents` to `path` atomically (a synced temporary file renamed
 /// into place), creating folders as needed. A symlink is followed, the old
 /// file's permissions are kept, and a new file gets the usual mode, or an

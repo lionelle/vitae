@@ -1,3 +1,6 @@
+//! Tests for OpenAlex: paging, author ids, mapping a work, dates, and errors,
+//! against recorded responses.
+
 use super::*;
 use crate::fetch::recorded::Recorded;
 

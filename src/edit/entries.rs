@@ -10,7 +10,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::fields::{self, Fields, Op};
-use super::not_found;
+use super::{COURSE, is_semester, not_found, papers};
 use crate::error::{Error, Result};
 use crate::id;
 use crate::model::custom::CustomEntry;
@@ -188,6 +188,41 @@ impl Visit for Schema {
 /// handle them first).
 pub fn schema(section: &Section) -> Result<Value> {
     dispatch(&mut Cv::default(), section, Target::Any, Schema)
+}
+
+/// The JSON Schema of a new entry in `section` (a name, alias or singular,
+/// or `semester`): its fields, which are required and what each means. A
+/// semester adds the course it is of, and a service role its group;
+/// publications take the BibTeX fields vitae reads.
+///
+/// # Errors
+///
+/// When the section is unknown.
+pub fn add_schema(cv: &Cv, section: &str) -> Result<Value> {
+    if is_semester(section) {
+        let offering = fields::schema::<Offering>();
+        return Ok(with_field(offering, COURSE, "The course's id."));
+    }
+    match Section::parse(section, cv)? {
+        Section::Publications => Ok(papers::schema()),
+        Section::Service => {
+            let help = "Where the role is held (an existing group, or a new one).";
+            Ok(with_field(schema(&Section::Service)?, GROUP, help))
+        }
+        section => schema(&section),
+    }
+}
+
+/// `schema` with a required text field `name` described by `help`.
+fn with_field(mut schema: Value, name: &str, help: &str) -> Value {
+    if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {
+        let property = serde_json::json!({"type": "string", "description": help});
+        properties.insert(name.into(), property);
+    }
+    if let Some(required) = schema.get_mut("required").and_then(Value::as_array_mut) {
+        required.push(Value::from(name));
+    }
+    schema
 }
 
 /// Adds an entry built from `fields` to `section` in `cv`, and returns its

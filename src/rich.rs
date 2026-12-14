@@ -16,7 +16,8 @@ pub enum Style {
     Strong,
     /// Italic: venues, book titles.
     Emph,
-    /// An award, set apart (bold, upper case, in the accent colour on the CVs).
+    /// An award, set apart (on the academic CVs: bold, upper case, in the
+    /// accent colour).
     Award,
 }
 

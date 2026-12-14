@@ -34,22 +34,14 @@ pub(super) fn build(program: &str, tex: &str) -> Result<Vec<u8>> {
         ])
         .current_dir(dir.path())
         .output()
-        .map_err(|err| external(program, &not_installed(&err)))?;
+        .map_err(|err| Error::external(program, not_installed(&err)))?;
     let pdf = dir.path().join("cv.pdf");
     if !output.status.success() || !pdf.exists() {
         let log = std::fs::read_to_string(dir.path().join("cv.log")).unwrap_or_default();
         let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(external(program, &latex_errors(&log, &stderr)));
+        return Err(Error::external(program, latex_errors(&log, &stderr)));
     }
     std::fs::read(&pdf).map_err(|err| Error::io(&pdf, err))
-}
-
-/// An [`Error::External`] for `program`.
-fn external(program: &str, message: &str) -> Error {
-    Error::External {
-        tool: program.to_owned(),
-        message: message.to_owned(),
-    }
 }
 
 /// What to say when `program` could not be started.

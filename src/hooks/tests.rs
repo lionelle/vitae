@@ -1,3 +1,6 @@
+//! Tests for running hooks: their environment, folder, events, failures,
+//! time limit and output.
+
 use super::*;
 
 /// A hook on `on` running `run`, stopped after `timeout` seconds.
