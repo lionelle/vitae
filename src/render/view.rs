@@ -10,13 +10,13 @@ use crate::date::span_label;
 use crate::link::{self, MAILTO};
 use crate::model::custom::{CustomEntry, CustomSection, Form, Layout};
 use crate::model::profile::Degree;
-use crate::model::{Course, Cv, Entry, Private, Publication, Section, Story};
+use crate::model::{Course, Cv, Entry, Private, Project, Publication, Section, Story};
 use crate::rich::Rich;
 use crate::style::Style;
 
-/// Built-in sections in academic CV order (news only when `[cv] show`
-/// names it).
-const ACADEMIC_ORDER: [&str; 9] = [
+/// Built-in sections in academic CV order (projects and news only when
+/// `[cv] show` names them).
+const ACADEMIC_ORDER: [&str; 10] = [
     "education",
     "employment",
     "teaching",
@@ -25,6 +25,7 @@ const ACADEMIC_ORDER: [&str; 9] = [
     "advising",
     "grants",
     "service",
+    "projects",
     "news",
 ];
 
@@ -96,14 +97,7 @@ pub struct Person {
     pub contact_line: Rich,
 }
 
-/// A link and how it reads.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct Link {
-    /// What it shows.
-    pub label: String,
-    /// Where it goes.
-    pub url: String,
-}
+pub use crate::model::projects::Link;
 
 /// One section of the document, tagged by `kind` for the template.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -169,6 +163,14 @@ pub enum Block {
         /// Opening note.
         note: Option<String>,
         /// Grants with details.
+        items: Vec<Row>,
+    },
+    /// Projects.
+    Projects {
+        /// Heading.
+        title: String,
+        /// Projects: `label` is the role, `details` the description, `url`
+        /// the project's home.
         items: Vec<Row>,
     },
     /// News stories.
@@ -284,7 +286,8 @@ pub fn document(inputs: &Inputs<'_>) -> Document {
 }
 
 /// Section names in the order this form shows them, each once, without
-/// the ones `[cv]` leaves out (`hide`, and news unless `show` names it).
+/// the ones `[cv]` leaves out (`hide`, and projects and news unless `show`
+/// names them).
 fn order(inputs: &Inputs<'_>) -> Vec<String> {
     let base: Vec<String> = match inputs.form {
         Form::Resume => RESUME_ORDER.iter().map(|s| (*s).to_owned()).collect(),
@@ -489,6 +492,7 @@ fn block(inputs: &Inputs<'_>, name: &str) -> Option<Block> {
         "presentations" => presentations(inputs),
         "advising" => advising(inputs),
         "grants" => grants(inputs),
+        "projects" => projects(inputs),
         "news" => news(inputs),
         "service" => service(inputs),
         custom => inputs
@@ -512,7 +516,9 @@ fn is_empty(block: &Block) -> bool {
         Block::Publications { items, .. } => items.is_empty(),
         Block::Presentations { talks, .. } => talks.is_empty(),
         Block::Advising { items, .. } => items.is_empty(),
-        Block::Grants { items, .. } | Block::News { items, .. } => items.is_empty(),
+        Block::Grants { items, .. } | Block::Projects { items, .. } | Block::News { items, .. } => {
+            items.is_empty()
+        }
         Block::Service { groups, .. } => groups.is_empty(),
         Block::Custom { entries, .. } => entries.is_empty(),
     }
@@ -763,6 +769,26 @@ fn grants(inputs: &Inputs<'_>) -> Option<Block> {
     Some(Block::Grants {
         title,
         note: file.note.clone(),
+        items: items.collect(),
+    })
+}
+
+/// Projects, when `[cv] show` names them: every one in the long CV, the
+/// current ones (no `end`) in the short CV, none in the résumé.
+fn projects(inputs: &Inputs<'_>) -> Option<Block> {
+    if inputs.form == Form::Resume {
+        return None;
+    }
+    let kept = |project: &&Project| keep(inputs.form, None, project.is_current());
+    let items = inputs.cv.projects.iter().filter(kept).map(|project| Row {
+        title: project.title.clone(),
+        label: project.role.clone(),
+        when: project.start.map(|start| span_label(start, project.end)),
+        details: project.description.iter().cloned().collect(),
+        url: web_link(project.url.as_deref()),
+    });
+    Some(Block::Projects {
+        title: "Projects".to_owned(),
         items: items.collect(),
     })
 }

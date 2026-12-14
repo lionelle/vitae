@@ -1,9 +1,9 @@
 //! `vitae export`: a public JSON snapshot of the CV for a website. It holds
 //! everything but `private.yml` (which it never reads) and what is marked
-//! to stay off the website: `site: false` courses, roles and user-defined
-//! sections, publications still to review, and service roles' private
-//! notes. Citations and talks come preformatted, both as styled spans and as
-//! plain text, so the website formats them the way the CVs do.
+//! to stay off the website: `site: false` courses, roles, projects and
+//! user-defined sections, publications still to review, and service roles'
+//! private notes. Citations and talks come preformatted, both as styled
+//! spans and as plain text, so the website formats them the way the CVs do.
 
 use std::path::Path;
 
@@ -17,7 +17,8 @@ use crate::fsutil::write_atomic;
 use crate::model::presentations::Talk;
 use crate::model::teaching::Course;
 use crate::model::{
-    Advising, CustomSection, Cv, Grants, Position, Profile, Publication, ServiceGroup, Story,
+    Advising, CustomSection, Cv, Grants, Position, Profile, Project, Publication, ServiceGroup,
+    Story,
 };
 use crate::rich::Rich;
 use crate::store::Store;
@@ -60,6 +61,9 @@ pub struct Export {
     pub advising: Advising,
     /// Grants and awards.
     pub grants: Grants,
+    /// Projects, without those marked `site: false` (the CVs may leave
+    /// them all out; the export never does).
+    pub projects: Vec<Project>,
     /// News stories, as `news.yml` lists them (the CVs may leave them out;
     /// the export never does).
     pub news: Vec<Story>,
@@ -131,6 +135,12 @@ pub fn export(cv: &Cv, settings: &Settings) -> Export {
         service: service(&cv.service),
         advising: cv.advising.clone(),
         grants: cv.grants.clone(),
+        projects: cv
+            .projects
+            .iter()
+            .filter(|p| p.on_site())
+            .cloned()
+            .collect(),
         news: cv.news.clone(),
         sections: sections(cv),
     }

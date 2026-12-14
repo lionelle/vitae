@@ -61,16 +61,17 @@ fn assert_private(text: &str, what: &str) {
 }
 
 /// Text that is in the data but marked to stay off the website.
-const HIDDEN: [&str; 4] = [
+const HIDDEN: [&str; 5] = [
     "NOTE-SENTINEL",
     "HIDDEN-COURSE-SENTINEL",
     "REVIEW-SENTINEL",
     "HIDDEN-SECTION-SENTINEL",
+    "HIDDEN-PROJECT-SENTINEL",
 ];
 
 /// Adds one of each kind of thing the export leaves out to the folder.
 fn hide_things(data: &Path) {
-    let [note, course, review, section] = HIDDEN;
+    let [note, course, review, section, project] = HIDDEN;
     let service = std::fs::read_to_string(data.join("service.yml")).unwrap();
     let service = service.replacen(
         "  roles:\n",
@@ -89,6 +90,9 @@ fn hide_things(data: &Path) {
     let hidden =
         format!("title: {section}\nlayout: list\nsite: false\nentries:\n- title: {section}\n");
     std::fs::write(data.join("sections/hidden.yml"), hidden).unwrap();
+    let projects = std::fs::read_to_string(data.join("projects.yml")).unwrap();
+    let project = format!("- {{title: {project}, site: false}}\n");
+    std::fs::write(data.join("projects.yml"), projects + &project).unwrap();
 }
 
 #[test]
@@ -99,9 +103,10 @@ fn test_export_leaves_out_everything_marked_off_the_website() {
     for hidden in HIDDEN {
         assert!(!export.contains(hidden), "{hidden} reached the export");
     }
-    for (hidden, section) in HIDDEN
-        .iter()
-        .zip(["service", "teaching", "publications", "hidden"])
+    for (hidden, section) in
+        HIDDEN
+            .iter()
+            .zip(["service", "teaching", "publications", "hidden", "projects"])
     {
         let list = vitae(dir.path(), &["list", section, "--json"]);
         assert!(

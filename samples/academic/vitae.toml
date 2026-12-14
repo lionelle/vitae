@@ -3,6 +3,7 @@
 # all, commented out.
 
 [cv]
-# The CVs leave news out unless asked: this sample shows it, so the long CV
-# ends with every story and the short CV with the recent ones.
-show = ["news"]
+# The CVs leave projects and news out unless asked: this sample shows both,
+# so the long CV lists every project and story, and the short CV the
+# current projects and the recent stories.
+show = ["projects", "news"]

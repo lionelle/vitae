@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=.schema/projects.json
+# Written by vitae: comments here are not kept. Fields: `vitae schema projects`.
+- id: gradeflow-2019
+  title: Gradeflow
+  description: An open-source autograder for introductory programming courses, with feedback written for novices. Used by twelve universities.
+  url: https://code.example.com/gradeflow/
+  links:
+  - label: Documentation
+    url: https://gradeflow.example.org/docs/
+  role: lead
+  status: active
+  start: 2019
+  highlight: true
+- id: pathways-mentoring-program-2021
+  title: Pathways Mentoring Program
+  description: Peer mentoring for first-generation students in their first two computing courses.
+  url: /projects/pathways/
+  role: co-founder
+  status: active
+  start: 2021
+- id: lab-wiki-2014
+  title: Lab Wiki
+  description: The research group's internal wiki and onboarding guide.
+  role: maintainer
+  status: archive
+  start: 2014
+  end: 2018
+  site: false

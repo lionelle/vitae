@@ -103,6 +103,23 @@ fn test_to_source_links_user_defined_entries_in_every_layout() {
 }
 
 #[test]
+fn test_to_source_prints_projects_when_shown() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    let yaml = "- title: Q & A Tool\n  description: 50% faster.\n  url: https://example.org/q?a=1&b=2\n  role: lead\n  start: 2021\n";
+    loaded.cv.projects = serde_norway::from_str(yaml).unwrap();
+    let tex = to_source(&store, &loaded, &options("long", false)).unwrap();
+    assert!(!tex.contains(r"\section{Projects}"), "left out by default");
+    loaded.settings.cv.show = vec!["projects".into()];
+    let tex = to_source(&store, &loaded, &options("long", false)).unwrap();
+    let expected = r"\entry{\textbf{\href{https://example.org/q?a=1\&b=2}{Q \& A Tool}}\newline lead}{2021 – Current}";
+    assert!(
+        tex.contains(r"\section{Projects}") && tex.contains(expected),
+        "{tex}"
+    );
+    assert!(tex.contains(r"{\small 50\% faster.\par}"));
+}
+
+#[test]
 fn test_contact_details_appear_only_with_contact() {
     let (_dir, store, mut loaded) = crate::testing::loaded();
     let private: Private = store.load_private().unwrap().unwrap();

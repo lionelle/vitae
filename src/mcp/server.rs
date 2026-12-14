@@ -138,7 +138,7 @@ impl Server {
 
     /// `end_entry`.
     #[tool(
-        description = "End a position, service role or dated entry: set its end date (the current year when none is given).",
+        description = "End a position, service role, project or dated entry: set its end date (the current year when none is given).",
         annotations(read_only_hint = false, destructive_hint = false)
     )]
     async fn end_entry(&self, Parameters(request): Parameters<EndRequest>) -> CallToolResult {

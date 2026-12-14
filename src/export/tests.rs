@@ -77,11 +77,22 @@ fn test_export_keeps_what_cv_hide_leaves_out_of_renders() {
 #[test]
 fn test_export_carries_news_shown_or_not() {
     let loaded = sample();
-    assert_eq!(loaded.settings.cv.show, ["news"]);
+    assert_eq!(loaded.settings.cv.show, ["projects", "news"]);
     let news = export(&loaded.cv, &loaded.settings).news;
     assert_eq!(news.len(), 3);
     assert_eq!(news[1].tag.as_deref(), Some("my student"));
     assert_eq!(news, export(&loaded.cv, &Settings::default()).news);
+}
+
+#[test]
+fn test_export_carries_projects_on_the_site_shown_or_not() {
+    let loaded = sample();
+    assert_eq!(loaded.cv.projects.len(), 3);
+    let projects = export(&loaded.cv, &loaded.settings).projects;
+    let ids: Vec<&str> = projects.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(ids, ["gradeflow-2019", "pathways-mentoring-program-2021"]);
+    assert!(projects[0].highlight && projects[0].links.len() == 1);
+    assert_eq!(projects, export(&loaded.cv, &Settings::default()).projects);
 }
 
 #[test]

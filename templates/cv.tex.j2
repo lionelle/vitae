@@ -3,7 +3,7 @@
     styled text (citations, talks, contact lines) into TeX. `doc.style`
     picks the look; the fancy one is the `fancy` macro in macros.tex.j2.
     Delimiters: see src/render/tex.rs. =))
-((* from "macros.tex.j2" import bullets, fancy, keep_two, linked, lines *))
+((* from "macros.tex.j2" import bullets, dated_entry, fancy, keep_two, linked, lines *))
 \documentclass[11pt]{article}
 \usepackage[letterpaper, top=0.75in, bottom=0.75in, left=0.85in, right=0.85in]{geometry}
 \usepackage{fontspec}
@@ -151,6 +151,14 @@
 ((( bullets(g.details) )))
 \vspace{0.3em}
 ((* endfor *))
+((* elif s.kind == "projects" *))
+((* for p in s.items *))
+((( dated_entry(p) )))
+((* for line in p.details *))
+{\small ((( line )))\par}
+((* endfor *))
+\vspace{0.3em}
+((* endfor *))
 ((* elif s.kind == "news" *))
 ((* for n in s.items *))
 \entry{((( linked(n.title, n.url) )))\newline {\small\itshape ((( n.label )))}}{((( n.when )))}
@@ -168,7 +176,7 @@
 ((* if s.layout == "categories" *))
 \textbf{((( linked(e.label, e.url) ))):} ((( e.title )))\par\vspace{0.2em}
 ((* elif s.layout == "dated" *))
-\entry{\textbf{((( linked(e.title, e.url) )))}((* if e.label *))\newline ((( e.label )))((* endif *))}{((( e.when )))}
+((( dated_entry(e) )))
 ((( bullets(e.details) )))
 ((* else *))
 \entry{((( linked(e.title, e.url) )))((* if e.label *)), ((( e.label )))((* endif *))}{((( e.when )))}

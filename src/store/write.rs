@@ -10,7 +10,7 @@ use crate::error::{Error, Result};
 use crate::fsutil::write_atomic;
 use crate::model::{
     Cv, advising, custom::CustomSection, employment, grants, news, presentations, private,
-    private::Private, profile, service, teaching,
+    private::Private, profile, projects, service, teaching,
 };
 use crate::schema;
 
@@ -73,6 +73,7 @@ impl Store {
             advising::FILE => to_yaml(file, &cv.advising)?,
             grants::FILE => to_yaml(file, &cv.grants)?,
             news::FILE => to_yaml(file, &cv.news)?,
+            projects::FILE => to_yaml(file, &cv.projects)?,
             _ => match cv.custom.iter().find(|s| s.file() == file) {
                 Some(section) => to_yaml(file, section)?,
                 None => return Err(Error::Usage(format!("`{file}` is not a CV file"))),

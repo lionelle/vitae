@@ -137,7 +137,15 @@ fn test_special_characters_compile() {
     let news =
         format!("- title: '100% & more'\n  url: '{link}'\n  source: 'S & T'\n  date: 2025\n");
     std::fs::write(data.join("news.yml"), news).unwrap();
-    std::fs::write(data.join("vitae.toml"), "[cv]\nshow = [\"news\"]\n").unwrap();
+    let projects = format!(
+        "- title: 'R&D #1 ~50%'\n  description: '$5 & a {{brace}}'\n  url: '{link}'\n  role: 'lead_dev'\n  start: 2020\n"
+    );
+    std::fs::write(data.join("projects.yml"), projects).unwrap();
+    std::fs::write(
+        data.join("vitae.toml"),
+        "[cv]\nshow = [\"news\", \"projects\"]\n",
+    )
+    .unwrap();
     let profile = std::fs::read_to_string(data.join("profile.yml")).unwrap();
     std::fs::write(
         data.join("profile.yml"),

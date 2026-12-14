@@ -20,7 +20,7 @@ use crate::error::{Error, Result};
 use crate::fsutil::{file_name, read_dir_optional, read_optional};
 use crate::model::{
     Cv, advising, bib, custom, custom::CustomSection, employment, grants, news, presentations,
-    private, private::Private, profile, profile::Profile, service, teaching,
+    private, private::Private, profile, profile::Profile, projects, service, teaching,
 };
 use crate::problem::Problem;
 
@@ -29,7 +29,7 @@ pub const LOCK_FILE: &str = ".vitae.lock";
 
 /// The YAML files of the CV at the top of a data folder (`private.yml` is
 /// read separately).
-const CV_FILES: [&str; 8] = [
+const CV_FILES: [&str; 9] = [
     profile::FILE,
     employment::FILE,
     teaching::FILE,
@@ -38,6 +38,7 @@ const CV_FILES: [&str; 8] = [
     advising::FILE,
     grants::FILE,
     news::FILE,
+    projects::FILE,
 ];
 
 /// A data folder.
@@ -230,6 +231,7 @@ impl Store {
             advising: self.read_yaml(advising::FILE, found),
             grants: self.read_yaml(grants::FILE, found),
             news: self.read_yaml(news::FILE, found),
+            projects: self.read_yaml(projects::FILE, found),
             custom: self.read_custom(found),
         }
     }

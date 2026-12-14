@@ -177,6 +177,22 @@ fn test_from_website_takes_a_news_list() {
 }
 
 #[test]
+fn test_from_website_takes_a_projects_list() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("profile.yml"), "name: A\n").unwrap();
+    let projects = "# highlight: true puts a project on the home page.\n\
+        - title: Q Tool\n  description: >-\n    Does a thing,\n    well.\n  url: https://example.org/q/\n\
+        \x20 links:\n    - label: 'Install: cargo install q'\n      url: https://example.org/q/install/\n\
+        \x20 role: lead\n  status: active\n  highlight: true\n";
+    std::fs::write(dir.path().join("projects.yml"), projects).unwrap();
+    let imported = from_website(dir.path()).unwrap();
+    let project = &imported.cv.projects[0];
+    assert_eq!(project.id, "q-tool");
+    assert_eq!(project.description.as_deref(), Some("Does a thing, well."));
+    assert!(project.highlight && project.links[0].label.starts_with("Install"));
+}
+
+#[test]
 fn test_from_website_refuses_unclaimed_files() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(

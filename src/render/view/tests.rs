@@ -75,9 +75,8 @@ fn custom(name: &str, forms: Vec<Form>, after: Option<&str>) -> CustomSection {
 #[test]
 fn test_long_form_has_every_section_in_academic_order() {
     let doc = doc(&cv(), Form::Long);
-    let shown = ACADEMIC_ORDER
-        .iter()
-        .filter(|name| **name != Section::News.name());
+    let opt_in = [Section::Projects.name(), Section::News.name()];
+    let shown = ACADEMIC_ORDER.iter().filter(|name| !opt_in.contains(name));
     assert_eq!(kinds(&doc), shown.copied().collect::<Vec<_>>());
     let Block::Publications { items, title } = block(&doc, "publications") else {
         panic!()
@@ -659,6 +658,62 @@ fn test_order_places_shown_news_and_unanchored_sections_follow_it() {
     let names = kinds(&doc_with(&cv, &settings, Form::Long, None));
     let head = ["news", "education"].map(str::to_owned);
     assert_eq!(names.get(..2), Some(&head[..]));
+}
+
+/// A project row as the tests compare it: title, role, when and url.
+type ProjectRow = (String, Option<String>, Option<String>, Option<String>);
+
+/// The project rows of `form`, with projects shown when `show`, for a
+/// current project, a finished one at a site path, and an undated one.
+fn project_rows(form: Form, show: bool) -> Option<Vec<ProjectRow>> {
+    let mut cv = cv();
+    cv.projects = serde_norway::from_str(
+        "- title: Live\n  description: Does things.\n  url: https://example.org/live/\n  role: lead\n  start: 2021\n\
+         - title: Done\n  url: /projects/done/\n  start: 2015\n  end: 2018\n\
+         - title: Idea\n",
+    )
+    .unwrap();
+    let mut settings = Settings::default();
+    if show {
+        settings.cv.show = vec!["project".into()];
+    }
+    let doc = doc_with(&cv, &settings, form, None);
+    let found = doc.sections.iter().find_map(|b| match b {
+        Block::Projects { items, .. } => Some(items.clone()),
+        _ => None,
+    })?;
+    let row = |r: &Row| {
+        (
+            r.title.clone(),
+            r.label.clone(),
+            r.when.clone(),
+            r.url.clone(),
+        )
+    };
+    Some(found.iter().map(row).collect())
+}
+
+#[test]
+fn test_projects_shown_long_all_short_current_resume_none() {
+    let some = |text: &str| Some(text.to_owned());
+    let live = (
+        "Live".to_owned(),
+        some("lead"),
+        some("2021 – Current"),
+        some("https://example.org/live/"),
+    );
+    let idea = ("Idea".to_owned(), None, None, None);
+    assert_eq!(
+        project_rows(Form::Long, true).unwrap(),
+        [
+            live.clone(),
+            ("Done".to_owned(), None, some("2015 – 2018"), None),
+            idea.clone()
+        ]
+    );
+    assert_eq!(project_rows(Form::Short, true).unwrap(), [live, idea]);
+    assert_eq!(project_rows(Form::Resume, true), None);
+    assert_eq!(project_rows(Form::Long, false), None, "left out by default");
 }
 
 #[test]

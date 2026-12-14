@@ -42,12 +42,12 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 # under education, so hiding education hides them too.
 # hide = ["grants"]
 
-# Sections the CVs leave out unless listed here: news (stories about your
-# work in news.yml, kept for a website's news page). The long CV shows every
-# story, the short CV the dated ones from the last `recent_years`; a shown
-# section goes where `order` puts it, else after service, and `hide` still
-# wins.
-# show = ["news"]
+# Sections the CVs leave out unless listed here, kept for a website:
+# projects (projects.yml) and news (stories about your work in news.yml).
+# The long CV shows them all; the short CV the current projects and the
+# dated stories from the last `recent_years`. A shown section goes where
+# `order` puts it, else after service, and `hide` still wins.
+# show = ["projects", "news"]
 
 [style]
 # How the CVs look: "plain" (black and white, the default) or "fancy" (a
@@ -196,15 +196,15 @@ pub struct CvSettings {
     /// stay in the data and the export.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hide: Vec<String>,
-    /// Sections the CVs leave out unless named here (news), by name or
-    /// alias.
+    /// Sections the CVs leave out unless named here (projects, news), by
+    /// name or alias.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub show: Vec<String>,
 }
 
 impl CvSettings {
     /// The sections every render leaves out: those `hide` names, and those left
-    /// out by default ([`Section::is_opt_in`]: news) unless `show` names
+    /// out by default ([`Section::is_opt_in`]: projects, news) unless `show` names
     /// them. Names that are no section are skipped (`check` reports them).
     #[must_use]
     pub fn left_out(&self, cv: &Cv) -> Vec<Section> {
@@ -521,7 +521,7 @@ mod tests {
                 "vitae.toml cv.order: no section `hobbies`",
                 "vitae.toml cv.hide: no section `pets`",
                 "vitae.toml cv.show: no section `gossip`",
-                "warning: vitae.toml cv.show: `grants` is shown anyway; `show` is for news",
+                "warning: vitae.toml cv.show: `grants` is shown anyway; `show` is for projects, news",
                 "vitae.toml hooks[0].run: must not be empty",
                 "vitae.toml hooks[0].on: must list at least one event",
             ]
@@ -571,24 +571,31 @@ mod tests {
                 Section::Presentations,
                 Section::Grants,
                 Section::Custom("skills".into()),
+                Section::Projects,
                 Section::News
             ]
         );
     }
 
     #[test]
-    fn test_cv_settings_left_out_news_unless_shown() {
+    fn test_cv_settings_left_out_news_and_projects_unless_shown() {
         let cv = Cv::default();
-        assert_eq!(CvSettings::default().left_out(&cv), [Section::News]);
+        let opt_in = [Section::Projects, Section::News];
+        assert_eq!(CvSettings::default().left_out(&cv), opt_in);
         let shown = CvSettings {
             show: vec!["press".into(), "grants".into(), "pets".into()],
             ..CvSettings::default()
         };
-        assert_eq!(shown.left_out(&cv), Vec::<Section>::new());
+        assert_eq!(shown.left_out(&cv), [Section::Projects]);
+        let all = CvSettings {
+            show: vec!["software".into(), "news".into()],
+            ..CvSettings::default()
+        };
+        assert_eq!(all.left_out(&cv), Vec::<Section>::new());
         let both = CvSettings {
             hide: vec!["news".into()],
             ..shown
         };
-        assert_eq!(both.left_out(&cv), [Section::News]);
+        assert_eq!(both.left_out(&cv), [Section::News, Section::Projects]);
     }
 }

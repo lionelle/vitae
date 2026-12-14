@@ -217,7 +217,7 @@ mod tests {
             .find(|s| s.section == "presentations")
             .unwrap();
         assert_eq!(talks.entries, 3);
-        assert_eq!(summary.len(), 10);
+        assert_eq!(summary.len(), 11);
         assert!(summary.iter().all(|s| s.title.is_none()));
     }
 }

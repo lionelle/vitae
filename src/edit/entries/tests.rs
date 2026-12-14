@@ -274,6 +274,30 @@ fn test_add_news_assigns_ids_newest_first() {
 }
 
 #[test]
+fn test_add_and_update_reach_projects() {
+    let mut cv = Cv::default();
+    let project = object(
+        json!({"title": "Queue Tools", "role": "lead", "start": 2021, "links": [{"label": "Docs", "url": "/q/"}]}),
+    );
+    let id = add(&mut cv, &Section::Projects, project).unwrap();
+    assert_eq!(id, "queue-tools-2021");
+    assert!(
+        field_names(&Section::Projects)
+            .unwrap()
+            .iter()
+            .any(|f| f == "end")
+    );
+    update(
+        &mut cv,
+        &Section::Projects,
+        &id,
+        &[Op::Set("end".into(), json!(2024))],
+    )
+    .unwrap();
+    assert!(!cv.projects[0].is_current() && cv.projects[0].links[0].label == "Docs");
+}
+
+#[test]
 fn test_group_for_a_missing_role_is_not_found() {
     let mut groups = cv().service;
     let err = group(&mut groups, Target::Entry("nope")).unwrap_err();

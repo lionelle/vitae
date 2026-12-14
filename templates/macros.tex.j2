@@ -25,6 +25,11 @@
 ((* macro linked(text, url) -*))
 ((* if url *))\href{((( url | url )))}{((( text )))}((* else *))((( text )))((* endif *))
 ((*- endmacro *))
+((= A row as a dated entry: its title in bold (linked when it has a url),
+    its label on the next line, its dates on the right. =))
+((* macro dated_entry(row) -*))
+\entry{\textbf{((( linked(row.title, row.url) )))}((* if row.label *))\newline ((( row.label )))((* endif *))}{((( row.when )))}
+((*- endmacro *))
 ((= `items` (styled text) as the rows of a right-aligned tabular: the
     contact details, in the plain header and the fancy band. =))
 ((* macro lines(items) -*))

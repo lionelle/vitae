@@ -13,6 +13,7 @@ pub mod news;
 pub mod presentations;
 pub mod private;
 pub mod profile;
+pub mod projects;
 pub mod section;
 pub mod service;
 pub mod teaching;
@@ -34,6 +35,7 @@ pub use news::Story;
 pub use presentations::Presentations;
 pub use private::Private;
 pub use profile::Profile;
+pub use projects::Project;
 pub use section::Section;
 pub use service::ServiceGroup;
 pub use teaching::Course;
@@ -60,6 +62,8 @@ pub struct Cv {
     pub grants: Grants,
     /// `news.yml`.
     pub news: Vec<Story>,
+    /// `projects.yml`.
+    pub projects: Vec<Project>,
     /// `sections/*.yml`, sorted by file name.
     pub custom: Vec<CustomSection>,
 }
@@ -91,6 +95,7 @@ impl Cv {
         self.advising.check(found);
         self.grants.check(found);
         news::check(&self.news, found);
+        projects::check(&self.projects, found);
         for section in &self.custom {
             section.check(found);
             self.check_placement(section, found);
@@ -132,6 +137,7 @@ impl Cv {
             + assign_ids(&mut self.advising.committees)
             + assign_ids(&mut self.grants.items)
             + assign_ids(&mut self.news)
+            + assign_ids(&mut self.projects)
             + self
                 .custom
                 .iter_mut()

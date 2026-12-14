@@ -52,7 +52,7 @@ pub enum Command {
     Add(AddArgs),
     /// Change an entry's fields.
     Edit(EditArgs),
-    /// End an entry that has an end date (a position, a service role, a user-defined section's entry).
+    /// End an entry that has an end date (a position, a service role, a project, a user-defined section's entry).
     End(EndArgs),
     /// Render a CV with a template (long, short, resume, or your own), as PDF or TeX, in any style.
     ///

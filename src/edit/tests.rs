@@ -162,6 +162,22 @@ fn test_add_news_writes_news_yml_and_refuses_unsafe_links() {
 }
 
 #[test]
+fn test_end_project_and_refuse_unsafe_links() {
+    let (_dir, store) = folder();
+    let project = |url: &str| {
+        let links = serde_json::json!([{"label": "Docs", "url": url}]);
+        object(serde_json::json!({"title": "Q Tool", "start": 2020, "links": links}))
+    };
+    let err = add(&store, "project", project("javascript:alert(1)")).unwrap_err();
+    assert!(err.to_string().contains("links[0].url"), "{err}");
+    let added = add(&store, "project", project("/q/docs/")).unwrap();
+    assert_eq!(added.files, ["projects.yml"]);
+    end(&store, "projects", &added.ids[0], Some(Date::Year(2024))).unwrap();
+    let projects = store.load().unwrap().cv.projects;
+    assert_eq!(projects[0].end, Some(Date::Year(2024)));
+}
+
+#[test]
 fn test_update_and_end_change_one_entry() {
     let (_dir, store) = folder();
     let set = [Op::Set("location".into(), serde_json::json!("Boston"))];

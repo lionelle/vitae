@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Projects: `projects.yml` keeps what you lead or helped build (`title`,
+  and optionally `description`, `url`, `links`, `role`, `status`, `start`,
+  `end`, `highlight`, `site`), with `vitae add project`, `vitae end`, the
+  MCP tools, and a `projects` list in the export (without `site: false`
+  ones). Like news, the CVs show them only with `[cv] show`: the long CV
+  all, the short CV the current ones. `vitae init --from` imports a
+  `projects.yml`.
 - `url` on a user-defined section's entries: a web address or a path on
   your website, checked like a position's `site_role` link and exported as
   written; the CVs link the title (a category's label) to a web address.
@@ -109,8 +116,10 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 
 - `news`, `press`, `stories` and `story` now name the built-in news
-  section, so a user-defined `sections/news.yml` (or `press.yml`) fails
-  `vitae check`: rename the file, or move its entries into `news.yml`.
+  section, and `projects`, `project` and `software` the built-in projects
+  section, so a user-defined section of one of those names (such as
+  `sections/news.yml` or `sections/projects.yml`) fails `vitae check`:
+  rename the file, or move its entries into `news.yml` or `projects.yml`.
 - A `&` in a link target is escaped for TeX, so a link with a query string
   (`?a=1&b=2`) no longer breaks the build where it sits in a table cell
   (a news title, or the plain header's website).

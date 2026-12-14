@@ -61,7 +61,7 @@ vitae --data samples/resume render resume --contact
 | `vitae add SECTION [--set FIELD=VALUE]… [--no-prompt]` | Add an entry; at a terminal it asks for the fields not given |
 | `vitae add semester --set course=ID --set term="Fall 2026"` | Add a term to a course |
 | `vitae edit SECTION ID [--set F=V]… [--unset F]… [--push F=V]…` | Change an entry's fields |
-| `vitae end SECTION ID [--date DATE]` | End a position, a service role or a user-defined section's entry (default: this year) |
+| `vitae end SECTION ID [--date DATE]` | End a position, a service role, a project or a user-defined section's entry (default: this year) |
 | `vitae add paper --doi DOI [--set venueshort=…]` | Add a paper by DOI: BibTeX from doi.org, or built from Crossref |
 | `vitae pubs import [--openalex ID] [--since YEAR] [--select] [--dry-run]` | Import your works from OpenAlex into `publications.bib` |
 | `vitae pubs sync` | The same, asking nothing: every new work |
@@ -97,8 +97,8 @@ budget; a free key (`api_key` under `[openalex]` in `vitae.toml`) gives you
 your own. vitae never prints the key, even in errors.
 
 `vitae export` holds everything except `private.yml` (never read for it) and
-what you keep off the website: `site: false` on a course, a service role or a
-user-defined section; publications still marked `cvreview`; and service roles'
+what you keep off the website: `site: false` on a course, a service role, a
+project or a user-defined section; publications still marked `cvreview`; and service roles'
 `notes`. Publications and talks carry their citation as the CVs format it,
 both as styled spans and as plain text. The JSON starts with
 `"schema_version": 1`, raised on any change a reader could trip over. A
@@ -112,6 +112,15 @@ first, with the fields a news list needs: `title`, `url` (a web address),
 title=… --set url=… --set source=…`. The export always carries them; the CVs
 leave them out unless `[cv] show = ["news"]` (see Rendering). `vitae init
 --from` imports a `news.yml` it finds with the other files.
+
+`projects.yml` keeps what you lead or helped build, as a website shows it
+(cards on a home page, a projects page): `title`, and optionally
+`description`, `url`, more `links` (each a `label` and a `url`), `role`,
+`status` (`active`, `archive`, …), `start` and `end`, `highlight` (feature it
+on the home page), and `site: false` to keep it off the website. Links take
+a web address or a path on your website. Like news, the export always
+carries projects (those on the site) and the CVs only show them when asked;
+`vitae init --from` imports a `projects.yml` too.
 
 An entry of a user-defined section may carry a `url`: a web address, or a
 path on your website (`/projects/align/`). The export keeps it as written,
@@ -225,11 +234,12 @@ built-in templates you replaced with your own.
   degrees and drops the certifications under them. `vitae check` reports a
   name that is no section. Hiding employment leaves the header alone: its
   current roles still come from `employment.yml` unless `profile.yml` sets
-  `headline`. `show` turns on sections the CVs leave out by default, which
-  is only news: `show = ["news"]` adds "In the News" (each title linked to
-  its story) to the long CV, all of it, and to the short CV, the dated
-  stories from the last `recent_years`; never to the résumé. It goes where
-  `order` puts it, else after service, and `hide` still wins.
+  `headline`. `show` turns on the sections the CVs leave out by default,
+  projects and news: `show = ["projects", "news"]` adds "Projects" and "In
+  the News" (each title linked) to the long CV, all of them, and to the
+  short CV, the current projects and the dated stories from the last
+  `recent_years`; never to the résumé. A shown section goes where `order`
+  puts it, else after service, and `hide` still wins.
 
 ### Styles
 
