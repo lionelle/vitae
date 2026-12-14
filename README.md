@@ -165,8 +165,10 @@ render hooks, which might publish it. Nothing else ever reads that file (but
   short), any other `NAME.tex.j2` becomes `vitae render NAME`.
 - A heading never ends a page: a section title, a group heading (a school, a
   service group) or an entry moves to the next page with its first line or
-  bullet. If you restyle, keep the page-break rules listed in the comment at
-  the top of the built-in template.
+  bullet. Nor does a page start or end with a single line of a paragraph,
+  bullet or citation (a widow or an orphan): one split across pages leaves
+  at least two lines on each. If you restyle, keep the page-break rules
+  listed in the comment at the top of the built-in template.
 - Template syntax uses `((( value )))`, `((* block *))` and `((= comment =))` so it
   never clashes with TeX. Every value is TeX-escaped for you, and link
   targets are percent-encoded, so text from a web record cannot run TeX.

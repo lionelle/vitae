@@ -124,13 +124,34 @@ fn test_links_from_records_cannot_run_tex() {
     }
 }
 
-/// One-line bullets `detail 1` to `detail n`, as YAML list items at `indent`.
+/// Bullets `detail 1` to `detail n`, as YAML list items at `indent`: one
+/// line each, but the second goes on to wrap onto three lines or more.
 fn details(indent: &str, n: usize) -> String {
     (1..=n).fold(String::new(), |mut out, i| {
-        writeln!(out, "{indent}- detail {i}").unwrap();
+        let rest = if i == WRAPPED {
+            format!(" {WRAPS} {ENDS}")
+        } else {
+            String::new()
+        };
+        writeln!(out, "{indent}- detail {i}{rest}").unwrap();
         out
     })
 }
+
+/// Which bullet of an entry wraps.
+const WRAPPED: usize = 2;
+
+/// Makes a bullet wrap onto three lines or more, so a page break inside it
+/// can leave one line alone at the foot of a page (an orphan) or at the
+/// head of the next (a widow).
+const WRAPS: &str = "opens a bullet that runs long enough to wrap onto three lines of the \
+                     page, the way a long citation or a full account of one piece of work \
+                     does with all the names, places, dates and numbers it needs, so a page \
+                     could break after its first line or after its second, and here it";
+
+/// The last word of a bullet that wraps, and of no other line of the CV:
+/// `ends_bullet` relies on it.
+const ENDS: &str = "ends";
 
 /// Makes a name wrap onto a second line.
 const LONG: &str = "with a name long enough to wrap onto a second line of the page, \
@@ -138,15 +159,16 @@ const LONG: &str = "with a name long enough to wrap onto a second line of the pa
 
 /// Writes a CV with headings of many kinds (section titles, opening notes,
 /// group headings, entries and course titles, some long enough to wrap),
-/// where every entry has bullets and only bullets say "detail". `lead`
-/// bullets on the first job move everything after it down, a line at a
-/// time. Which kinds land at the foot of a page depends on the fonts.
+/// where every entry has bullets, some of three lines or more, and only bullets say
+/// "detail". `lead` one-line bullets on the first job move everything after
+/// it down, a line at a time. Which kinds land at the foot of a page depends
+/// on the fonts.
 fn crowded(data: &Path, lead: usize) {
     let profile = "name: Ada Example\nteaching_summary: Opening note on teaching.\n";
     save(data, "profile.yml", profile);
     let first = format!(
         "- title: First Role\n  org: First Org\n  start: 2000\n  bullets:\n{}",
-        details("  ", lead)
+        "  - detail 1\n".repeat(lead)
     );
     let twelve = |each: fn(usize) -> String| (1..=12).map(each).collect::<String>();
     save(data, "employment.yml", &(first + &twelve(job)));
@@ -218,8 +240,8 @@ fn save(data: &Path, file: &str, text: &str) {
     std::fs::write(data.join(file), text).unwrap();
 }
 
-/// The last line of text on every page but the last, footer left out.
-fn page_ends(pdf: &Path) -> Vec<String> {
+/// The lines of text on each page, footer and blank lines left out.
+fn page_lines(pdf: &Path) -> Vec<Vec<String>> {
     let out = Command::new("pdftotext")
         .args(["-layout".as_ref(), pdf.as_os_str(), "-".as_ref()])
         .output()
@@ -230,40 +252,114 @@ fn page_ends(pdf: &Path) -> Vec<String> {
         pdf.display()
     );
     let text = String::from_utf8(out.stdout).unwrap();
-    // pdftotext ends every page with a form feed: the last piece is empty.
-    let pages: Vec<&str> = text.split('\u{c}').collect();
-    let full = pages.len().saturating_sub(2);
-    pages[..full]
-        .iter()
+    let mut pages: Vec<Vec<String>> = text
+        .split('\u{c}')
         .map(|page| {
             // Gaps in -layout output vary with the fonts: one space each.
-            let mut lines = page
+            let lines = page
                 .lines()
                 .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "));
-            let last = lines.rfind(|l| !l.is_empty() && !l.contains("| CV"));
-            last.unwrap_or_default()
+            lines
+                .filter(|l| !l.is_empty() && !l.contains("| CV"))
+                .collect()
         })
-        .collect()
+        .collect();
+    // pdftotext ends every page with a form feed: the last piece is empty.
+    let rest = pages.pop();
+    assert_eq!(
+        rest,
+        Some(Vec::new()),
+        "pdftotext's text does not end a page"
+    );
+    pages
 }
 
-/// Renders `template` and returns its page ends that are not a bullet, as
-/// "template, lead, page: line".
+/// The label pdftotext prints before every bullet.
+const BULLET: &str = "• ";
+
+/// Whether `line` is a whole one-line bullet, `• detail N`.
+fn one_line_bullet(line: &str) -> bool {
+    let n = line
+        .strip_prefix(BULLET)
+        .and_then(|l| l.strip_prefix("detail "));
+    n.is_some_and(|n| n.parse::<usize>().is_ok())
+}
+
+/// Whether `line` is the last line of a bullet: a one-line bullet, or the
+/// end of one that wraps.
+fn ends_bullet(line: &str) -> bool {
+    one_line_bullet(line) || line.rsplit(' ').next() == Some(ENDS)
+}
+
+/// Whether `line` is the first line of a bullet that goes on.
+fn opens_wrap(line: &str) -> bool {
+    line.starts_with(BULLET) && !ends_bullet(line)
+}
+
+/// Asserts the long bullet wraps onto three lines or more: on two, either
+/// penalty alone would keep it whole, and the test could not tell them apart.
+fn assert_wraps(template: &str, pages: &[Vec<String>]) {
+    let lines: Vec<&String> = pages.iter().flatten().collect();
+    let first = lines.iter().position(|l| opens_wrap(l));
+    let first = first.unwrap_or_else(|| panic!("{template}: no bullet wraps"));
+    assert!(
+        !ends_bullet(lines[first + 1]),
+        "{template}: the long bullet wraps onto two lines only:\n{:#?}",
+        &lines[first..first + 2]
+    );
+}
+
+/// What is wrong with the foot of `page`, before `next`, if anything: an
+/// empty page, a heading, or a bullet broken with one line alone on either
+/// page.
+fn wrong_end(page: &[String], next: &[String]) -> Option<&'static str> {
+    let Some(last) = page.last() else {
+        return Some("an empty page");
+    };
+    if ends_bullet(last) {
+        return None;
+    }
+    // Back to the line that ends a bullet or opens one that goes on: if it
+    // opens one, the page ends inside that bullet.
+    let back = page.iter().rposition(|l| ends_bullet(l) || opens_wrap(l));
+    let Some(back) = back.filter(|&at| opens_wrap(&page[at])) else {
+        return Some("a heading");
+    };
+    let after = next.iter().position(|l| ends_bullet(l));
+    let after = after.expect("a bullet a page break splits ends on the next page") + 1;
+    match (page.len() - back, after) {
+        (1, _) => Some("an orphan"),
+        (_, 1) => Some("a widow"),
+        _ => None,
+    }
+}
+
+/// Renders `template` and returns what is wrong with where its pages end, as
+/// "template, lead, page: what: last line".
 fn strands(data: &Path, template: &str, lead: usize) -> Vec<String> {
     vitae(data, &["render", template]);
-    let ends = page_ends(&data.join(format!("out/ada-example-{template}.pdf")));
+    let pages = page_lines(&data.join(format!("out/ada-example-{template}.pdf")));
     assert!(
-        !ends.is_empty(),
+        pages.len() > 1,
         "{template}: one page only; the test needs more"
     );
-    let ends = ends.into_iter().enumerate();
-    ends.filter(|(_, line)| !line.starts_with("• detail"))
-        .map(|(page, line)| format!("{template}, lead {lead}, page {}: {line}", page + 1))
+    assert_wraps(template, &pages);
+    let pairs = pages.windows(2).enumerate();
+    pairs
+        .filter_map(|(i, pair)| {
+            let what = wrong_end(&pair[0], &pair[1])?;
+            let line = pair[0].last().map_or("", String::as_str);
+            Some(format!(
+                "{template}, lead {lead}, page {}: {what}: {line}",
+                i + 1
+            ))
+        })
         .collect()
 }
 
 #[test]
 #[ignore = "needs latexmk, xelatex and pdftotext"]
-fn test_headings_never_end_a_page() {
+fn test_page_breaks_leave_no_heading_or_line_alone() {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("cv");
     vitae(&data, &["init", "--name", "Ada Example"]);
@@ -276,7 +372,7 @@ fn test_headings_never_end_a_page() {
     }
     assert!(
         stranded.is_empty(),
-        "pages end on a heading:\n{}",
+        "pages end badly:\n{}",
         stranded.join("\n")
     );
 }

@@ -11,14 +11,21 @@
 \definecolor{accent}{HTML}{1F2A33}
 \definecolor{muted}{HTML}{555555}
 \usepackage[colorlinks=true, urlcolor=accent]{hyperref}
-((= Page breaks: a heading never ends a page. Keep these if you restyle.
+((= Page breaks: a heading never ends a page, and a page never starts or
+    ends with one line of a paragraph. Keep these if you restyle.
     - beginpenalty: a list keeps with the line that introduces it.
     - \nobreak in the section rule: a colour change between paragraphs is
       a place TeX may end a page, here between the title and its rule.
     - \unbroken: a paragraph no page break splits (a place that wraps).
     - \entry keeps with what follows (its place, its first bullet) but not
       with the next entry: \addpenalty{0} lets a page end before it,
-      except right after a section title. =))
+      except right after a section title.
+    - \clubpenalty, \widowpenalty: no widows or orphans. A paragraph or
+      bullet split across pages leaves at least two lines on each.
+      10000, not LaTeX's 150: these pages have no stretch, so TeX ignores
+      any lower penalty. Keep them in the preamble: \begin{document} copies
+      \clubpenalty to the \@clubpenalty LaTeX restores after every heading
+      and in every list. =))
 \usepackage{enumitem}
 \setlist[itemize]{leftmargin=1.3em, itemsep=0.05em, topsep=0.15em, parsep=0pt, partopsep=0pt, beginpenalty=10000}
 \usepackage{titlesec}
@@ -28,6 +35,7 @@
 \pagestyle{empty}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{0pt}
+\clubpenalty=10000 \widowpenalty=10000
 \hypersetup{pdftitle={((( doc.person.name ))) – Résumé}, pdfauthor={((( doc.person.name )))}}
 \newcommand{\award}[1]{\textbf{#1}}
 \newcommand{\unbroken}[1]{{\interlinepenalty=10000 #1\par}}

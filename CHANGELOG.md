@@ -90,6 +90,10 @@ All notable changes to this project are documented here. The format follows
   section rule's colour change was a place TeX could break the page, every
   list allowed a break before its first item, and a heading that wrapped
   could split across pages.
+- No widows or orphans: in the built-in templates a page no longer starts
+  or ends with a lone line of a longer paragraph, bullet or citation. One
+  split across pages leaves at least two lines on each, and one of two or
+  three lines moves whole.
 
 ### Security
 

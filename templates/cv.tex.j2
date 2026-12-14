@@ -11,7 +11,8 @@
 \definecolor{accent}{HTML}{1F2A33}
 \definecolor{muted}{HTML}{555555}
 \usepackage[colorlinks=true, urlcolor=accent, linkcolor=accent]{hyperref}
-((= Page breaks: a heading never ends a page. Keep these if you restyle.
+((= Page breaks: a heading never ends a page, and a page never starts or
+    ends with one line of a paragraph. Keep these if you restyle.
     - beginpenalty: a list keeps with the line that introduces it.
     - A colour change between paragraphs is a place TeX may end a page:
       hence \nobreak after \color in the section rule, and \leavevmode
@@ -23,7 +24,13 @@
       paragraph must always follow it.
     - \entry keeps with its first bullet (\nobreak) but not with the next
       entry: \addpenalty{0} lets a page end before it, except right after
-      a heading. =))
+      a heading.
+    - \clubpenalty, \widowpenalty: no widows or orphans. A paragraph,
+      bullet or citation split across pages leaves at least two lines on each.
+      10000, not LaTeX's 150: these pages have no stretch, so TeX ignores
+      any lower penalty. Keep them in the preamble: \begin{document} copies
+      \clubpenalty to the \@clubpenalty LaTeX restores after every heading
+      and in every list. =))
 \usepackage{enumitem}
 \setlist[itemize]{leftmargin=1.4em, itemsep=0.1em, topsep=0.15em, parsep=0pt, partopsep=0pt, beginpenalty=10000}
 \usepackage{titlesec}
@@ -38,6 +45,7 @@
 \fancyfoot[R]{\footnotesize\color{muted}((( doc.person.name ))) \textbar{} CV((* if doc.form == "short" *)) (short)((* endif *)) \textbar{} \thepage{} of \pageref*{LastPage}}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{0pt}
+\clubpenalty=10000 \widowpenalty=10000
 \hypersetup{pdftitle={((( doc.person.name ))) – CV}, pdfauthor={((( doc.person.name )))}}
 \newcommand{\award}[1]{\textcolor{accent}{\textbf{\MakeUppercase{#1}}}}
 \makeatletter
