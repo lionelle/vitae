@@ -24,7 +24,7 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 # Settings for vitae. Every key is optional.
 
 [cv]
-# Names to bold in author lists (defaults to the name in profile.yml).
+# Names to bold in author lists, such as your own. None by default.
 # self_names = ["Ada Example", "A. Example"]
 
 # The short CV keeps work from this many recent years.
@@ -176,7 +176,7 @@ pub struct Settings {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CvSettings {
-    /// Names to bold in author lists; defaults to the profile's name.
+    /// Names to bold in author lists; none by default.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub self_names: Vec<String>,
     /// The short CV keeps work from this many recent years.
@@ -192,17 +192,6 @@ pub struct CvSettings {
 }
 
 impl CvSettings {
-    /// The names to bold in author lists: `self_names`, else the name in
-    /// `profile`.
-    #[must_use]
-    pub fn self_names(&self, profile: &crate::model::Profile) -> Vec<String> {
-        if self.self_names.is_empty() {
-            vec![profile.name.clone()]
-        } else {
-            self.self_names.clone()
-        }
-    }
-
     /// The sections `hide` names in `cv`, by name or alias. Names that are
     /// no section are skipped (`check` reports them).
     #[must_use]

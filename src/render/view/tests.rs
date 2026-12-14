@@ -481,23 +481,23 @@ fn test_schools_group_courses_and_fall_back_to_title() {
 }
 
 #[test]
-fn test_self_names_from_settings_are_bolded() {
-    let cv = cv();
+fn test_publications_bold_only_self_names() {
+    let strong = |settings: &Settings| -> Vec<String> {
+        let doc = doc_with(&cv(), settings, Form::Long, None);
+        let Block::Publications { items, .. } = block(&doc, "publications") else {
+            panic!()
+        };
+        let spans = items.iter().flat_map(|n| &n.citation.0);
+        let strong = spans.filter(|s| s.style == crate::rich::Style::Strong);
+        strong.map(|s| s.text.clone()).collect()
+    };
+    assert_eq!(strong(&Settings::default()), Vec::<String>::new());
     let mut settings = Settings::default();
     settings.cv.self_names = vec!["Lee Coauthor".into()];
-    let doc = doc_with(&cv, &settings, Form::Long, None);
-    let Block::Publications { items, .. } = block(&doc, "publications") else {
-        panic!()
-    };
-    let strong: Vec<&str> = items
-        .iter()
-        .flat_map(|n| &n.citation.0)
-        .filter(|s| s.style == crate::rich::Style::Strong)
-        .map(|s| s.text.as_str())
-        .collect();
+    let bold = strong(&settings);
     assert!(
-        strong.contains(&"Lee Coauthor") && !strong.contains(&"Ada Example"),
-        "{strong:?}"
+        bold.contains(&"Lee Coauthor".to_owned()) && !bold.contains(&"Ada Example".to_owned()),
+        "{bold:?}"
     );
 }
 

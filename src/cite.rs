@@ -1,7 +1,8 @@
 //! Citation and talk formatting, shared by the CVs and the export.
 //!
 //! Formatting is done here rather than by biber so the CV keeps its own
-//! rules: your name in bold, awards first, the short CV's venue-only form.
+//! rules: the names `self_names` lists in bold, awards first, the short
+//! CV's venue-only form.
 
 use crate::model::bib::{DOI_URL, PubKind, Publication};
 use crate::model::presentations::Talk;

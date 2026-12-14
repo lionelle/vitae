@@ -97,6 +97,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Author lists bold nobody by default, in the CVs and the export: only the
+  names `[cv] self_names` lists are bolded (before, an empty `self_names`
+  meant the profile's name). Set `self_names = ["Your Name"]` to keep the
+  old look.
 - A position's website role is now `site_role:` (the old `site:` still
   reads, and `vitae fmt` rewrites it and refreshes the editor schemas in
   `.schema/`), so `site` means one thing everywhere: `false` leaves an entry

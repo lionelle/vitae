@@ -155,10 +155,10 @@ fn sections(cv: &Cv) -> Vec<Named> {
 
 /// Publications not still to review, newest first, with full citations.
 fn publications(cv: &Cv, settings: &Settings) -> Vec<Cited<Publication>> {
-    let self_names = settings.cv.self_names(&cv.profile);
+    let self_names = &settings.cv.self_names;
     cv.reviewed_publications()
         .into_iter()
-        .map(|p| Cited::new(p.clone(), cite::citation(p, &self_names, Length::Full)))
+        .map(|p| Cited::new(p.clone(), cite::citation(p, self_names, Length::Full)))
         .collect()
 }
 

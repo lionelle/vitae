@@ -95,6 +95,21 @@ fn test_export_carries_version_and_formatted_citations() {
 }
 
 #[test]
+fn test_export_bolds_only_self_names() {
+    let mut loaded = sample();
+    let bold = |settings: &Settings| -> Vec<String> {
+        let export = export(&loaded.cv, settings);
+        let spans = export.publications.iter().flat_map(|p| &p.citation.0);
+        let strong = spans.filter(|s| s.style == crate::rich::Style::Strong);
+        strong.map(|s| s.text.clone()).collect()
+    };
+    assert_eq!(bold(&loaded.settings), Vec::<String>::new());
+    let name = loaded.cv.profile.name.clone();
+    loaded.settings.cv.self_names = vec![name.clone()];
+    assert!(bold(&loaded.settings).contains(&name), "{name}");
+}
+
+#[test]
 fn test_to_json_flattens_entries_and_names_sections() {
     let loaded = sample();
     let json: serde_json::Value =

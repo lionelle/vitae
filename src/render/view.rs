@@ -659,7 +659,7 @@ fn publications(inputs: &Inputs<'_>) -> Option<Block> {
     if inputs.form == Form::Resume {
         return None;
     }
-    let self_names = inputs.settings.cv.self_names(&inputs.cv.profile);
+    let self_names = &inputs.settings.cv.self_names;
     let length = if inputs.form == Form::Long {
         Length::Full
     } else {
@@ -669,7 +669,7 @@ fn publications(inputs: &Inputs<'_>) -> Option<Block> {
     let count = kept.len();
     let items = kept.iter().enumerate().map(|(i, p)| Numbered {
         number: count - i,
-        citation: cite::citation(p, &self_names, length),
+        citation: cite::citation(p, self_names, length),
     });
     let title = if inputs.form == Form::Long {
         "Publications"

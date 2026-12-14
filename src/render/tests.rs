@@ -38,11 +38,17 @@ fn test_to_source_every_template_is_a_full_document() {
 
 #[test]
 fn test_to_source_escapes_data_and_formats_citations() {
-    let (_dir, store, loaded) = crate::testing::loaded();
+    let (_dir, store, mut loaded) = crate::testing::loaded();
     let tex = to_source(&store, &loaded, &options("long", false)).unwrap();
     assert!(tex.contains(r"Curricula \& Complexity"), "escaped title");
     assert!(tex.contains(r"\award{Best Paper, SIGCSE 2025}"));
-    assert!(tex.contains(r"\textbf{Ada Example}"));
+    assert!(
+        !tex.contains(r"\textbf{Ada Example}"),
+        "bold only when asked"
+    );
+    loaded.settings.cv.self_names = vec!["Ada Example".into()];
+    let bold = to_source(&store, &loaded, &options("long", false)).unwrap();
+    assert!(bold.contains(r"\textbf{Ada Example}"));
     assert!(tex.contains(r"\$2,000, Example Foundation"));
     assert!(
         tex.contains(r"\begin{itemize}"),

@@ -202,7 +202,8 @@ built-in templates you replaced with your own.
 - Template syntax uses `((( value )))`, `((* block *))` and `((= comment =))` so it
   never clashes with TeX. Every value is TeX-escaped for you, and link
   targets are percent-encoded, so text from a web record cannot run TeX.
-- `vitae.toml`'s `[cv]` table sets `self_names` (bolded in author lists),
+- `vitae.toml`'s `[cv]` table sets `self_names` (names bolded in author
+  lists, in the CVs and the export; none by default),
   `recent_years`, `order` (section order; the résumé keeps its own) and
   `hide`, sections left out of every render: `hide = ["grants"]` drops the
   grants section wherever it would print, while its entries stay in
