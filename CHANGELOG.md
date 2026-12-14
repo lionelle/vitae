@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `[cv] hide` in `vitae.toml`: sections left out of every render (long,
+  short and résumé), by name or alias, while their entries stay in the data
+  and the export; `hide = ["certifications"]` keeps the degrees. `vitae
+  check` reports a name that is no section, as it does for `order`.
 - Styles: `[style]` in `vitae.toml` picks a look, `plain` (the default,
   unchanged) or `fancy` (a band across the top of the first page, the name
   and headline on one colour and the contact details on another, with a

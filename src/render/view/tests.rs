@@ -517,6 +517,64 @@ fn test_order_custom_named_in_settings_order() {
 }
 
 #[test]
+fn test_order_leaves_out_hidden_sections_in_every_form() {
+    let mut cv = cv();
+    let forms = vec![Form::Long, Form::Short, Form::Resume];
+    cv.custom.push(custom("skills", forms, Some("grants")));
+    cv.custom
+        .push(custom("honors", vec![Form::Long], Some("grants")));
+    let mut settings = Settings::default();
+    settings.cv.hide = vec!["talks".into(), "Grants".into(), "skills".into()];
+    settings.cv.order = vec!["grants".into(), "education".into()];
+    let long = kinds(&doc_with(&cv, &settings, Form::Long, None));
+    assert_eq!(
+        long.get(..2),
+        Some(&["HONORS".to_owned(), "education".to_owned()][..])
+    );
+    for form in [Form::Long, Form::Short, Form::Resume] {
+        let names = kinds(&doc_with(&cv, &settings, form, None));
+        for hidden in ["presentations", "grants", "SKILLS"] {
+            assert!(!names.iter().any(|n| n == hidden), "{form:?}: {names:?}");
+        }
+        assert!(
+            names.iter().any(|n| n == "employment"),
+            "{form:?}: {names:?}"
+        );
+    }
+    settings.cv.hide = vec!["employment".into(), "degrees".into()];
+    assert_eq!(
+        kinds(&doc_with(&cv, &settings, Form::Resume, None)),
+        ["SKILLS"]
+    );
+}
+
+#[test]
+fn test_education_hidden_certifications_keep_degrees() {
+    let certifications = |settings: &Settings, form| {
+        let doc = doc_with(&cv(), settings, form, None);
+        let Block::Education { certifications, .. } = block(&doc, "education") else {
+            panic!()
+        };
+        certifications.len()
+    };
+    let mut settings = Settings::default();
+    settings.cv.hide = vec!["certs".into()];
+    for form in [Form::Long, Form::Resume] {
+        assert_eq!(certifications(&Settings::default(), form), 1, "{form:?}");
+        let doc = doc_with(&cv(), &settings, form, None);
+        let Block::Education {
+            degrees,
+            certifications,
+            ..
+        } = block(&doc, "education")
+        else {
+            panic!()
+        };
+        assert!(!degrees.is_empty() && certifications.is_empty(), "{form:?}");
+    }
+}
+
+#[test]
 fn test_order_lists_a_section_once() {
     let mut settings = Settings::default();
     settings.cv.order = vec!["talks".into(), "presentations".into()];

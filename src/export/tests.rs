@@ -61,6 +61,20 @@ fn test_export_leaves_out_what_stays_off_the_website() {
 }
 
 #[test]
+fn test_export_keeps_what_cv_hide_leaves_out_of_renders() {
+    let cv = hidden();
+    let mut settings = Settings::default();
+    settings.cv.hide = ["teaching", "service", "publications", "shown"]
+        .map(str::to_owned)
+        .to_vec();
+    let json = |settings: &Settings| to_json(&export(&cv, settings)).unwrap();
+    assert_eq!(json(&settings), json(&Settings::default()));
+    let export = export(&cv, &settings);
+    assert!(!export.teaching.is_empty() && !export.publications.is_empty());
+    assert_eq!(export.sections.len(), 1);
+}
+
+#[test]
 fn test_export_carries_version_and_formatted_citations() {
     let loaded = sample();
     let export = export(&loaded.cv, &loaded.settings);

@@ -203,7 +203,15 @@ built-in templates you replaced with your own.
   never clashes with TeX. Every value is TeX-escaped for you, and link
   targets are percent-encoded, so text from a web record cannot run TeX.
 - `vitae.toml`'s `[cv]` table sets `self_names` (bolded in author lists),
-  `recent_years` and `order` (section order; the résumé keeps its own).
+  `recent_years`, `order` (section order; the résumé keeps its own) and
+  `hide`, sections left out of every render: `hide = ["grants"]` drops the
+  grants section wherever it would print, while its entries stay in
+  `grants.yml` (and in the export), so deleting the line brings it back. A
+  name may be any alias (`talks`); `hide = ["certifications"]` keeps the
+  degrees and drops the certifications under them. `vitae check` reports a
+  name that is no section. Hiding employment leaves the header alone: its
+  current roles still come from `employment.yml` unless `profile.yml` sets
+  `headline`.
 
 ### Styles
 

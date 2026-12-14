@@ -88,6 +88,12 @@ impl Section {
         )))
     }
 
+    /// The sections `names` give in `cv`, in order, skipping any name that
+    /// is no section: for lists in `vitae.toml`, whose check reports those.
+    pub fn parse_known<'a>(names: &'a [String], cv: &'a Cv) -> impl Iterator<Item = Self> + 'a {
+        names.iter().filter_map(|name| Self::parse(name, cv).ok())
+    }
+
     /// Whether `name` is taken by a built-in section or alias, the singular
     /// of one, or [`SEMESTER`].
     #[must_use]
@@ -223,6 +229,23 @@ mod tests {
         for (name, expected) in cases {
             assert_eq!(Section::parse(name, &cv).unwrap(), expected, "{name}");
         }
+    }
+
+    #[test]
+    fn test_parse_known_skips_names_that_are_no_section() {
+        let names: Vec<String> = ["Talks", "hobbies", "skill", "", "grant"]
+            .map(str::to_owned)
+            .to_vec();
+        let found: Vec<Section> = Section::parse_known(&names, &cv_with_skills()).collect();
+        assert_eq!(
+            found,
+            [
+                Section::Presentations,
+                Section::Custom("skills".into()),
+                Section::Grants
+            ]
+        );
+        assert_eq!(Section::parse_known(&[], &Cv::default()).count(), 0);
     }
 
     #[test]

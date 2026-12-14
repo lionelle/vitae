@@ -113,7 +113,8 @@ pub enum Block {
         title: String,
         /// Degrees, newest first.
         degrees: Vec<DegreeRow>,
-        /// Certifications (long CV and résumé).
+        /// Certifications (long CV and résumé), unless `[cv] hide` names
+        /// them.
         certifications: Vec<Row>,
     },
     /// Positions.
@@ -270,7 +271,8 @@ pub fn document(inputs: &Inputs<'_>) -> Document {
     }
 }
 
-/// Section names in the order this form shows them, each once.
+/// Section names in the order this form shows them, each once, without
+/// the ones `[cv] hide` names.
 fn order(inputs: &Inputs<'_>) -> Vec<String> {
     let base: Vec<String> = match inputs.form {
         Form::Resume => RESUME_ORDER.iter().map(|s| (*s).to_owned()).collect(),
@@ -289,15 +291,15 @@ fn order(inputs: &Inputs<'_>) -> Vec<String> {
         .filter(|s| s.forms.contains(&inputs.form) && !names.contains(&s.name))
         .collect();
     place_custom(&mut names, pending, inputs);
+    let hidden = inputs.settings.cv.hidden(inputs.cv);
+    names.retain(|name| !hidden.iter().any(|section| section.name() == name));
     names
 }
 
 /// `order` (canonical names; user-defined sections included), then the
 /// academic sections it leaves out, in their default order.
 fn configured_order(order: &[String], cv: &Cv) -> Vec<String> {
-    let configured = order
-        .iter()
-        .filter_map(|name| Section::parse(name, cv).ok())
+    let configured = Section::parse_known(order, cv)
         .filter(|section| *section != Section::Certifications)
         .map(|section| section.name().to_owned());
     configured
@@ -516,7 +518,7 @@ fn recent(inputs: &Inputs<'_>, year: i32) -> bool {
 }
 
 /// Education: degrees (with thesis details in the long CV) and, outside the
-/// short CV, certifications.
+/// short CV and unless `[cv] hide` names them, certifications.
 fn education(inputs: &Inputs<'_>) -> Block {
     let profile = &inputs.cv.profile;
     let long = inputs.form == Form::Long;
@@ -527,10 +529,15 @@ fn education(inputs: &Inputs<'_>) -> Block {
         when: d.date.to_string(),
         details: if long { degree_details(d) } else { Vec::new() },
     });
+    let hidden = inputs
+        .settings
+        .cv
+        .hidden(inputs.cv)
+        .contains(&Section::Certifications);
     let certifications = profile
         .certifications
         .iter()
-        .filter(|_| inputs.form != Form::Short);
+        .filter(|_| inputs.form != Form::Short && !hidden);
     let certifications = certifications.map(|c| Row {
         title: c.name.clone(),
         label: Some(c.issuer.clone()),

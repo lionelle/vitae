@@ -31,10 +31,16 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 # recent_years = 5
 
 # Section order in the long and short CVs (the résumé keeps its own).
-# Sections left out follow the listed ones in their default order; a
+# Sections not listed follow the listed ones in their default order; a
 # user-defined section not listed goes after its `after:`, else at the end.
 # order = ["education", "employment", "teaching", "publications",
 #          "presentations", "advising", "grants", "service"]
+
+# Sections to leave out of every render (the long and short CVs and the
+# résumé), by name or alias. Their entries stay in the data and in the
+# export, so deleting the line brings a section back. Certifications print
+# under education, so hiding education hides them too.
+# hide = ["grants"]
 
 [style]
 # How the CVs look: "plain" (black and white, the default) or "fancy" (a
@@ -179,6 +185,10 @@ pub struct CvSettings {
     /// Section order in the CV, by section name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub order: Vec<String>,
+    /// Sections left out of every render, by name or alias; their entries
+    /// stay in the data and the export.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hide: Vec<String>,
 }
 
 impl CvSettings {
@@ -192,6 +202,13 @@ impl CvSettings {
             self.self_names.clone()
         }
     }
+
+    /// The sections `hide` names in `cv`, by name or alias. Names that are
+    /// no section are skipped (`check` reports them).
+    #[must_use]
+    pub fn hidden(&self, cv: &Cv) -> Vec<Section> {
+        Section::parse_known(&self.hide, cv).collect()
+    }
 }
 
 impl Default for CvSettings {
@@ -200,6 +217,7 @@ impl Default for CvSettings {
             self_names: Vec::new(),
             recent_years: default_recent_years(),
             order: Vec::new(),
+            hide: Vec::new(),
         }
     }
 }
@@ -271,9 +289,11 @@ impl Settings {
     /// describe, in `found`.
     pub fn check(&self, cv: &Cv, found: &mut Vec<Problem>) {
         let mut check = Checker::new(SETTINGS_FILE, found);
-        for name in &self.cv.order {
-            if Section::parse(name, cv).is_err() {
-                check.error("", "cv.order", format!("no section `{name}`"));
+        for (field, names) in [("cv.order", &self.cv.order), ("cv.hide", &self.cv.hide)] {
+            for name in names {
+                if Section::parse(name, cv).is_err() {
+                    check.error("", field, format!("no section `{name}`"));
+                }
             }
         }
         for (i, hook) in self.hooks.iter().enumerate() {
@@ -440,8 +460,8 @@ mod tests {
     }
 
     #[test]
-    fn test_settings_check_order_and_hooks() {
-        let text = "[cv]\norder = [\"teaching\", \"hobbies\"]\n[[hooks]]\non = []\nrun = \"\"\n";
+    fn test_settings_check_order_hide_and_hooks() {
+        let text = "[cv]\norder = [\"teaching\", \"hobbies\"]\nhide = [\"talks\", \"grant\", \"pets\"]\n[[hooks]]\non = []\nrun = \"\"\n";
         let settings: Settings = toml::from_str(text).unwrap();
         let mut found = Vec::new();
         settings.check(&Cv::default(), &mut found);
@@ -450,9 +470,37 @@ mod tests {
             text,
             [
                 "vitae.toml cv.order: no section `hobbies`",
+                "vitae.toml cv.hide: no section `pets`",
                 "vitae.toml hooks[0].run: must not be empty",
                 "vitae.toml hooks[0].on: must list at least one event",
             ]
         );
+    }
+
+    #[test]
+    fn test_cv_settings_hidden_by_any_name() {
+        let mut cv = Cv::default();
+        let mut skills: crate::model::CustomSection =
+            serde_norway::from_str("title: Skills\nlayout: list\n").unwrap();
+        skills.name = "skills".into();
+        cv.custom.push(skills);
+        let settings = CvSettings {
+            hide: vec![
+                "Talks".into(),
+                "grant".into(),
+                "SKILLS".into(),
+                "pets".into(),
+            ],
+            ..CvSettings::default()
+        };
+        assert_eq!(
+            settings.hidden(&cv),
+            [
+                Section::Presentations,
+                Section::Grants,
+                Section::Custom("skills".into())
+            ]
+        );
+        assert_eq!(CvSettings::default().hidden(&cv), Vec::<Section>::new());
     }
 }
