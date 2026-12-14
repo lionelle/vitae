@@ -202,9 +202,18 @@ impl Server {
             .await
     }
 
+    /// `render_options`.
+    #[tool(
+        description = "Every choice render takes: the templates (built in and the data folder's own), formats, forms, looks, palettes with their seven colours, and the style vitae.toml sets now.",
+        annotations(read_only_hint = true)
+    )]
+    async fn render_options(&self) -> CallToolResult {
+        self.run(tools::render_options).await
+    }
+
     /// `render`.
     #[tool(
-        description = "Render a CV (long, short, resume, or a custom template) to PDF in the data folder's out/. contact=true adds phone, email and address, to a file of its own, and fires no hooks.",
+        description = "Render a CV (long, short, resume, or a custom template) as PDF or TeX into the data folder's out/, and return the file. form gives a template another CV's data; style overrides vitae.toml's look, palette and any of the seven colours for this render only (render_options lists every choice). contact=true adds phone, email and address, to a file of its own, and fires no hooks.",
         annotations(read_only_hint = false, destructive_hint = false)
     )]
     async fn render(&self, Parameters(request): Parameters<RenderRequest>) -> CallToolResult {
@@ -236,8 +245,10 @@ result). Publications take BibTeX field names plus `kind`, `date` and `key`. \
 add_paper_from_doi adds a paper by DOI; pubs_import lists (dry_run) or imports the \
 author's new works from OpenAlex, marked `cvreview` and kept off the CVs and the export: once \
 the user has checked one, clear it with update_entry (section publications, set \
-{\"cvreview\": null}). export returns the public JSON snapshot; render builds a CV. Nothing \
-here reads private.yml except render with contact=true."
+{\"cvreview\": null}). export returns the public JSON snapshot; render builds a CV, as PDF \
+or TeX, in vitae.toml's style or one of its own; render_options lists the templates, looks, \
+palettes and colours it takes. Nothing here reads private.yml except render with \
+contact=true."
 )]
 impl ServerHandler for Server {}
 

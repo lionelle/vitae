@@ -110,6 +110,8 @@ fn test_mcp_lists_its_tools() {
         "update_entry",
         "pubs_import",
         "export",
+        "render",
+        "render_options",
     ] {
         assert!(names.contains(&tool), "{tool} missing from {names:?}");
     }
@@ -196,11 +198,21 @@ fn test_mcp_read_tools_never_show_private_details() {
         ("list_sections", json!({})),
         ("query", json!({"section": "education"})),
         ("export", json!({})),
-        ("render", json!({"template": "long", "tex_only": true})),
+        ("render_options", json!({})),
+        ("render", json!({"template": "long", "format": "tex"})),
+        (
+            "render",
+            json!({"template": "resume", "format": "tex", "style": {"look": "fancy"}}),
+        ),
     ];
     for (id, (tool, arguments)) in (2..).zip(calls) {
         let params = json!({"name": tool, "arguments": arguments});
-        let response = server.call(id, "tools/call", &params).to_string();
+        let response = server.call(id, "tools/call", &params);
+        // Bad arguments come back as a JSON-RPC error, a failed tool as
+        // isError: either would make the check below vacuous.
+        let failed = response.get("error").is_some() || response["result"]["isError"] == true;
+        assert!(!failed, "{tool}: {response}");
+        let response = response.to_string();
         assert!(
             !response.contains(sentinel),
             "{tool} showed private details: {response}"

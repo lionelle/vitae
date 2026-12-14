@@ -429,8 +429,10 @@ fn test_render_writes_tex_and_keeps_contact_apart() {
     let (_dir, store) = folder();
     let tex = |contact| RenderRequest {
         template: "short".into(),
+        format: Format::Tex,
+        form: None,
+        style: StyleOverride::default(),
         contact,
-        tex_only: true,
     };
     let rendered = call(&store, |ctx| render(ctx, &tex(false))).unwrap();
     assert!(
@@ -522,4 +524,53 @@ fn test_export_refuses_paths_outside_the_folder() {
         assert!(err.to_string().contains("outside the data folder"), "{err}");
     }
     assert!(!elsewhere.exists());
+}
+
+#[test]
+fn test_render_takes_a_form_and_a_style() {
+    let (_dir, store) = folder();
+    let request: RenderRequest = serde_json::from_value(json!({
+        "template": "long",
+        "format": "tex",
+        "form": "short",
+        "style": {"look": "fancy", "palette": "plum", "colors": {"accent": "#123456"}},
+    }))
+    .unwrap();
+    let rendered = call(&store, |ctx| render(ctx, &request)).unwrap();
+    let file = rendered["file"].as_str().unwrap();
+    assert!(
+        file.ends_with("-long-short-fancy-plum-custom.tex"),
+        "{file}"
+    );
+    let tex = std::fs::read_to_string(file).unwrap();
+    assert!(tex.contains(r"\definecolor{accent}{HTML}{123456}"));
+}
+
+#[test]
+fn test_render_request_rejects_unknown_fields_and_defaults_the_rest() {
+    for bad in [
+        json!({"template": "long", "tex_only": true}),
+        json!({"template": "long", "style": {"font": "serif"}}),
+        json!({"template": "long", "style": {"colors": {"background": "FFFFFF"}}}),
+        json!({"template": "long", "format": "html"}),
+        json!({"template": "long", "form": "medium"}),
+    ] {
+        assert!(
+            serde_json::from_value::<RenderRequest>(bad.clone()).is_err(),
+            "{bad}"
+        );
+    }
+    let request: RenderRequest = serde_json::from_value(json!({"template": "long"})).unwrap();
+    assert_eq!((request.format, request.form), (Format::Pdf, None));
+    assert!(request.style.is_empty() && !request.contact);
+}
+
+#[test]
+fn test_render_options_lists_palettes_and_the_style() {
+    let (_dir, store) = folder();
+    let options = call(&store, render_options).unwrap();
+    assert_eq!(options["palettes"].as_array().unwrap().len(), 6);
+    assert_eq!(options["style"]["look"], "plain");
+    assert_eq!(options["palette"], "ink");
+    assert_eq!(options["templates"][0]["name"], "long");
 }

@@ -66,6 +66,11 @@ fn test_fixture_renders_with_every_template() {
             assert_pdf(&data.join(format!("out/ada-example-{template}-contact.pdf")));
         }
     }
+    vitae(
+        &data,
+        &["render", "long", "--look", "plain", "--palette", "plum"],
+    );
+    assert_pdf(&data.join("out/ada-example-long-plain-plum.pdf"));
 }
 
 #[test]
@@ -86,6 +91,9 @@ fn test_broken_template_reports_latex_error_with_exit_three() {
     assert_eq!(out.status.code(), Some(3));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("Undefined control sequence"), "{stderr}");
+    // The TeX is kept beside, for the line numbers in the error.
+    assert!(stderr.contains("line numbers refer to"), "{stderr}");
+    assert!(data.join("out/ada-example-bad.tex").exists());
 }
 
 #[test]

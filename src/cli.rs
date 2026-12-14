@@ -22,7 +22,10 @@ use crate::problem::plural;
 use crate::prompt::Ask;
 use crate::pubs::Outcome;
 use crate::query::{self, Filter, SectionSummary};
+use crate::render::Format;
+use crate::render::catalog::{Catalog, Origin, catalog};
 use crate::store::Store;
+use crate::style::{ColorChoices, Colors, StyleOverride};
 use crate::{check, export, init, prompt, pubs, render, schema};
 
 /// What a command can reach beyond its arguments.
@@ -340,18 +343,78 @@ fn run_check(store: &Store, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// `vitae render`.
+/// `vitae render`, or with `--list` what it takes.
 /// A render with contact details fires no hooks: they may publish the file.
 fn run_render(store: &Store, args: &RenderArgs, out: &mut dyn Write) -> Fired {
+    if args.list {
+        print_catalog(&catalog(store, &store.settings()?.style)?, out)?;
+        return Ok(None);
+    }
+    let options = options_from(args)?;
     let loaded = store.load()?;
-    let options = render::Options {
-        out_dir: args.out.clone(),
-        ..render::Options::new(&args.template, args.contact, args.tex_only)
-    };
     let written = render::render(store, &loaded, &options)?;
     writeln!(out, "Wrote {}", written.display())?;
     let event = Event::wrote(HookEvent::Render, &written);
-    Ok((!args.contact).then_some(event))
+    Ok(options.fires_hooks().then_some(event))
+}
+
+/// The render options `args` asks for.
+fn options_from(args: &RenderArgs) -> Result<render::Options, Error> {
+    let template = args.template.as_deref().unwrap_or_default();
+    let format = if args.tex_only {
+        Format::Tex
+    } else {
+        args.format.unwrap_or_default()
+    };
+    let colors = ColorChoices::from_pairs(&args.colors)
+        .map_err(|err| Error::Usage(format!("--color: {err}")))?;
+    let style = StyleOverride {
+        look: args.look,
+        palette: args.palette,
+        colors,
+    };
+    Ok(render::Options {
+        form: args.form,
+        style,
+        out_dir: args.out.clone(),
+        ..render::Options::new(template, format, args.contact)
+    })
+}
+
+/// What `render` takes, one choice to a line; a palette's colours in the
+/// order the header names them.
+fn print_catalog(catalog: &Catalog, out: &mut dyn Write) -> std::io::Result<()> {
+    let templates: Vec<String> = catalog
+        .templates
+        .iter()
+        .map(|t| match t.origin {
+            Origin::BuiltIn => t.name.clone(),
+            Origin::Own => format!("{} (yours)", t.name),
+            Origin::Override => format!("{} (yours, over the built-in one)", t.name),
+        })
+        .collect();
+    let formats: Vec<&str> = catalog.formats.iter().map(|f| f.name).collect();
+    let names = Colors::NAMES.join(" ");
+    writeln!(out, "templates   {}", templates.join(", "))?;
+    if !catalog.pieces.is_empty() {
+        let pieces = catalog.pieces.join(", ");
+        writeln!(out, "pieces      {pieces} (yours, over the built-in ones)")?;
+    }
+    writeln!(out, "formats     {}", formats.join(", "))?;
+    writeln!(out, "forms       {}", catalog.forms.join(", "))?;
+    writeln!(out, "looks       {}", catalog.looks.join(", "))?;
+    writeln!(out, "palettes    {names}")?;
+    for palette in &catalog.palettes {
+        writeln!(out, "  {:<10}{}", palette.name, hexes(&palette.colors))?;
+    }
+    let (look, palette) = (catalog.style.look.name(), catalog.palette);
+    let colors = hexes(&catalog.style.colors);
+    writeln!(out, "vitae.toml  {look}, {palette}: {colors}")
+}
+
+/// `colors` as hex, in [`Colors::named`] order.
+fn hexes(colors: &Colors) -> String {
+    colors.named().map(|(_, color)| color.as_str()).join(" ")
 }
 
 /// `vitae fmt`.

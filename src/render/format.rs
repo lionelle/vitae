@@ -1,0 +1,139 @@
+//! What a render produces. A [`Format`] names the template [`Language`] its
+//! templates are written in and finishes the filled-in template into the
+//! file: a PDF is that TeX built with latexmk ([`pdf`]); TeX is the
+//! filled-in template itself. Another format (HTML, say) is another variant
+//! here, with a language of its own when its templates differ: a variant of
+//! [`Language`] with its environment and built-in templates, which the
+//! catalog then lists too.
+
+use std::path::PathBuf;
+
+use minijinja::Environment;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use super::{pdf, tex};
+use crate::error::Result;
+use crate::tools::LATEXMK;
+
+/// What a render produces.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Format {
+    /// A PDF: the TeX, built with `latexmk -xelatex`.
+    #[default]
+    Pdf,
+    /// The TeX alone (no LaTeX needed).
+    Tex,
+}
+
+impl Format {
+    /// Every format.
+    pub const ALL: [Self; 2] = [Self::Pdf, Self::Tex];
+
+    /// The format's name, as `--format` takes it.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Pdf => "pdf",
+            Self::Tex => "tex",
+        }
+    }
+
+    /// The extension of the file it writes: its name.
+    #[must_use]
+    pub fn extension(self) -> &'static str {
+        self.name()
+    }
+
+    /// The language its templates are written in.
+    #[must_use]
+    pub fn language(self) -> Language {
+        match self {
+            Self::Pdf | Self::Tex => Language::Tex,
+        }
+    }
+
+    /// The file, from the filled-in template.
+    ///
+    /// # Errors
+    ///
+    /// For a PDF, [`Error::External`](crate::error::Error::External): latexmk
+    /// is missing, or LaTeX fails (with the lines of its log that say why).
+    pub fn finish(self, source: &str) -> Result<Vec<u8>> {
+        match self {
+            Self::Pdf => pdf::build(LATEXMK, source),
+            Self::Tex => Ok(source.as_bytes().to_vec()),
+        }
+    }
+}
+
+/// A template language: how values print in it, and what its templates are
+/// called.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    /// TeX: templates `NAME.tex.j2`, every value TeX-escaped ([`tex`]).
+    Tex,
+}
+
+impl Language {
+    /// Every language.
+    pub const ALL: [Self; 1] = [Self::Tex];
+
+    /// The extension of its files: templates are `NAME.<extension>.j2`, and a
+    /// failed build keeps the source as `NAME.<extension>`.
+    #[must_use]
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Tex => "tex",
+        }
+    }
+
+    /// What its template files' names end with: `.<extension>.j2`.
+    #[must_use]
+    pub fn template_suffix(self) -> String {
+        format!(".{}.j2", self.extension())
+    }
+
+    /// The file name of template `name`.
+    #[must_use]
+    pub fn template_file(self, name: &str) -> String {
+        format!("{name}{}", self.template_suffix())
+    }
+
+    /// The templates built in, by the names `render` takes.
+    #[must_use]
+    pub fn built_in(self) -> &'static [&'static str] {
+        match self {
+            Self::Tex => &tex::TEMPLATES,
+        }
+    }
+
+    /// Whether `file` is the name of one of its built-in template files
+    /// (the ones `render` takes, and the pieces they share).
+    #[must_use]
+    pub fn has_built_in_file(self, file: &str) -> bool {
+        match self {
+            Self::Tex => tex::built_in(file).is_some(),
+        }
+    }
+
+    /// The template environment: the built-in templates, with the files in
+    /// `overrides` over them.
+    ///
+    /// # Errors
+    ///
+    /// When the environment cannot be set up.
+    pub fn environment(
+        self,
+        overrides: Option<PathBuf>,
+    ) -> std::result::Result<Environment<'static>, minijinja::Error> {
+        match self {
+            Self::Tex => tex::environment(overrides),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

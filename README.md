@@ -3,8 +3,8 @@
 Keep the facts of your CV in one folder — YAML for most sections, BibTeX for
 publications — and let `vitae` do the rest:
 
-- render a **long** and a **short** academic CV, or a one-page **résumé**, to PDF through LaTeX
-  (`latexmk -xelatex`);
+- render a **long** and a **short** academic CV, or a one-page **résumé**, to PDF through
+  LaTeX (`latexmk -xelatex`) or as TeX, plain or fancy, in a palette of your choice;
 - **export** a JSON snapshot for a website, without your private contact details;
 - run **hooks** after every change (for example, export to your website's repo and commit);
 - serve an **MCP** server so an assistant can add and query entries.
@@ -56,7 +56,8 @@ vitae --data samples/resume render resume --contact
 | `vitae schema NAME` / `vitae schema --write` | JSON Schemas for editor completion |
 | `vitae section new NAME --title T --layout categories\|list\|dated [--forms long,short,resume] [--after S]` | A user-defined section |
 | `vitae section list` | The user-defined sections |
-| `vitae render long\|short\|resume\|NAME [--contact] [--out DIR] [--tex-only]` | A CV as PDF (or TeX) |
+| `vitae render long\|short\|resume\|NAME [--format pdf\|tex] [--form …] [--look …] [--palette …] [--color NAME=HEX] [--contact] [--out DIR]` | A CV as PDF (or TeX), in any style |
+| `vitae render --list` | The templates, formats, forms, looks and palettes `render` takes |
 | `vitae add SECTION [--set FIELD=VALUE]… [--no-prompt]` | Add an entry; at a terminal it asks for the fields not given |
 | `vitae add semester --set course=ID --set term="Fall 2026"` | Add a term to a course |
 | `vitae edit SECTION ID [--set F=V]… [--unset F]… [--push F=V]…` | Change an entry's fields |
@@ -126,7 +127,10 @@ hook that fails is reported, and the change stays made; one still running
 after its `timeout` (1 to 86400 seconds) is stopped, with anything it
 started. `--no-hooks` skips them, and they never fire from inside a hook, so
 a hook that runs `vitae` cannot loop. `vitae hooks run` exits with 3 when a
-hook fails.
+hook fails. Render hooks fire only for a usual render: not with `--contact`
+(the file holds your private details), and not for a trial with its own
+form or style (see Rendering), which a hook copying the file somewhere
+fixed would otherwise publish.
 
 ## MCP
 
@@ -141,7 +145,10 @@ claude mcp add vitae -- vitae mcp            # or: vitae --data ~/cv mcp
 Its tools: `check`, `list_sections`, `describe_section` (an entry's fields),
 `query`, `get_entry`, `add_entry`, `update_entry`, `end_entry`,
 `create_section`, `add_paper_from_doi`, `pubs_import` (with `dry_run` to list
-new OpenAlex works first), `pubs_sync`, `render` and `export`. Changes go
+new OpenAlex works first), `pubs_sync`, `render`, `render_options` and
+`export`. `render` takes the same choices as the command, with the style as
+one object (`look`, `palette`, and any of the seven `colors`), and
+`render_options` lists every choice with each palette's colours. Changes go
 through the same validation as the CLI and fire the same hooks; a hook's
 output comes back in the tool's result, since stdout carries the protocol.
 Nothing but `render` with `contact` reads `private.yml`, and `export` writes
@@ -149,12 +156,32 @@ only a `.json` file inside the data folder.
 
 ## Rendering
 
-`render` builds through `latexmk -xelatex` in a temporary folder, with shell
-escape off, and writes `<data>/out/<your-name>-<template>.pdf`. `--contact`
-adds phone, email and address from `private.yml`, to a file of its own
-(`…-contact.pdf`, readable only by you, like `private.yml`), and fires no
-render hooks, which might publish it. Nothing else ever reads that file (but
-`init --from`, which copies it in).
+A render fills in a template and finishes the file in one **format**:
+`pdf` (the default) builds the TeX through `latexmk -xelatex` in a temporary
+folder, with shell escape off; `tex` writes the TeX alone, as a `.tex`
+file (`--tex-only` is the same as `--format tex`). It writes
+`<data>/out/<your-name>-<template>.pdf`.
+`--contact` adds phone, email and address from `private.yml`, to a file of
+its own (`…-contact.pdf`, readable only by you, like `private.yml`), and
+fires no render hooks, which might publish it. Nothing else ever reads that
+file (but `init --from`, which copies it in).
+
+One render can also choose, without touching `vitae.toml`:
+
+- `--form long|short|resume`: the CV the template gets (a template's own
+  by default; `long` for one of yours).
+- `--look plain|fancy` and `--palette NAME`: the style (see Styles below).
+  A palette chosen here starts from its own colours, without
+  `[style.colors]`.
+- `--color NAME=HEX`, repeated: any of the seven colours, over the rest.
+
+What differs from the usual goes into the file name, so trying a look never
+replaces your usual PDF: `vitae render long --look fancy --palette harbor`
+writes `…-long-fancy-harbor.pdf`, then `-custom` when its colours are not
+the palette's own (`--form short` adds `-short`). Such a trial fires no
+render hooks. `vitae render --list` shows every template (yours included),
+format, form, look and palette with its colours, and the pieces of the
+built-in templates you replaced with your own.
 
 - **long**: everything. **short**: about two pages: current positions, award
   winners and the last `recent_years` (default 5) of papers and talks.
@@ -180,7 +207,8 @@ render hooks, which might publish it. Nothing else ever reads that file (but
 
 ### Styles
 
-`[style]` in `vitae.toml` sets how every CV looks:
+`[style]` in `vitae.toml` sets how every CV looks (one render can choose
+another look, palette or colours without touching it: see above):
 
 ```toml
 [style]

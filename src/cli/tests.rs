@@ -664,3 +664,87 @@ fn test_run_hooks_by_hand() {
     let off = vitae_err(dir.path(), &["--no-hooks", "hooks", "run"]);
     assert!(off.starts_with("hooks are off here"), "{off}");
 }
+
+/// The render arguments in `args`.
+fn render_args(args: &[&str]) -> RenderArgs {
+    let Command::Render(render) = parse(args).command else {
+        panic!("not a render: {args:?}")
+    };
+    render
+}
+
+#[test]
+fn test_options_from_maps_every_flag() {
+    let args = render_args(&[
+        "render",
+        "mine",
+        "--tex-only",
+        "--form",
+        "short",
+        "--look",
+        "fancy",
+        "--color",
+        "accent=111111",
+        "--color",
+        "accent=222222",
+    ]);
+    let options = options_from(&args).unwrap();
+    assert_eq!(options.template, "mine");
+    assert_eq!(
+        (options.format, options.form),
+        (Format::Tex, Some(Form::Short))
+    );
+    assert_eq!(options.style.look, Some(crate::style::Look::Fancy));
+    let accent = options.style.colors.accent.map(String::from);
+    assert_eq!(accent.as_deref(), Some("222222"), "the last one wins");
+    let pdf = options_from(&render_args(&["render", "long"])).unwrap();
+    assert_eq!(pdf.format, Format::Pdf);
+    let bad = render_args(&["render", "long", "--color", "accent=blue"]);
+    let err = options_from(&bad).unwrap_err().to_string();
+    assert!(err.starts_with("--color: `blue` is not a colour"), "{err}");
+}
+
+#[test]
+fn test_parse_pair_splits_at_the_first_equals_and_trims() {
+    let pair = |a: &str, b: &str| (a.to_owned(), b.to_owned());
+    assert_eq!(
+        args::parse_pair(" accent = #12=34 "),
+        Ok(pair("accent", "#12=34"))
+    );
+    assert_eq!(args::parse_pair("accent="), Ok(pair("accent", "")));
+    for bad in ["accent", "=123456", " =1"] {
+        let err = args::parse_pair(bad).unwrap_err();
+        assert!(err.contains("NAME=VALUE"), "{bad}: {err}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn test_render_list_marks_overrides_and_fires_no_hooks() {
+    let dir = hooked(r#"["render"]"#);
+    let templates = dir.path().join("templates");
+    std::fs::create_dir_all(&templates).unwrap();
+    std::fs::write(templates.join("long.tex.j2"), "x").unwrap();
+    std::fs::write(templates.join("cv.tex.j2"), "x").unwrap();
+    let out = ok(dir.path(), "render;--list");
+    let first = "templates   long (yours, over the built-in one), short, resume\n";
+    assert!(out.starts_with(first), "{out}");
+    assert!(
+        out.contains("\npieces      cv (yours, over the built-in ones)\n"),
+        "{out}"
+    );
+    let lines = 6 + crate::style::Palette::ALL.len() + 1;
+    assert_eq!(out.lines().count(), lines, "{out}");
+    assert_eq!(hook_log(dir.path()), Vec::<String>::new());
+}
+
+#[cfg(unix)]
+#[test]
+fn test_render_hooks_skip_trials() {
+    let dir = hooked(r#"["render"]"#);
+    ok(dir.path(), "render;long;--format;tex;--look;fancy");
+    ok(dir.path(), "render;long;--format;tex;--form;short");
+    assert_eq!(hook_log(dir.path()), Vec::<String>::new());
+    ok(dir.path(), "render;long;--format;tex");
+    assert_eq!(hook_log(dir.path()).len(), 1);
+}

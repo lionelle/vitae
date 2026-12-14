@@ -72,7 +72,9 @@
 ((( doc.person.summary )))\par
 ((* endif *))
 
-((* for s in doc.sections *))
+((= The résumé lays out only these kinds: given another form (`--form long`),
+    it leaves the rest out rather than print headings with nothing under them. =))
+((* for s in doc.sections if s.kind in ["employment", "education", "custom"] *))
 \section{((( s.title )))}
 ((* if s.kind == "employment" *))
 ((* for p in s.positions *))

@@ -7,9 +7,11 @@ use clap::{Args, Parser, Subcommand};
 use serde::de::DeserializeOwned;
 
 use crate::date::Date;
-use crate::edit::fields::parse_assignment;
+use crate::edit::fields::{parse_assignment, split_pair};
 use crate::hooks::HookEvent;
 use crate::model::custom::{Form, Layout};
+use crate::render::Format;
+use crate::style::{Look, Palette};
 
 /// Keep a CV as data; render it, export it, and serve it over MCP.
 #[derive(Debug, Parser)]
@@ -52,7 +54,12 @@ pub enum Command {
     Edit(EditArgs),
     /// End an entry that has an end date (a position, a service role).
     End(EndArgs),
-    /// Render a CV to PDF (or TeX) with a template: long, short, resume, or your own.
+    /// Render a CV with a template (long, short, resume, or your own), as PDF or TeX, in any style.
+    ///
+    /// Choices that differ from the usual (a form other than the template's
+    /// own, a style over vitae.toml's) go into the file name, so a render
+    /// never replaces one made with other choices; such a trial fires no
+    /// render hooks.
     Render(RenderArgs),
     /// Import publications from OpenAlex.
     #[command(subcommand)]
@@ -166,16 +173,41 @@ pub struct EndArgs {
 #[derive(Debug, Args)]
 pub struct RenderArgs {
     /// The template: `long`, `short`, `resume`, or one in `<data>/templates/`.
-    pub template: String,
+    #[arg(required_unless_present = "list")]
+    pub template: Option<String>,
+    /// List the templates, formats, forms, looks and palettes, and stop.
+    #[arg(long, conflicts_with_all = [
+        "template", "format", "tex_only", "form", "look", "palette", "colors", "contact", "out",
+    ])]
+    pub list: bool,
+    /// What to write: `pdf` (the default) or `tex`.
+    #[arg(long, value_parser = parse_enum::<Format>)]
+    pub format: Option<Format>,
+    /// Write the `.tex` and stop: the same as `--format tex`.
+    #[arg(long, conflicts_with = "format")]
+    pub tex_only: bool,
+    /// The CV the template gets: `long`, `short` or `resume` (default: the
+    /// template's own; `long` for one of yours).
+    #[arg(long, value_parser = parse_enum::<Form>)]
+    pub form: Option<Form>,
+    /// The look for this render: `plain` or `fancy` (default: `vitae.toml`'s).
+    #[arg(long, value_parser = parse_enum::<Look>)]
+    pub look: Option<Look>,
+    /// The palette for this render, with its own colours: ink, harbor,
+    /// forest, plum, ember or crimson (default: `vitae.toml`'s).
+    #[arg(long, value_parser = parse_enum::<Palette>)]
+    pub palette: Option<Palette>,
+    /// A colour for this render, over the rest: `NAME=HEX`, with a name from
+    /// `[style.colors]` (`accent=B22234`; `--list` names them). Repeat it
+    /// for more.
+    #[arg(long = "color", value_name = "NAME=HEX", value_parser = parse_pair)]
+    pub colors: Vec<(String, String)>,
     /// Include phone, email and address from `private.yml`.
     #[arg(long)]
     pub contact: bool,
     /// Where to write the file (default `<data>/out/`).
     #[arg(long, value_name = "DIR")]
     pub out: Option<PathBuf>,
-    /// Write the `.tex` and stop.
-    #[arg(long)]
-    pub tex_only: bool,
 }
 
 /// `vitae init`.
@@ -239,6 +271,11 @@ pub enum SectionCommand {
     },
     /// List user-defined sections.
     List,
+}
+
+/// `NAME=VALUE` split at its first `=`, each trimmed.
+pub(crate) fn parse_pair(text: &str) -> Result<(String, String), String> {
+    split_pair(text).map(|(name, value)| (name.to_owned(), value.trim().to_owned()))
 }
 
 /// Parses a lowercase serde enum name from the command line.

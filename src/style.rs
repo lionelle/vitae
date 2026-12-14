@@ -1,6 +1,7 @@
 //! How the CVs look: `[style]` in `vitae.toml`. A look (`plain`, or `fancy`
 //! with a band of colour across the top of the first page) and a palette, a
-//! named set of colours, any of which `[style.colors]` can replace.
+//! named set of colours, any of which `[style.colors]` can replace. One
+//! render can override any of it ([`StyleOverride`]).
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -25,10 +26,66 @@ impl StyleSettings {
     /// What templates see: the look, and every colour settled.
     #[must_use]
     pub fn resolve(&self) -> Style {
+        self.resolve_with(&StyleOverride::default())
+    }
+
+    /// The same, with one render's `over` winning. A palette it names
+    /// starts from its own colours: `[style.colors]` were chosen for the
+    /// other one. Its own colours win over everything.
+    #[must_use]
+    pub fn resolve_with(&self, over: &StyleOverride) -> Style {
+        let colors = match over.palette {
+            Some(palette) => palette.colors(),
+            None => self.palette.colors().with(&self.colors),
+        };
         Style {
-            look: self.look,
-            colors: self.palette.colors().with(&self.colors),
+            look: over.look.unwrap_or(self.look),
+            colors: colors.with(&over.colors),
         }
+    }
+
+    /// What a render with `over` is called in its file name: its look and
+    /// palette, then `custom` when its colours are not the palette's own
+    /// (from `[style.colors]` or the render); `None` when it overrides
+    /// nothing, so the usual file name stays the usual style's.
+    #[must_use]
+    pub fn label(&self, over: &StyleOverride) -> Option<String> {
+        if over.is_empty() {
+            return None;
+        }
+        let style = self.resolve_with(over);
+        let palette = over.palette.unwrap_or(self.palette);
+        let custom = if style.colors == palette.colors() {
+            ""
+        } else {
+            "-custom"
+        };
+        Some(format!("{}-{}{custom}", style.look.name(), palette.name()))
+    }
+}
+
+/// One render's own style, over `[style]` in `vitae.toml`: what it sets
+/// wins (see [`StyleSettings::resolve_with`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StyleOverride {
+    /// The look, instead of `[style]`'s.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<Look>,
+    /// The palette, instead of `[style]`'s; its own colours, without
+    /// `[style.colors]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub palette: Option<Palette>,
+    /// Colours over everything else.
+    #[serde(default)]
+    pub colors: ColorChoices,
+}
+
+impl StyleOverride {
+    /// Whether it changes nothing.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.look.is_none() && self.palette.is_none() && self.colors.is_empty()
     }
 }
 
@@ -44,6 +101,20 @@ pub enum Look {
     /// colour and the contact details on another, and a mark of colour on
     /// every section title.
     Fancy,
+}
+
+impl Look {
+    /// Every look.
+    pub const ALL: [Self; 2] = [Self::Plain, Self::Fancy];
+
+    /// The look's name, as `vitae.toml` writes it.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Plain => "plain",
+            Self::Fancy => "fancy",
+        }
+    }
 }
 
 /// A named set of colours.
@@ -75,6 +146,19 @@ impl Palette {
         Self::Ember,
         Self::Crimson,
     ];
+
+    /// The palette's name, as `vitae.toml` writes it.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Ink => "ink",
+            Self::Harbor => "harbor",
+            Self::Forest => "forest",
+            Self::Plum => "plum",
+            Self::Ember => "ember",
+            Self::Crimson => "crimson",
+        }
+    }
 
     /// The palette's colours.
     #[must_use]
@@ -159,6 +243,14 @@ impl TryFrom<String> for Color {
     }
 }
 
+impl Color {
+    /// The six hex digits.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 impl From<Color> for String {
     fn from(color: Color) -> Self {
         color.0
@@ -193,6 +285,35 @@ pub struct ColorChoices {
     pub muted: Option<Color>,
 }
 
+impl ColorChoices {
+    /// Whether it chooses no colour.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Colours from `(name, hex)` pairs, named as in `[style.colors]`; a
+    /// later pair wins over an earlier one with the same name.
+    ///
+    /// # Errors
+    ///
+    /// A name that is not a colour's, or a value that is not six hex digits.
+    pub fn from_pairs(pairs: &[(String, String)]) -> Result<Self, String> {
+        let unknown = pairs
+            .iter()
+            .find(|(n, _)| !Colors::NAMES.contains(&n.as_str()));
+        if let Some((name, _)) = unknown {
+            let names = Colors::NAMES.join(", ");
+            return Err(format!("no colour `{name}`; colours are {names}"));
+        }
+        let map = pairs
+            .iter()
+            .map(|(name, hex)| (name.clone(), serde_json::Value::String(hex.clone())))
+            .collect();
+        serde_json::from_value(serde_json::Value::Object(map)).map_err(|err| err.to_string())
+    }
+}
+
 /// Every colour a template uses, settled: see [`ColorChoices`] for what
 /// each paints.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -214,6 +335,40 @@ pub struct Colors {
 }
 
 impl Colors {
+    /// The colours' names in `[style.colors]`, in field order.
+    pub const NAMES: [&'static str; 7] = [
+        "name",
+        "name_text",
+        "contact",
+        "contact_text",
+        "accent",
+        "highlight",
+        "muted",
+    ];
+
+    /// Each colour with its name in `[style.colors]`, in that order.
+    #[must_use]
+    pub fn named(&self) -> [(&'static str, &Color); 7] {
+        let [
+            name,
+            name_text,
+            contact,
+            contact_text,
+            accent,
+            highlight,
+            muted,
+        ] = Self::NAMES;
+        [
+            (name, &self.name),
+            (name_text, &self.name_text),
+            (contact, &self.contact),
+            (contact_text, &self.contact_text),
+            (accent, &self.accent),
+            (highlight, &self.highlight),
+            (muted, &self.muted),
+        ]
+    }
+
     /// These colours, with `choices` over them.
     #[must_use]
     pub fn with(self, choices: &ColorChoices) -> Self {

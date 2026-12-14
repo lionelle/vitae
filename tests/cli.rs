@@ -115,3 +115,93 @@ fn test_main_hooks_do_not_fire_inside_a_hook() {
     assert!(out.status.success());
     assert!(!dir.path().join("ran.log").exists());
 }
+
+#[test]
+fn test_main_render_takes_a_style_of_its_own() {
+    let dir = common::new_folder();
+    let args = [
+        "render",
+        "long",
+        "--format",
+        "tex",
+        "--look",
+        "fancy",
+        "--palette",
+        "harbor",
+        "--color",
+        "accent=123456",
+    ];
+    let stdout = String::from_utf8(common::succeed(dir.path(), &args).stdout).unwrap();
+    let path = stdout.trim().strip_prefix("Wrote ").unwrap();
+    assert!(
+        path.ends_with("ada-example-long-fancy-harbor-custom.tex"),
+        "{path}"
+    );
+    let tex = std::fs::read_to_string(path).unwrap();
+    assert!(tex.contains(r"\band{") && tex.contains(r"\definecolor{accent}{HTML}{123456}"));
+    let plain = common::succeed(dir.path(), &["render", "long", "--tex-only"]).stdout;
+    assert!(
+        String::from_utf8(plain)
+            .unwrap()
+            .trim()
+            .ends_with("ada-example-long.tex")
+    );
+}
+
+#[test]
+fn test_main_render_rejects_unknown_choices_and_says_why() {
+    let dir = common::new_folder();
+    let color = |pair| vec!["render", "long", "--format", "tex", "--color", pair];
+    let cases: [(Vec<&str>, &str); 7] = [
+        (color("background=FFFFFF"), "no colour `background`"),
+        (color("accent=blue"), "six hex digits"),
+        (color("=123456"), "is not NAME=VALUE"),
+        (vec!["render", "long", "--palette", "neon"], "neon"),
+        (
+            vec!["render", "long", "--tex-only", "--format", "pdf"],
+            "cannot be used with",
+        ),
+        (vec!["render", "--list", "long"], "cannot be used with"),
+        (vec!["render"], "required"),
+    ];
+    for (args, want) in cases {
+        let out = common::vitae_in(dir.path(), &args).output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            !out.status.success() && stderr.contains(want),
+            "{args:?}: {stderr}"
+        );
+    }
+}
+
+#[test]
+fn test_main_render_list_shows_every_choice() {
+    let dir = common::new_folder();
+    std::fs::create_dir_all(dir.path().join("templates")).unwrap();
+    std::fs::write(dir.path().join("templates/mine.tex.j2"), "x").unwrap();
+    let listed = common::succeed(dir.path(), &["render", "--list"]).stdout;
+    let listed = String::from_utf8(listed).unwrap();
+    for line in [
+        "templates   long, short, resume, mine (yours)",
+        "formats     pdf, tex",
+        "looks       plain, fancy",
+        "palettes    name name_text contact contact_text accent highlight muted",
+        "  crimson   7A1F2B FFFFFF 5E6469 FFFFFF 7A1F2B 9B2335 5E5E5E",
+        "vitae.toml  plain, ink: 1F2A33",
+    ] {
+        assert!(listed.contains(line), "{line:?} missing from:\n{listed}");
+    }
+}
+
+#[test]
+fn test_main_render_list_takes_global_flags_after_it() {
+    let dir = common::new_folder();
+    let data = dir.path().to_str().unwrap();
+    let args = ["render", "--list", "--data", data, "--no-hooks"];
+    let out = common::vitae(&args).output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}

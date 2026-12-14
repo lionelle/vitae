@@ -91,3 +91,113 @@ fn test_parse_rejects_unknown_looks_palettes_colours_and_keys() {
         assert!(err.contains(expected), "{text}: {err}");
     }
 }
+
+#[test]
+fn test_name_matches_what_vitae_toml_writes() {
+    for look in Look::ALL {
+        assert_eq!(serde_json::to_value(look).unwrap(), look.name());
+    }
+    for palette in Palette::ALL {
+        assert_eq!(serde_json::to_value(palette).unwrap(), palette.name());
+    }
+}
+
+/// `[style]` with crimson and a colour of its own.
+fn crimson_with_highlight() -> StyleSettings {
+    parse("palette = \"crimson\"\n[colors]\nhighlight = \"B22234\"\n").unwrap()
+}
+
+#[test]
+fn test_resolve_with_an_empty_override_is_resolve() {
+    let settings = crimson_with_highlight();
+    let none = StyleOverride::default();
+    assert_eq!(settings.resolve_with(&none), settings.resolve());
+    assert_eq!(settings.label(&none), None);
+}
+
+#[test]
+fn test_resolve_with_look_keeps_the_palette_and_its_colours() {
+    let settings = crimson_with_highlight();
+    let over = StyleOverride {
+        look: Some(Look::Fancy),
+        ..StyleOverride::default()
+    };
+    let style = settings.resolve_with(&over);
+    assert_eq!(style.look, Look::Fancy);
+    assert_eq!(String::from(style.colors.highlight), "B22234");
+    // highlight is not crimson's own: the name says so.
+    assert_eq!(
+        settings.label(&over).as_deref(),
+        Some("fancy-crimson-custom")
+    );
+}
+
+#[test]
+fn test_resolve_with_palette_starts_afresh_but_keeps_its_own_colours() {
+    let settings = crimson_with_highlight();
+    let mut over = StyleOverride {
+        palette: Some(Palette::Harbor),
+        ..StyleOverride::default()
+    };
+    assert_eq!(
+        settings.resolve_with(&over).colors,
+        Palette::Harbor.colors()
+    );
+    over.colors = ColorChoices::from_pairs(&[("accent".into(), "#123456".into())]).unwrap();
+    let style = settings.resolve_with(&over);
+    assert_eq!(String::from(style.colors.accent), "123456");
+    assert_eq!(style.colors.highlight, Palette::Harbor.colors().highlight);
+    assert_eq!(
+        settings.label(&over).as_deref(),
+        Some("plain-harbor-custom")
+    );
+}
+
+#[test]
+fn test_from_pairs_names_colours_as_style_colors_does() {
+    let pairs = [
+        ("accent".to_owned(), "111111".to_owned()),
+        ("muted".to_owned(), "#abcdef".to_owned()),
+        ("accent".to_owned(), "222222".to_owned()),
+    ];
+    let colors = ColorChoices::from_pairs(&pairs).unwrap();
+    assert_eq!(colors.accent.map(String::from).as_deref(), Some("222222"));
+    assert_eq!(colors.muted.map(String::from).as_deref(), Some("ABCDEF"));
+    assert!(ColorChoices::from_pairs(&[]).unwrap().is_empty());
+    let unknown = ColorChoices::from_pairs(&[("background".into(), "FFFFFF".into())]);
+    let err = unknown.unwrap_err();
+    assert!(
+        err.starts_with("no colour `background`; colours are name, "),
+        "{err}"
+    );
+    let bad = ColorChoices::from_pairs(&[("accent".into(), "blue".into())]);
+    assert!(bad.unwrap_err().contains("six hex digits"));
+}
+
+#[test]
+fn test_label_tells_a_palette_from_style_colors_over_it() {
+    let settings = crimson_with_highlight();
+    let look = StyleOverride {
+        look: Some(Look::Fancy),
+        ..StyleOverride::default()
+    };
+    let both = StyleOverride {
+        palette: Some(Palette::Crimson),
+        ..look.clone()
+    };
+    assert_ne!(settings.resolve_with(&look), settings.resolve_with(&both));
+    assert_eq!(settings.label(&both).as_deref(), Some("fancy-crimson"));
+    assert_ne!(settings.label(&look), settings.label(&both));
+}
+
+#[test]
+fn test_named_names_every_colour_as_style_colors_does() {
+    let plum = Palette::Plum.colors();
+    let pairs: Vec<(String, String)> = plum
+        .named()
+        .iter()
+        .map(|(name, color)| ((*name).to_owned(), color.as_str().to_owned()))
+        .collect();
+    let choices = ColorChoices::from_pairs(&pairs).unwrap();
+    assert_eq!(Palette::Ink.colors().with(&choices), plum);
+}

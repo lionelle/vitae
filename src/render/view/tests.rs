@@ -28,6 +28,7 @@ fn doc_with(cv: &Cv, settings: &Settings, form: Form, private: Option<&Private>)
         form,
         year: YEAR,
         private,
+        style: &settings.style.resolve(),
     })
 }
 
@@ -434,12 +435,14 @@ fn test_helpers() {
 fn test_resume_never_builds_academic_only_sections() {
     let cv = cv();
     let settings = Settings::default();
+    let style = settings.style.resolve();
     let inputs = Inputs {
         cv: &cv,
         settings: &settings,
         form: Form::Resume,
         year: YEAR,
         private: None,
+        style: &style,
     };
     for name in [
         "teaching",

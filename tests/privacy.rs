@@ -169,3 +169,19 @@ fn test_render_holds_contact_details_only_with_contact() {
         }
     }
 }
+
+#[test]
+fn test_render_style_and_form_flags_hold_no_contact_details() {
+    let dir = folder();
+    let flags = [
+        "--look",
+        "fancy",
+        "--palette",
+        "crimson",
+        "--form",
+        "resume",
+    ];
+    for template in ["long", "short", "resume"] {
+        assert_private(&tex(dir.path(), template, &flags), template);
+    }
+}

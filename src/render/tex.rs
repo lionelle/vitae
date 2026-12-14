@@ -20,6 +20,10 @@ use crate::rich::{Rich, Style};
 /// The auto-escape mode's name; the formatter does the escaping.
 const TEX: &str = "tex";
 
+/// The built-in templates `render` takes, by name; the others in
+/// [`BUILT_IN`] are pieces they share.
+pub const TEMPLATES: [&str; 3] = ["long", "short", "resume"];
+
 /// The built-in templates, by file name. `cv.tex.j2` is the layout `long`
 /// and `short` share; `macros.tex.j2` holds macros every template imports.
 pub const BUILT_IN: [(&str, &str); 5] = [
@@ -181,10 +185,15 @@ fn load(overrides: Option<&PathBuf>, name: &str) -> Result<Option<String>, minij
             return Ok(found);
         }
     }
-    Ok(BUILT_IN
+    Ok(built_in(name).map(str::to_owned))
+}
+
+/// The built-in template file `name`, if there is one.
+pub(super) fn built_in(name: &str) -> Option<&'static str> {
+    BUILT_IN
         .iter()
         .find(|(file, _)| *file == name)
-        .map(|(_, text)| (*text).to_owned()))
+        .map(|(_, text)| *text)
 }
 
 #[cfg(test)]

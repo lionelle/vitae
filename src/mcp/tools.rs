@@ -23,7 +23,9 @@ use crate::model::section::is_semester;
 use crate::model::teaching::Offering;
 use crate::pubs::{self, Outcome};
 use crate::query::{self, Filter};
+use crate::render::Format;
 use crate::store::Store;
+use crate::style::StyleOverride;
 use crate::{check, export, render};
 
 /// The most of a hook's stdout or stderr a result carries.
@@ -422,24 +424,46 @@ pub fn pubs_import(ctx: &Context<'_>, request: &ImportRequest) -> Result<Value> 
     }
 }
 
-/// What to render.
+/// What to render, and how.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RenderRequest {
     /// `long`, `short`, `resume`, or a template in the data folder's
-    /// `templates/`.
+    /// `templates/` (`render_options` lists them).
     pub template: String,
+    /// What to produce: `pdf` (the default) or `tex` (no LaTeX needed).
+    #[serde(default)]
+    pub format: Format,
+    /// The CV the template gets: `long`, `short` or `resume`. Left out, the
+    /// template's own (`long` for the data folder's own templates).
+    #[serde(default)]
+    pub form: Option<Form>,
+    /// This render's own style, over `[style]` in vitae.toml: `look`
+    /// (`plain` or `fancy`), `palette` (which starts from its own colours),
+    /// and any of the seven `colors` (six hex digits each). Choices other
+    /// than vitae.toml's go into the file name.
+    #[serde(default)]
+    pub style: StyleOverride,
     /// Include phone, email and address from `private.yml`: a file of its
     /// own (`…-contact.pdf`), and no hooks fire for it.
     #[serde(default)]
     pub contact: bool,
-    /// Write the `.tex` and stop (no LaTeX needed).
-    #[serde(default)]
-    pub tex_only: bool,
+}
+
+/// Every choice `render` takes: templates, formats, forms, looks, palettes
+/// with their colours, and the style vitae.toml sets now.
+///
+/// # Errors
+///
+/// When vitae.toml or `templates/` cannot be read.
+pub fn render_options(ctx: &Context<'_>) -> Result<Value> {
+    let settings = ctx.store.settings()?;
+    to_value(&render::catalog::catalog(ctx.store, &settings.style)?)
 }
 
 /// Renders a CV to `<data>/out/` and returns the file written; fires the
-/// render hooks unless it has contact details.
+/// render hooks unless it has contact details or is a trial (its own form
+/// or style: see [`render::Options::fires_hooks`]).
 ///
 /// # Errors
 ///
@@ -447,12 +471,16 @@ pub struct RenderRequest {
 /// asked for with no `private.yml`, or LaTeX fails.
 pub fn render(ctx: &Context<'_>, request: &RenderRequest) -> Result<Value> {
     let loaded = ctx.store.load()?;
-    let options = render::Options::new(&request.template, request.contact, request.tex_only);
+    let options = render::Options {
+        form: request.form,
+        style: request.style.clone(),
+        ..render::Options::new(&request.template, request.format, request.contact)
+    };
     let written = render::render(ctx.store, &loaded, &options)?;
-    let (hooks, hooks_error) = if request.contact {
-        (Vec::new(), None)
-    } else {
+    let (hooks, hooks_error) = if options.fires_hooks() {
         ctx.fire(&Event::wrote(HookEvent::Render, &written))
+    } else {
+        (Vec::new(), None)
     };
     Ok(json!({"file": written, "hooks": hooks, "hooks_error": hooks_error}))
 }

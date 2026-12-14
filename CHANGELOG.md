@@ -14,6 +14,13 @@ All notable changes to this project are documented here. The format follows
   mark of colour on every section title), and a palette: ink, harbor,
   forest, plum, ember or crimson. `[style.colors]` replaces any of the
   seven colours. Templates see it as `doc.style`.
+- Render options: `vitae render` takes `--format pdf|tex`, `--form` (the CV
+  a template gets), `--look`, `--palette` and `--color NAME=HEX` for one
+  render, without touching `vitae.toml`; what differs from the usual goes
+  into the file name, and such a trial fires no render hooks. `vitae render
+  --list` shows every choice. The MCP
+  `render` tool takes the same (`format`, `form`, and `style` with `look`,
+  `palette` and `colors`), and a new `render_options` tool lists them.
 - A render with contact details writes a file of its own (`…-contact.pdf`)
   and fires no render hooks, so a hook cannot publish it by mistake.
 - `vitae mcp`: an MCP server over stdio (rmcp) with tools to check, list,
@@ -87,6 +94,10 @@ All notable changes to this project are documented here. The format follows
   reads, and `vitae fmt` rewrites it and refreshes the editor schemas in
   `.schema/`), so `site` means one thing everywhere: `false` leaves an entry
   or section out of the export.
+- Rendering is a set of formats (`src/render/format.rs`): each fills in a
+  template in its template language and finishes the file, so the PDF is
+  one format among others. The MCP `render` tool's `tex_only` is now
+  `format: "tex"`.
 
 ### Fixed
 

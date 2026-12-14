@@ -97,6 +97,21 @@ pub enum Form {
     Resume,
 }
 
+impl Form {
+    /// Every form.
+    pub const ALL: [Self; 3] = [Self::Long, Self::Short, Self::Resume];
+
+    /// The form's name, as files write it.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Long => "long",
+            Self::Short => "short",
+            Self::Resume => "resume",
+        }
+    }
+}
+
 /// An entry in a user-defined section. Which fields it needs depends on the
 /// section's layout.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -361,6 +376,13 @@ entries:
     fn test_layout_names_match_serde() {
         for layout in [Layout::Categories, Layout::List, Layout::Dated] {
             assert_eq!(serde_json::to_value(layout).unwrap(), layout.name());
+        }
+    }
+
+    #[test]
+    fn test_form_names_match_serde() {
+        for form in Form::ALL {
+            assert_eq!(serde_json::to_value(form).unwrap(), form.name());
         }
     }
 

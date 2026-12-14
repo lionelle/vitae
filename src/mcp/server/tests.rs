@@ -3,6 +3,8 @@ use serde_json::json;
 use super::*;
 use crate::edit::fields::{Fields, object};
 use crate::model::custom::Layout;
+use crate::render::Format;
+use crate::style::StyleOverride;
 
 /// A server on a new folder for Ada Example, hooks off.
 fn server() -> (tempfile::TempDir, Server) {
@@ -144,8 +146,10 @@ fn test_render_and_export_write_files() {
     let (_dir, server) = server();
     let tex = RenderRequest {
         template: "short".into(),
+        format: Format::Tex,
+        form: None,
+        style: StyleOverride::default(),
         contact: false,
-        tex_only: true,
     };
     assert!(ok(&block(server.render(Parameters(tex))))["file"].is_string());
     let to = ExportRequest {

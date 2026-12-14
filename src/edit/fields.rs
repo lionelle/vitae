@@ -67,14 +67,21 @@ pub fn parse_value(text: &str) -> Result<Value, String> {
 ///
 /// When there is no `=`, the field name is empty, or the value is bad YAML.
 pub fn parse_assignment(text: &str) -> Result<(String, Value), String> {
-    let (field, value) = text
-        .split_once('=')
-        .ok_or_else(|| format!("`{text}` is not field=value"))?;
-    let field = field.trim();
-    if field.is_empty() {
-        return Err(format!("`{text}` names no field"));
-    }
+    let (field, value) = split_pair(text)?;
     Ok((field.to_owned(), parse_value(value)?))
+}
+
+/// `name=value` split at its first `=`: the name trimmed and not empty, the
+/// value as it is (a YAML value keeps its spaces).
+///
+/// # Errors
+///
+/// When there is no `=`, or nothing names the value.
+pub fn split_pair(text: &str) -> Result<(&str, &str), String> {
+    match text.split_once('=') {
+        Some((name, value)) if !name.trim().is_empty() => Ok((name.trim(), value)),
+        _ => Err(format!("`{text}` is not NAME=VALUE")),
+    }
 }
 
 /// The fields entries of type `E` have, in the order they are written.
@@ -204,6 +211,16 @@ mod tests {
             assert_eq!(parse_value(text).unwrap(), expected, "{text}");
         }
         assert!(parse_value("[a, b").is_err());
+    }
+
+    #[test]
+    fn test_split_pair_keeps_the_value_and_needs_a_name() {
+        assert_eq!(split_pair(" title = a = b"), Ok(("title", " a = b")));
+        assert_eq!(split_pair("x="), Ok(("x", "")));
+        for bad in ["title", "=1", "  =1"] {
+            let err = split_pair(bad).unwrap_err();
+            assert!(err.contains("is not NAME=VALUE"), "{bad}: {err}");
+        }
     }
 
     #[test]

@@ -93,7 +93,8 @@ goes through the same validation and fires the same hooks.
   the `Checker` every section's check uses.
 - `src/config.rs` — data-folder resolution and `vitae.toml`.
 - `src/style.rs` — `[style]`: the look (`plain`, `fancy`), palettes and
-  colours, settled into `doc.style` for the templates.
+  colours, and one render's `StyleOverride`, settled into `doc.style` for
+  the templates.
 - `src/date.rs`, `src/id.rs` — the one `Date` type; entry ids and slugs.
 - `src/model/` — one file per section; `custom.rs` (user-defined sections),
   `section.rs` (names and aliases), `private.rs`, `bib.rs` (reading and
@@ -118,10 +119,14 @@ goes through the same validation and fires the same hooks.
 - `src/rich.rs`, `src/cite.rs` — styled text; citations and talks for the
   CVs and the export.
 - `src/latex.rs` — TeX's special characters, shared by templates and BibTeX.
-- `src/render/` + `templates/` — `mod.rs` (render, latexmk), `view.rs` (what
-  each form shows: every rule lives here), `tex.rs` (escaping, the minijinja
-  environment, overrides); templates `macros`, `cv` (the long/short layout),
-  `long`, `short`, `resume`.
+- `src/render/` + `templates/` — `mod.rs` (render: options, file names, the
+  flow), `format.rs` (the formats, `pdf` and `tex`, and their template
+  languages: where a new format such as HTML goes), `pdf.rs` (latexmk),
+  `view.rs` (what each form shows: every rule lives here), `tex.rs`
+  (escaping, the minijinja environment, overrides), `catalog.rs` (every
+  choice a render takes, for `render --list` and `render_options`);
+  templates `macros`, `cv` (the long/short layout), `long`, `short`,
+  `resume`.
 - `src/tools.rs` — external programs on `PATH`.
 - `src/export.rs` — the public JSON snapshot (`schema_version`, cited
   entries, what `site: false` and `cvreview` leave out); never reads

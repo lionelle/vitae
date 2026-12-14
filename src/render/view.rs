@@ -47,6 +47,8 @@ pub struct Inputs<'a> {
     pub year: i32,
     /// Contact details, only when asked for.
     pub private: Option<&'a Private>,
+    /// The look and colours, settled from `vitae.toml` and the render.
+    pub style: &'a Style,
 }
 
 /// The document a template renders.
@@ -54,7 +56,8 @@ pub struct Inputs<'a> {
 pub struct Document {
     /// `long`, `short` or `resume`.
     pub form: Form,
-    /// The look and its colours, from `[style]` in `vitae.toml`.
+    /// The look and its colours, from `[style]` in `vitae.toml` and the
+    /// render's own choices.
     pub style: Style,
     /// Who it is about.
     pub person: Person,
@@ -260,7 +263,7 @@ pub fn document(inputs: &Inputs<'_>) -> Document {
         .collect();
     Document {
         form: inputs.form,
-        style: inputs.settings.style.resolve(),
+        style: inputs.style.clone(),
         person: person(inputs),
         sections,
     }
