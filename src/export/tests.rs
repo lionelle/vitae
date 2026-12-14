@@ -75,6 +75,16 @@ fn test_export_keeps_what_cv_hide_leaves_out_of_renders() {
 }
 
 #[test]
+fn test_export_carries_news_shown_or_not() {
+    let loaded = sample();
+    assert_eq!(loaded.settings.cv.show, ["news"]);
+    let news = export(&loaded.cv, &loaded.settings).news;
+    assert_eq!(news.len(), 3);
+    assert_eq!(news[1].tag.as_deref(), Some("my student"));
+    assert_eq!(news, export(&loaded.cv, &Settings::default()).news);
+}
+
+#[test]
 fn test_export_carries_version_and_formatted_citations() {
     let loaded = sample();
     let export = export(&loaded.cv, &loaded.settings);

@@ -9,6 +9,7 @@ pub mod bib;
 pub mod custom;
 pub mod employment;
 pub mod grants;
+pub mod news;
 pub mod presentations;
 pub mod private;
 pub mod profile;
@@ -29,6 +30,7 @@ pub use bib::Publication;
 pub use custom::CustomSection;
 pub use employment::Position;
 pub use grants::Grants;
+pub use news::Story;
 pub use presentations::Presentations;
 pub use private::Private;
 pub use profile::Profile;
@@ -56,6 +58,8 @@ pub struct Cv {
     pub advising: Advising,
     /// `grants.yml`.
     pub grants: Grants,
+    /// `news.yml`.
+    pub news: Vec<Story>,
     /// `sections/*.yml`, sorted by file name.
     pub custom: Vec<CustomSection>,
 }
@@ -86,6 +90,7 @@ impl Cv {
         service::check(&self.service, found);
         self.advising.check(found);
         self.grants.check(found);
+        news::check(&self.news, found);
         for section in &self.custom {
             section.check(found);
             self.check_placement(section, found);
@@ -126,6 +131,7 @@ impl Cv {
             + assign_ids(service::roles_mut(&mut self.service))
             + assign_ids(&mut self.advising.committees)
             + assign_ids(&mut self.grants.items)
+            + assign_ids(&mut self.news)
             + self
                 .custom
                 .iter_mut()

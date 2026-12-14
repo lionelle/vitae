@@ -131,9 +131,13 @@ fn test_special_characters_compile() {
     vitae(&data, &["init", "--name", r"A\B {C} $D & E #F ^G _H %I ~J"]);
     let employment = "- title: '[Lead] 100% & more'\n  org: 'O_1 #2'\n  start: 2020\n  bullets:\n  - '[Remote] ~50% of $ budget'\n";
     std::fs::write(data.join("employment.yml"), employment).unwrap();
-    // A link with `&`, `#` and `%` in a table cell: the plain header's
-    // website.
+    // A link with `&`, `#` and `%` in a table cell: a news title, and the
+    // plain header's website.
     let link = "https://example.org/a_b?x=1&y=50%25#top";
+    let news =
+        format!("- title: '100% & more'\n  url: '{link}'\n  source: 'S & T'\n  date: 2025\n");
+    std::fs::write(data.join("news.yml"), news).unwrap();
+    std::fs::write(data.join("vitae.toml"), "[cv]\nshow = [\"news\"]\n").unwrap();
     let profile = std::fs::read_to_string(data.join("profile.yml")).unwrap();
     std::fs::write(
         data.join("profile.yml"),

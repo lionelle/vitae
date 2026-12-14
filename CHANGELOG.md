@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- News: `news.yml` keeps stories about your work for a website's news page
+  (`title`, `url`, `source`, and optionally `date` and `tag`, the fields a
+  website's news list uses), with `vitae add news`, the MCP tools, and a
+  `news` list in the export. The CVs leave it out unless `[cv] show =
+  ["news"]`: then the long CV has "In the News" after service, every title
+  linked, and the short CV keeps the dated ones from the recent years. A
+  copied `cv.tex.j2` needs the new `news` branch (and the `linked` macro) to
+  print them.
 - `[cv] hide` in `vitae.toml`: sections left out of every render (long,
   short and résumé), by name or alias, while their entries stay in the data
   and the export; `hide = ["certifications"]` keeps the degrees. `vitae
@@ -97,9 +105,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- `news`, `press`, `stories` and `story` now name the built-in news
+  section, so a user-defined `sections/news.yml` (or `press.yml`) fails
+  `vitae check`: rename the file, or move its entries into `news.yml`.
 - A `&` in a link target is escaped for TeX, so a link with a query string
   (`?a=1&b=2`) no longer breaks the build where it sits in a table cell
-  (the plain header's website).
+  (a news title, or the plain header's website).
 - Author lists bold nobody by default, in the CVs and the export: only the
   names `[cv] self_names` lists are bolded (before, an empty `self_names`
   meant the profile's name). Set `self_names = ["Your Name"]` to keep the

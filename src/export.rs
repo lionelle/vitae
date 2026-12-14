@@ -17,7 +17,7 @@ use crate::fsutil::write_atomic;
 use crate::model::presentations::Talk;
 use crate::model::teaching::Course;
 use crate::model::{
-    Advising, CustomSection, Cv, Grants, Position, Profile, Publication, ServiceGroup,
+    Advising, CustomSection, Cv, Grants, Position, Profile, Publication, ServiceGroup, Story,
 };
 use crate::rich::Rich;
 use crate::store::Store;
@@ -60,6 +60,9 @@ pub struct Export {
     pub advising: Advising,
     /// Grants and awards.
     pub grants: Grants,
+    /// News stories, as `news.yml` lists them (the CVs may leave them out;
+    /// the export never does).
+    pub news: Vec<Story>,
     /// User-defined sections, without those marked `site: false`.
     pub sections: Vec<Named>,
 }
@@ -128,6 +131,7 @@ pub fn export(cv: &Cv, settings: &Settings) -> Export {
         service: service(&cv.service),
         advising: cv.advising.clone(),
         grants: cv.grants.clone(),
+        news: cv.news.clone(),
         sections: sections(cv),
     }
 }

@@ -7,15 +7,16 @@ use serde::Serialize;
 use crate::cite::{self, Length};
 use crate::config::Settings;
 use crate::date::span_label;
-use crate::link::MAILTO;
+use crate::link::{self, MAILTO};
 use crate::model::custom::{CustomEntry, CustomSection, Form, Layout};
 use crate::model::profile::Degree;
-use crate::model::{Course, Cv, Entry, Private, Publication, Section};
+use crate::model::{Course, Cv, Entry, Private, Publication, Section, Story};
 use crate::rich::Rich;
 use crate::style::Style;
 
-/// Built-in sections in academic CV order.
-const ACADEMIC_ORDER: [&str; 8] = [
+/// Built-in sections in academic CV order (news only when `[cv] show`
+/// names it).
+const ACADEMIC_ORDER: [&str; 9] = [
     "education",
     "employment",
     "teaching",
@@ -24,6 +25,7 @@ const ACADEMIC_ORDER: [&str; 8] = [
     "advising",
     "grants",
     "service",
+    "news",
 ];
 
 /// Built-in sections in résumé order (user-defined ones go in between).
@@ -169,6 +171,13 @@ pub enum Block {
         /// Grants with details.
         items: Vec<Row>,
     },
+    /// News stories.
+    News {
+        /// Heading.
+        title: String,
+        /// Stories: `label` is the source (and tag), `url` the story.
+        items: Vec<Row>,
+    },
     /// Service roles, grouped.
     Service {
         /// Heading.
@@ -254,6 +263,9 @@ pub struct Row {
     pub when: Option<String>,
     /// Detail lines.
     pub details: Vec<String>,
+    /// Where the title links to: a web address, never a site path (which
+    /// means nothing in a PDF).
+    pub url: Option<String>,
 }
 
 /// Builds the document for `inputs.form`.
@@ -272,7 +284,7 @@ pub fn document(inputs: &Inputs<'_>) -> Document {
 }
 
 /// Section names in the order this form shows them, each once, without
-/// the ones `[cv] hide` names.
+/// the ones `[cv]` leaves out (`hide`, and news unless `show` names it).
 fn order(inputs: &Inputs<'_>) -> Vec<String> {
     let base: Vec<String> = match inputs.form {
         Form::Resume => RESUME_ORDER.iter().map(|s| (*s).to_owned()).collect(),
@@ -291,8 +303,8 @@ fn order(inputs: &Inputs<'_>) -> Vec<String> {
         .filter(|s| s.forms.contains(&inputs.form) && !names.contains(&s.name))
         .collect();
     place_custom(&mut names, pending, inputs);
-    let hidden = inputs.settings.cv.hidden(inputs.cv);
-    names.retain(|name| !hidden.iter().any(|section| section.name() == name));
+    let left_out = inputs.settings.cv.left_out(inputs.cv);
+    names.retain(|name| !left_out.iter().any(|section| section.name() == name));
     names
 }
 
@@ -477,6 +489,7 @@ fn block(inputs: &Inputs<'_>, name: &str) -> Option<Block> {
         "presentations" => presentations(inputs),
         "advising" => advising(inputs),
         "grants" => grants(inputs),
+        "news" => news(inputs),
         "service" => service(inputs),
         custom => inputs
             .cv
@@ -499,7 +512,7 @@ fn is_empty(block: &Block) -> bool {
         Block::Publications { items, .. } => items.is_empty(),
         Block::Presentations { talks, .. } => talks.is_empty(),
         Block::Advising { items, .. } => items.is_empty(),
-        Block::Grants { items, .. } => items.is_empty(),
+        Block::Grants { items, .. } | Block::News { items, .. } => items.is_empty(),
         Block::Service { groups, .. } => groups.is_empty(),
         Block::Custom { entries, .. } => entries.is_empty(),
     }
@@ -532,7 +545,7 @@ fn education(inputs: &Inputs<'_>) -> Block {
     let hidden = inputs
         .settings
         .cv
-        .hidden(inputs.cv)
+        .left_out(inputs.cv)
         .contains(&Section::Certifications);
     let certifications = profile
         .certifications
@@ -543,6 +556,7 @@ fn education(inputs: &Inputs<'_>) -> Block {
         label: Some(c.issuer.clone()),
         when: Some(c.date.to_string()),
         details: Vec::new(),
+        url: None,
     });
     Block::Education {
         title: "Education".to_owned(),
@@ -624,6 +638,7 @@ fn schools(courses: &[Course], long: bool) -> Vec<SchoolRow> {
             } else {
                 Vec::new()
             },
+            url: None,
         };
         match schools.iter_mut().find(|s| s.school == course.school) {
             Some(school) => school.courses.push(row),
@@ -742,11 +757,38 @@ fn grants(inputs: &Inputs<'_>) -> Option<Block> {
         label: None,
         when: Some(g.year.to_string()),
         details: g.bullets.clone(),
+        url: None,
     });
     let title = "Grants, Awards, and Fellowships".to_owned();
     Some(Block::Grants {
         title,
         note: file.note.clone(),
+        items: items.collect(),
+    })
+}
+
+/// News, when `[cv] show` names it: every story in the long CV, dated ones
+/// from the recent years in the short CV, none in the résumé.
+fn news(inputs: &Inputs<'_>) -> Option<Block> {
+    if inputs.form == Form::Resume {
+        return None;
+    }
+    let kept = |story: &&Story| {
+        let recent = story.date.is_some_and(|date| recent(inputs, date.year()));
+        keep(inputs.form, None, recent)
+    };
+    let items = inputs.cv.news.iter().filter(kept).map(|story| Row {
+        title: story.title.clone(),
+        label: Some(match &story.tag {
+            Some(tag) => format!("{} ({tag})", story.source),
+            None => story.source.clone(),
+        }),
+        when: story.date.map(|date| date.to_string()),
+        details: Vec::new(),
+        url: Some(story.url.clone()).filter(|url| link::is_web_address(url)),
+    });
+    Some(Block::News {
+        title: "In the News".to_owned(),
         items: items.collect(),
     })
 }
@@ -767,6 +809,7 @@ fn service(inputs: &Inputs<'_>) -> Option<Block> {
                 label: None,
                 when: Some(span_label(r.start, r.end)),
                 details: if long { r.notes.clone() } else { Vec::new() },
+                url: None,
             })
             .collect();
         (!roles.is_empty()).then(|| GroupRow {
@@ -809,12 +852,14 @@ fn custom_row(layout: Layout, entry: &CustomEntry) -> Row {
             label: entry.label.clone(),
             when: None,
             details: entry.details.clone(),
+            url: None,
         },
         Layout::List | Layout::Dated => Row {
             title: entry.title.clone().unwrap_or_default(),
             label: entry.org.clone(),
             when,
             details: entry.details.clone(),
+            url: None,
         },
     }
 }

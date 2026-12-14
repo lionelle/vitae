@@ -1,0 +1,8 @@
+#:schema ./.schema/vitae.json
+# Settings for the sample. Every key is optional; `vitae init` writes them
+# all, commented out.
+
+[cv]
+# The CVs leave news out unless asked: this sample shows it, so the long CV
+# ends with every story and the short CV with the recent ones.
+show = ["news"]

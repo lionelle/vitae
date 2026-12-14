@@ -59,6 +59,24 @@ fn test_to_source_escapes_data_and_formats_citations() {
 }
 
 #[test]
+fn test_to_source_links_news_titles_when_shown() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    let yaml = "- title: 100% & more\n  url: https://example.org/a_b#top\n  source: Weekly\n  date: 2025\n";
+    loaded.cv.news = serde_norway::from_str(yaml).unwrap();
+    let tex = to_source(&store, &loaded, &options("long", false)).unwrap();
+    assert!(!tex.contains("In the News"), "news is left out by default");
+    loaded.settings.cv.show = vec!["news".into()];
+    let tex = to_source(&store, &loaded, &options("long", false)).unwrap();
+    assert!(tex.contains(r"\section{In the News}"));
+    let link = tex.find(r"\href{https://example.org/a").unwrap();
+    assert!(
+        tex[link..].starts_with(r"\href{https://example.org/a_b\#top}{100\% \& more}\newline"),
+        "{}",
+        &tex[link..link + 80]
+    );
+}
+
+#[test]
 fn test_contact_details_appear_only_with_contact() {
     let (_dir, store, mut loaded) = crate::testing::loaded();
     let private: Private = store.load_private().unwrap().unwrap();

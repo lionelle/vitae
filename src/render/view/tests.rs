@@ -75,7 +75,10 @@ fn custom(name: &str, forms: Vec<Form>, after: Option<&str>) -> CustomSection {
 #[test]
 fn test_long_form_has_every_section_in_academic_order() {
     let doc = doc(&cv(), Form::Long);
-    assert_eq!(kinds(&doc), ACADEMIC_ORDER);
+    let shown = ACADEMIC_ORDER
+        .iter()
+        .filter(|name| **name != Section::News.name());
+    assert_eq!(kinds(&doc), shown.copied().collect::<Vec<_>>());
     let Block::Publications { items, title } = block(&doc, "publications") else {
         panic!()
     };
@@ -572,6 +575,90 @@ fn test_education_hidden_certifications_keep_degrees() {
         };
         assert!(!degrees.is_empty() && certifications.is_empty(), "{form:?}");
     }
+}
+
+/// [`cv`] with three stories: a recent one with a tag, an old one at a
+/// site path, and an undated one.
+fn cv_with_news() -> Cv {
+    let mut cv = cv();
+    cv.news = serde_norway::from_str(
+        "- title: Recent\n  url: https://news.example.edu/r/\n  source: College News\n  date: 2025-03\n  tag: my student\n\
+         - title: Old\n  url: /news/old/\n  source: Weekly\n  date: 2010\n\
+         - title: Undated\n  url: https://example.org/u/\n  source: Weekly\n",
+    )
+    .unwrap();
+    cv
+}
+
+#[test]
+fn test_news_left_out_unless_shown() {
+    let cv = cv_with_news();
+    let mut settings = Settings::default();
+    for show in [vec![], vec!["news".to_owned()]] {
+        settings.cv.show = show;
+        let resume = kinds(&doc_with(&cv, &settings, Form::Resume, None));
+        assert!(!resume.contains(&"news".to_owned()), "{resume:?}");
+    }
+    for form in [Form::Long, Form::Short] {
+        let names = kinds(&doc(&cv, form));
+        assert!(!names.contains(&"news".to_owned()), "{form:?}: {names:?}");
+    }
+    settings.cv.hide = vec!["press".into()];
+    let names = kinds(&doc_with(&cv, &settings, Form::Long, None));
+    assert!(!names.contains(&"news".to_owned()), "hide wins: {names:?}");
+}
+
+/// The news rows of `form` with news shown: (title, label, url).
+fn news_rows(form: Form) -> Vec<(String, Option<String>, Option<String>)> {
+    let mut settings = Settings::default();
+    settings.cv.show = vec!["press".into()];
+    let doc = doc_with(&cv_with_news(), &settings, form, None);
+    assert_eq!(kinds(&doc).last().map(String::as_str), Some("news"));
+    let Block::News { title, items } = block(&doc, "news") else {
+        panic!()
+    };
+    assert_eq!(title, "In the News");
+    let row = |r: &Row| (r.title.clone(), r.label.clone(), r.url.clone());
+    items.iter().map(row).collect()
+}
+
+#[test]
+fn test_news_shown_long_all_short_recent() {
+    let some = |text: &str| Some(text.to_owned());
+    let recent = (
+        "Recent".to_owned(),
+        some("College News (my student)"),
+        some("https://news.example.edu/r/"),
+    );
+    assert_eq!(
+        news_rows(Form::Long),
+        [
+            recent.clone(),
+            ("Old".to_owned(), some("Weekly"), None),
+            (
+                "Undated".to_owned(),
+                some("Weekly"),
+                some("https://example.org/u/")
+            ),
+        ]
+    );
+    assert_eq!(news_rows(Form::Short), [recent]);
+}
+
+#[test]
+fn test_order_places_shown_news_and_unanchored_sections_follow_it() {
+    let mut cv = cv_with_news();
+    cv.custom.push(custom("extra", vec![Form::Long], None));
+    let mut settings = Settings::default();
+    settings.cv.show = vec!["news".into()];
+    let names = kinds(&doc_with(&cv, &settings, Form::Long, None));
+    let tail = names.get(names.len() - 3..);
+    let expected = ["service", "news", "EXTRA"].map(str::to_owned);
+    assert_eq!(tail, Some(&expected[..]));
+    settings.cv.order = vec!["story".into(), "education".into()];
+    let names = kinds(&doc_with(&cv, &settings, Form::Long, None));
+    let head = ["news", "education"].map(str::to_owned);
+    assert_eq!(names.get(..2), Some(&head[..]));
 }
 
 #[test]

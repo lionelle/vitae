@@ -145,6 +145,23 @@ fn test_add_refuses_results_that_fail_check() {
 }
 
 #[test]
+fn test_add_news_writes_news_yml_and_refuses_unsafe_links() {
+    let (_dir, store) = folder();
+    let linked = |url: &str| {
+        let fields = serde_json::json!({"title": "On Air", "url": url, "source": "Radio"});
+        object(fields)
+    };
+    let changed = add(&store, "story", linked("https://example.org/on-air/")).unwrap();
+    assert_eq!(changed.files, ["news.yml"]);
+    let text = read(&store, "news.yml");
+    assert!(text.starts_with("# yaml-language-server: $schema=.schema/news.json\n"));
+    assert!(store.path(".schema/news.json").exists());
+    let err = add(&store, "news", linked("javascript:alert(1)")).unwrap_err();
+    assert!(err.to_string().contains("news.yml"), "{err}");
+    assert_eq!(store.load().unwrap().cv.news.len(), 1);
+}
+
+#[test]
 fn test_update_and_end_change_one_entry() {
     let (_dir, store) = folder();
     let set = [Op::Set("location".into(), serde_json::json!("Boston"))];

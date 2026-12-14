@@ -61,6 +61,7 @@ fn dispatch<V: Visit>(
         Section::Presentations => visit.visit(&mut cv.presentations.talks),
         Section::Advising => visit.visit(&mut cv.advising.committees),
         Section::Grants => visit.visit(&mut cv.grants.items),
+        Section::News => visit.visit(&mut cv.news),
         Section::Service => match group(&mut cv.service, target)? {
             Some(group) => visit.visit(&mut group.roles),
             None => visit.visit(&mut Vec::<Role>::new()),

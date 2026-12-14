@@ -42,6 +42,13 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 # under education, so hiding education hides them too.
 # hide = ["grants"]
 
+# Sections the CVs leave out unless listed here: news (stories about your
+# work in news.yml, kept for a website's news page). The long CV shows every
+# story, the short CV the dated ones from the last `recent_years`; a shown
+# section goes where `order` puts it, else after service, and `hide` still
+# wins.
+# show = ["news"]
+
 [style]
 # How the CVs look: "plain" (black and white, the default) or "fancy" (a
 # band across the top of the first page, the name and headline on one
@@ -189,14 +196,72 @@ pub struct CvSettings {
     /// stay in the data and the export.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hide: Vec<String>,
+    /// Sections the CVs leave out unless named here (news), by name or
+    /// alias.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub show: Vec<String>,
 }
 
 impl CvSettings {
-    /// The sections `hide` names in `cv`, by name or alias. Names that are
-    /// no section are skipped (`check` reports them).
+    /// The sections every render leaves out: those `hide` names, and those left
+    /// out by default ([`Section::is_opt_in`]: news) unless `show` names
+    /// them. Names that are no section are skipped (`check` reports them).
     #[must_use]
-    pub fn hidden(&self, cv: &Cv) -> Vec<Section> {
-        Section::parse_known(&self.hide, cv).collect()
+    pub fn left_out(&self, cv: &Cv) -> Vec<Section> {
+        let shown: Vec<Section> = Section::parse_known(&self.show, cv).collect();
+        let opt_in = Section::all(cv)
+            .into_iter()
+            .filter(|section| section.is_opt_in() && !shown.contains(section));
+        Section::parse_known(&self.hide, cv).chain(opt_in).collect()
+    }
+
+    /// Records, in `check`, every name in `order`, `hide` and `show` that is
+    /// no section of `cv`, and a warning for each section `show` names that
+    /// is shown anyway.
+    fn check(&self, cv: &Cv, check: &mut Checker<'_>) {
+        let lists = [
+            ("cv.order", &self.order),
+            ("cv.hide", &self.hide),
+            ("cv.show", &self.show),
+        ];
+        for (field, names) in lists {
+            for name in names {
+                if Section::parse(name, cv).is_err() {
+                    check.error("", field, format!("no section `{name}`"));
+                }
+            }
+        }
+        self.check_opt_in(cv, check);
+    }
+
+    /// Records a warning, in `check`, for a name in `show` that changes
+    /// nothing (its section is shown anyway, or `hide` names it too), and for
+    /// an opt-in section `order` places but `show` does not name.
+    fn check_opt_in(&self, cv: &Cv, check: &mut Checker<'_>) {
+        let opt_in: Vec<String> = Section::all(cv)
+            .iter()
+            .filter(|section| section.is_opt_in())
+            .map(ToString::to_string)
+            .collect();
+        let shown: Vec<Section> = Section::parse_known(&self.show, cv).collect();
+        let hidden: Vec<Section> = Section::parse_known(&self.hide, cv).collect();
+        for section in &shown {
+            let message = match (section.is_opt_in(), hidden.contains(section)) {
+                (false, _) => format!(
+                    "`{section}` is shown anyway; `show` is for {}",
+                    opt_in.join(", ")
+                ),
+                (true, true) => format!("`{section}` is in `hide` too, which wins"),
+                (true, false) => continue,
+            };
+            check.field_warning("", "cv.show", message);
+        }
+        for section in Section::parse_known(&self.order, cv) {
+            if section.is_opt_in() && !shown.contains(&section) {
+                let message = format!("`{section}` is left out unless `show` names it");
+                check.field_warning("", "cv.order", message);
+            }
+        }
     }
 }
 
@@ -207,6 +272,7 @@ impl Default for CvSettings {
             recent_years: default_recent_years(),
             order: Vec::new(),
             hide: Vec::new(),
+            show: Vec::new(),
         }
     }
 }
@@ -278,13 +344,7 @@ impl Settings {
     /// describe, in `found`.
     pub fn check(&self, cv: &Cv, found: &mut Vec<Problem>) {
         let mut check = Checker::new(SETTINGS_FILE, found);
-        for (field, names) in [("cv.order", &self.cv.order), ("cv.hide", &self.cv.hide)] {
-            for name in names {
-                if Section::parse(name, cv).is_err() {
-                    check.error("", field, format!("no section `{name}`"));
-                }
-            }
-        }
+        self.cv.check(cv, &mut check);
         for (i, hook) in self.hooks.iter().enumerate() {
             check.non_empty("", &format!("hooks[{i}].run"), &hook.run);
             if !(1..=MAX_TIMEOUT).contains(&hook.timeout) {
@@ -450,7 +510,7 @@ mod tests {
 
     #[test]
     fn test_settings_check_order_hide_and_hooks() {
-        let text = "[cv]\norder = [\"teaching\", \"hobbies\"]\nhide = [\"talks\", \"grant\", \"pets\"]\n[[hooks]]\non = []\nrun = \"\"\n";
+        let text = "[cv]\norder = [\"teaching\", \"hobbies\"]\nhide = [\"talks\", \"grant\", \"pets\"]\nshow = [\"press\", \"grants\", \"gossip\"]\n[[hooks]]\non = []\nrun = \"\"\n";
         let settings: Settings = toml::from_str(text).unwrap();
         let mut found = Vec::new();
         settings.check(&Cv::default(), &mut found);
@@ -460,6 +520,8 @@ mod tests {
             [
                 "vitae.toml cv.order: no section `hobbies`",
                 "vitae.toml cv.hide: no section `pets`",
+                "vitae.toml cv.show: no section `gossip`",
+                "warning: vitae.toml cv.show: `grants` is shown anyway; `show` is for news",
                 "vitae.toml hooks[0].run: must not be empty",
                 "vitae.toml hooks[0].on: must list at least one event",
             ]
@@ -467,7 +529,28 @@ mod tests {
     }
 
     #[test]
-    fn test_cv_settings_hidden_by_any_name() {
+    fn test_settings_check_warns_when_show_or_order_do_nothing() {
+        let text =
+            "[cv]\norder = [\"stories\", \"teaching\"]\nhide = [\"news\"]\nshow = [\"press\"]\n";
+        let settings: Settings = toml::from_str(text).unwrap();
+        let mut found = Vec::new();
+        settings.check(&Cv::default(), &mut found);
+        let text: Vec<String> = found.iter().map(ToString::to_string).collect();
+        assert_eq!(
+            text,
+            ["warning: vitae.toml cv.show: `news` is in `hide` too, which wins"]
+        );
+        let unshown: Settings = toml::from_str("[cv]\norder = [\"news\"]\n").unwrap();
+        found.clear();
+        unshown.check(&Cv::default(), &mut found);
+        assert_eq!(
+            found[0].to_string(),
+            "warning: vitae.toml cv.order: `news` is left out unless `show` names it"
+        );
+    }
+
+    #[test]
+    fn test_cv_settings_left_out_by_hide() {
         let mut cv = Cv::default();
         let mut skills: crate::model::CustomSection =
             serde_norway::from_str("title: Skills\nlayout: list\n").unwrap();
@@ -483,13 +566,29 @@ mod tests {
             ..CvSettings::default()
         };
         assert_eq!(
-            settings.hidden(&cv),
+            settings.left_out(&cv),
             [
                 Section::Presentations,
                 Section::Grants,
-                Section::Custom("skills".into())
+                Section::Custom("skills".into()),
+                Section::News
             ]
         );
-        assert_eq!(CvSettings::default().hidden(&cv), Vec::<Section>::new());
+    }
+
+    #[test]
+    fn test_cv_settings_left_out_news_unless_shown() {
+        let cv = Cv::default();
+        assert_eq!(CvSettings::default().left_out(&cv), [Section::News]);
+        let shown = CvSettings {
+            show: vec!["press".into(), "grants".into(), "pets".into()],
+            ..CvSettings::default()
+        };
+        assert_eq!(shown.left_out(&cv), Vec::<Section>::new());
+        let both = CvSettings {
+            hide: vec!["news".into()],
+            ..shown
+        };
+        assert_eq!(both.left_out(&cv), [Section::News]);
     }
 }

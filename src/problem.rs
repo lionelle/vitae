@@ -135,8 +135,15 @@ impl<'a> Checker<'a> {
 
     /// Records a warning about the entry `id`.
     pub fn warning(&mut self, id: &str, message: impl Into<String>) {
-        self.found
-            .push(Problem::warning(self.file, message).with_id(id));
+        self.field_warning(id, "", message);
+    }
+
+    /// Records a warning about `field` of the entry `id`.
+    pub fn field_warning(&mut self, id: &str, field: &str, message: impl Into<String>) {
+        let problem = Problem::warning(self.file, message)
+            .with_id(id)
+            .with_field(field);
+        self.found.push(problem);
     }
 
     /// Records an error when `value` is empty or only whitespace.
@@ -257,5 +264,21 @@ mod tests {
         Checker::new("f.yml", &mut found).warning("x", "to review");
         assert_eq!(found[0].severity, Severity::Warning);
         assert_eq!(found[0].field, None);
+    }
+
+    #[test]
+    fn test_checker_field_warning_names_its_field() {
+        let mut found = Vec::new();
+        let mut check = Checker::new("f.toml", &mut found);
+        check.field_warning("", "cv.show", "does nothing");
+        check.field_warning("x", "", "no field");
+        let text: Vec<String> = found.iter().map(ToString::to_string).collect();
+        assert_eq!(
+            text,
+            [
+                "warning: f.toml cv.show: does nothing",
+                "warning: f.toml [x]: no field"
+            ]
+        );
     }
 }

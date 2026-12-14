@@ -67,8 +67,8 @@ const URL_KEEPS: &[u8] = b"-._~:/?[]@!$&'()*+,;=%#";
 
 /// A URL made safe inside `\href{…}`: everything but [`URL_KEEPS`] is
 /// percent-encoded, then `%`, `#` and `&` are escaped as hyperref reads
-/// them (a bare `&` would end the table cell a link sits in, as the plain
-/// header's website does).
+/// them (a bare `&` would end the table cell a link sits in, as a news
+/// title or the plain header's website does).
 /// Braces, backslashes and `^` must never reach TeX here: it reads `^^7d`
 /// as a closing brace, which would end the argument early and run what
 /// follows, so a link from a web record could read local files into the

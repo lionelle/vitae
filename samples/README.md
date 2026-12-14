@@ -6,7 +6,7 @@ point for your own folder.
 
 | Folder | Who | Shows |
 |---|---|---|
-| `academic/` | Maya Okafor, a computer science professor | Every built-in section, publications in `publications.bib` (conference, journal, chapter, abstract, workshop), awards, a `dated` user-defined section (`sections/memberships.yml`) |
+| `academic/` | Maya Okafor, a computer science professor | Every built-in section, publications in `publications.bib` (conference, journal, chapter, abstract, workshop), awards, a `dated` user-defined section (`sections/memberships.yml`), and news stories (`news.yml`), which its `vitae.toml` turns on with `[cv] show = ["news"]` |
 | `resume/` | Jordan Rivera, a backend engineer | A one-page résumé: `headline`, `summary` and `location` in the profile, `categories` and `dated` user-defined sections marked `forms: [resume]` |
 
 ## Build them

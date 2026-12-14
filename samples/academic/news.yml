@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=.schema/news.json
+# Written by vitae: comments here are not kept. Fields: `vitae schema news`.
+- id: autograder-okafor-lab-reaches-2025
+  title: Autograder from the Okafor lab reaches 10,000 students
+  url: https://news.example.edu/okafor-autograder/
+  source: Example University News
+  date: 2025-04
+  tag: profile
+- id: student-team-wins-regional-2024
+  title: Student team wins regional programming contest
+  url: https://news.example.edu/regional-contest/
+  source: Example University News
+  date: 2024-11
+  tag: my student
+- id: rethinking-first-programming-course
+  title: Rethinking the first programming course
+  url: https://magazine.example.org/first-course/
+  source: Computing Education Monthly

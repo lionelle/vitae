@@ -3,7 +3,7 @@
     styled text (citations, talks, contact lines) into TeX. `doc.style`
     picks the look; the fancy one is the `fancy` macro in macros.tex.j2.
     Delimiters: see src/render/tex.rs. =))
-((* from "macros.tex.j2" import bullets, fancy, keep_two, lines *))
+((* from "macros.tex.j2" import bullets, fancy, keep_two, linked, lines *))
 \documentclass[11pt]{article}
 \usepackage[letterpaper, top=0.75in, bottom=0.75in, left=0.85in, right=0.85in]{geometry}
 \usepackage{fontspec}
@@ -150,6 +150,10 @@
 \entry{\textbf{((( g.title )))}}{((( g.when )))}
 ((( bullets(g.details) )))
 \vspace{0.3em}
+((* endfor *))
+((* elif s.kind == "news" *))
+((* for n in s.items *))
+\entry{((( linked(n.title, n.url) )))\newline {\small\itshape ((( n.label )))}}{((( n.when )))}
 ((* endfor *))
 ((* elif s.kind == "service" *))
 ((* for g in s.groups *))

@@ -166,6 +166,17 @@ fn test_to_bib_named_month_and_bookless_chapter_survive() {
 }
 
 #[test]
+fn test_from_website_takes_a_news_list() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("profile.yml"), "name: A\n").unwrap();
+    let news = "# Newest first.\n- title: T\n  url: https://example.org/t/\n  source: S\n  date: 2025-07\n  tag: profile\n- title: U\n  url: https://example.org/u/\n  source: S\n";
+    std::fs::write(dir.path().join("news.yml"), news).unwrap();
+    let imported = from_website(dir.path()).unwrap();
+    let ids: Vec<&str> = imported.cv.news.iter().map(|s| s.id.as_str()).collect();
+    assert_eq!(ids, ["t-2025", "u"]);
+}
+
+#[test]
 fn test_from_website_refuses_unclaimed_files() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(

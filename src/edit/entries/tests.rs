@@ -251,6 +251,29 @@ fn test_add_reaches_certifications_advising_and_grants() {
 }
 
 #[test]
+fn test_add_news_assigns_ids_newest_first() {
+    let mut cv = Cv::default();
+    let story = |title: &str, date: &str| {
+        object(
+            json!({"title": title, "url": "https://example.org/", "source": "Weekly", "date": date}),
+        )
+    };
+    let old = add(&mut cv, &Section::News, story("Old Story", "2020")).unwrap();
+    let new = add(&mut cv, &Section::News, story("New Story", "2025-06")).unwrap();
+    assert_eq!(
+        (old.as_str(), new.as_str()),
+        ("old-story-2020", "new-story-2025")
+    );
+    let ids: Vec<&str> = cv.news.iter().map(|s| s.id.as_str()).collect();
+    assert_eq!(ids, ["new-story-2025", "old-story-2020"]);
+    let missing = object(json!({"title": "No Source", "url": "https://example.org/"}));
+    let err = add(&mut cv, &Section::News, missing)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("news") && err.contains("source"), "{err}");
+}
+
+#[test]
 fn test_group_for_a_missing_role_is_not_found() {
     let mut groups = cv().service;
     let err = group(&mut groups, Target::Entry("nope")).unwrap_err();

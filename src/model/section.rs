@@ -3,8 +3,8 @@
 use std::fmt;
 
 use super::{
-    Cv, Entry, EntryView, advising, custom, employment, grants, presentations, profile, service,
-    teaching,
+    Cv, Entry, EntryView, advising, custom, employment, grants, news, presentations, profile,
+    service, teaching,
 };
 use crate::error::{Error, Result};
 
@@ -29,6 +29,9 @@ pub enum Section {
     Advising,
     /// Items in `grants.yml`.
     Grants,
+    /// Stories in `news.yml`: exported, but left out of the CVs unless
+    /// `[cv] show` names them.
+    News,
     /// A user-defined section, by name.
     Custom(String),
 }
@@ -46,7 +49,7 @@ pub fn is_semester(name: &str) -> bool {
 }
 
 /// Built-in sections with their names and accepted aliases, in CV order.
-const BUILT_IN: [(Section, &str, &[&str]); 9] = [
+const BUILT_IN: [(Section, &str, &[&str]); 10] = [
     (Section::Education, "education", &["degrees"]),
     (Section::Certifications, "certifications", &["certs"]),
     (Section::Employment, "employment", &["positions", "jobs"]),
@@ -56,6 +59,7 @@ const BUILT_IN: [(Section, &str, &[&str]); 9] = [
     (Section::Advising, "advising", &["committees"]),
     (Section::Grants, "grants", &["awards"]),
     (Section::Service, "service", &["roles"]),
+    (Section::News, "news", &["press", "stories", "story"]),
 ];
 
 impl Section {
@@ -88,6 +92,13 @@ impl Section {
         )))
     }
 
+    /// Whether the CVs leave the section out unless `[cv] show` names it:
+    /// news, which is kept for a website.
+    #[must_use]
+    pub fn is_opt_in(&self) -> bool {
+        *self == Self::News
+    }
+
     /// The sections `names` give in `cv`, in order, skipping any name that
     /// is no section: for lists in `vitae.toml`, whose check reports those.
     pub fn parse_known<'a>(names: &'a [String], cv: &'a Cv) -> impl Iterator<Item = Self> + 'a {
@@ -114,6 +125,7 @@ impl Section {
             Self::Service => service::FILE,
             Self::Advising => advising::FILE,
             Self::Grants => grants::FILE,
+            Self::News => news::FILE,
             Self::Custom(name) => return custom::file(name),
         };
         file.to_owned()
@@ -170,6 +182,7 @@ impl Cv {
             Section::Service => views(name, service::roles(&self.service)),
             Section::Advising => views(name, &self.advising.committees),
             Section::Grants => views(name, &self.grants.items),
+            Section::News => views(name, &self.news),
             Section::Custom(custom) => {
                 let section = self.custom_section(custom);
                 section.map_or_default(|s| views(name, &s.entries))
@@ -257,7 +270,7 @@ mod tests {
             err.starts_with("no section `hobbies`; sections are: education,"),
             "{err}"
         );
-        assert!(err.ends_with("service, skills"), "{err}");
+        assert!(err.ends_with("service, news, skills"), "{err}");
     }
 
     #[test]
@@ -266,6 +279,18 @@ mod tests {
         for section in Section::all(&cv) {
             assert_eq!(Section::parse(section.name(), &cv).unwrap(), section);
             assert_eq!(section.to_string(), section.name());
+        }
+    }
+
+    #[test]
+    fn test_is_opt_in_only_news() {
+        let opt_in: Vec<Section> = Section::all(&cv_with_skills())
+            .into_iter()
+            .filter(Section::is_opt_in)
+            .collect();
+        assert_eq!(opt_in, [Section::News]);
+        for name in ["news", "press", "stories", "story"] {
+            assert_eq!(Section::parse(name, &Cv::default()).unwrap(), Section::News);
         }
     }
 
@@ -295,6 +320,7 @@ mod tests {
                 "advising.yml",
                 "grants.yml",
                 "service.yml",
+                "news.yml",
                 "sections/skills.yml",
             ]
         );

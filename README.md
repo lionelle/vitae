@@ -105,6 +105,14 @@ both as styled spans and as plain text. The JSON starts with
 position's `site_role: {title, org, url}` puts it in the website's list of
 roles (older files say `site:`; `vitae fmt` renames it).
 
+`news.yml` keeps stories about your work for a website's news page, newest
+first, with the fields a news list needs: `title`, `url` (a web address),
+`source`, and optionally `date` (`2026-03`) and `tag` (how you are connected:
+`my student`, `co-author`, `profile`). Add one with `vitae add news --set
+title=… --set url=… --set source=…`. The export always carries them; the CVs
+leave them out unless `[cv] show = ["news"]` (see Rendering). `vitae init
+--from` imports a `news.yml` it finds with the other files.
+
 ## Hooks
 
 `vitae.toml` can run commands after every change (`add`, `edit`, `end`,
@@ -212,7 +220,11 @@ built-in templates you replaced with your own.
   degrees and drops the certifications under them. `vitae check` reports a
   name that is no section. Hiding employment leaves the header alone: its
   current roles still come from `employment.yml` unless `profile.yml` sets
-  `headline`.
+  `headline`. `show` turns on sections the CVs leave out by default, which
+  is only news: `show = ["news"]` adds "In the News" (each title linked to
+  its story) to the long CV, all of it, and to the short CV, the dated
+  stories from the last `recent_years`; never to the résumé. It goes where
+  `order` puts it, else after service, and `hide` still wins.
 
 ### Styles
 
