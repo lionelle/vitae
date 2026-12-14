@@ -155,7 +155,7 @@ All notable changes to this project are documented here. The format follows
   readable by its owner only even when an older copy was readable by
   others, and `vitae check` warns of a `private.yml`, or a contact render in
   `out/`, that others can read. A template's name cannot end in `-contact`,
-  which marks those files. `vitae init`'s `.gitignore` lists `private.yml`.
+  which marks those files.
 - Errors no longer echo secrets: a `vitae.toml` error gives its line and
   column, not the line (which can hold the OpenAlex key); a `private.yml`
   error gives its place, not the value; and an error from a render with
