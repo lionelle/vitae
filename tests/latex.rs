@@ -310,9 +310,14 @@ fn ends_bullet(line: &str) -> bool {
     one_line_bullet(line) || line.rsplit(' ').next() == Some(ENDS)
 }
 
+/// Whether `line` is the first line of a bullet.
+fn opens_bullet(line: &str) -> bool {
+    line.starts_with(BULLET)
+}
+
 /// Whether `line` is the first line of a bullet that goes on.
 fn opens_wrap(line: &str) -> bool {
-    line.starts_with(BULLET) && !ends_bullet(line)
+    opens_bullet(line) && !ends_bullet(line)
 }
 
 /// Asserts the long bullet wraps onto three lines or more: on two, either
@@ -329,15 +334,29 @@ fn assert_wraps(template: &str, pages: &[Vec<String>]) {
 }
 
 /// What is wrong with the foot of `page`, before `next`, if anything: an
-/// empty page, a heading, or a bullet broken with one line alone on either
-/// page.
+/// empty page, a heading, one line of a bullet alone on either page, or one
+/// bullet of a list.
 fn wrong_end(page: &[String], next: &[String]) -> Option<&'static str> {
     let Some(last) = page.last() else {
         return Some("an empty page");
     };
-    if ends_bullet(last) {
+    if !ends_bullet(last) {
+        return wrong_inside(page, next);
+    }
+    if !next.first().is_some_and(|l| opens_bullet(l)) {
         return None;
     }
+    // The page breaks a list between two bullets: two stay on each page.
+    match (bullets_at_foot(page), bullets_at_head(next)) {
+        (1, _) => Some("a lone first bullet"),
+        (_, 1) => Some("a lone last bullet"),
+        _ => None,
+    }
+}
+
+/// What is wrong with the foot of `page`, which does not end a bullet: a
+/// heading, or a bullet broken with one line alone on either page.
+fn wrong_inside(page: &[String], next: &[String]) -> Option<&'static str> {
     // Back to the line that ends a bullet or opens one that goes on: if it
     // opens one, the page ends inside that bullet.
     let back = page.iter().rposition(|l| ends_bullet(l) || opens_wrap(l));
@@ -351,6 +370,34 @@ fn wrong_end(page: &[String], next: &[String]) -> Option<&'static str> {
         (_, 1) => Some("a widow"),
         _ => None,
     }
+}
+
+/// How many bullets the head of a page holds, down to a heading.
+fn bullets_at_head(lines: &[String]) -> usize {
+    bullets_in(lines.iter(), opens_bullet, ends_bullet)
+}
+
+/// How many bullets the foot of a page holds, back to a heading.
+fn bullets_at_foot(lines: &[String]) -> usize {
+    bullets_in(lines.iter().rev(), ends_bullet, opens_bullet)
+}
+
+/// How many whole bullets `lines` hold before anything else, where `first`
+/// and `last` tell a bullet's first and last line in the order they come.
+fn bullets_in<'a>(
+    lines: impl Iterator<Item = &'a String>,
+    first: fn(&str) -> bool,
+    last: fn(&str) -> bool,
+) -> usize {
+    let (mut count, mut inside) = (0, false);
+    for line in lines {
+        if !inside && !first(line) {
+            break;
+        }
+        count += usize::from(!inside);
+        inside = !last(line);
+    }
+    count
 }
 
 /// Renders `template` and returns what is wrong with where its pages end, as
@@ -378,7 +425,7 @@ fn strands(data: &Path, template: &str, lead: usize) -> Vec<String> {
 
 #[test]
 #[ignore = "needs latexmk, xelatex and pdftotext"]
-fn test_page_breaks_leave_no_heading_or_line_alone() {
+fn test_page_breaks_leave_no_heading_line_or_bullet_alone() {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("cv");
     vitae(&data, &["init", "--name", "Ada Example"]);

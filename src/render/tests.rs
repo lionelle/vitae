@@ -57,6 +57,8 @@ fn test_to_tex_escapes_data_and_formats_citations() {
         tex.contains(r"\begin{itemize}"),
         "macro output is not escaped"
     );
+    // The papers' list keeps two on each side of a page break too.
+    assert!(tex.contains(r"\csname @itempenalty\endcsname=10000 \item["));
 }
 
 #[test]

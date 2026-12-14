@@ -167,7 +167,8 @@ render hooks, which might publish it. Nothing else ever reads that file (but
   service group) or an entry moves to the next page with its first line or
   bullet. Nor does a page start or end with a single line of a paragraph,
   bullet or citation (a widow or an orphan): one split across pages leaves
-  at least two lines on each. If you restyle, keep the page-break rules
+  at least two lines on each, and a list split across pages leaves at
+  least two items on each. If you restyle, keep the page-break rules
   listed in the comment at the top of the built-in template.
 - A DOI or other address that does not fit at the end of a line moves to
   the next one, instead of running into the margin.

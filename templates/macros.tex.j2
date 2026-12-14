@@ -1,10 +1,21 @@
 ((= Macros the built-in templates import. Macro output is TeX already, so
     it prints as is; the values inside it are escaped as always. =))
+((= Goes before \item `i` of a list of `n`, so a page break leaves two
+    items on each side of it, as a paragraph keeps two lines: none before
+    the second item or the last. \item adds \@itempenalty before every item
+    but the first, and one value holds until changed, so the list's own
+    value (saved at the second) comes back at the third; the change ends
+    with the list. \csname spells \@itempenalty so a template needs no
+    \makeatletter. =))
+((* macro keep_two(i, n) -*))
+((* if i == 2 *))\edef\vitaeitempenalty{\the\csname @itempenalty\endcsname}((* endif *))
+((*- if i == 2 or (i == n and i > 1) *))\csname @itempenalty\endcsname=10000 ((* elif i == 3 *))\csname @itempenalty\endcsname=\vitaeitempenalty\relax ((* endif *))
+((*- endmacro *))
 ((* macro bullets(items) *))
 ((* if items *))
 \begin{itemize}
 ((* for item in items *))
-  \item ((( item )))
+  ((( keep_two(loop.index, loop.length) )))\item ((( item )))
 ((* endfor *))
 \end{itemize}
 ((* endif *))

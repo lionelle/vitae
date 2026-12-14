@@ -74,6 +74,32 @@ fn test_rich_to_tex_lets_only_a_printed_address_move_to_the_next_line() {
 }
 
 #[test]
+fn test_bullets_keep_two_items_on_each_side_of_a_page_break() {
+    let source = r#"((* from "macros.tex.j2" import bullets *))((( bullets(items) )))"#;
+    let save = r"\edef\vitaeitempenalty{\the\csname @itempenalty\endcsname}";
+    let keep = r"\csname @itempenalty\endcsname=10000 ";
+    let second = format!("{save}{keep}");
+    let back = r"\csname @itempenalty\endcsname=\vitaeitempenalty\relax ";
+    let lists: [&[&str]; 5] = [
+        &[""],
+        &["", &second],
+        &["", &second, keep],
+        &["", &second, back, keep],
+        &["", &second, back, "", keep],
+    ];
+    for want in lists {
+        let items: Vec<String> = (1..=want.len()).map(|i| format!("item {i}")).collect();
+        let tex = render(source, minijinja::context! { items });
+        let got: Vec<&str> = tex
+            .lines()
+            .filter_map(|line| line.trim_start().split_once(r"\item "))
+            .map(|(before, _)| before)
+            .collect();
+        assert_eq!(got, want, "{} items", want.len());
+    }
+}
+
+#[test]
 fn test_formatter_escapes_values_and_prints_none_as_nothing() {
     let ctx = minijinja::context! { x => "50% & $5", n => minijinja::Value::from(()) };
     assert_eq!(render("[((( x )))][((( n )))]", ctx), r"[50\% \& \$5][]");

@@ -20,6 +20,8 @@
     - \entry keeps with what follows (its place, its first bullet) but not
       with the next entry: \addpenalty{0} lets a page end before it,
       except right after a section title.
+    - keep_two (macros.tex.j2): a list keeps two items on each side of a page
+      break, so one bullet never stands alone.
     - \clubpenalty, \widowpenalty: no widows or orphans. A paragraph or
       bullet split across pages leaves at least two lines on each.
       10000, not LaTeX's 150: these pages have no stretch, so TeX ignores

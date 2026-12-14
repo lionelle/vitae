@@ -1,7 +1,7 @@
 ((= Academic CV, long and short forms. Rendered by vitae with `doc` (see
     src/render/model.rs). Values print TeX-escaped; the rich filter turns
     styled text (citations, talks) into TeX. Delimiters: see src/render/tex.rs. =))
-((* from "macros.tex.j2" import bullets *))
+((* from "macros.tex.j2" import bullets, keep_two *))
 \documentclass[11pt]{article}
 \usepackage[letterpaper, top=0.75in, bottom=0.75in, left=0.85in, right=0.85in]{geometry}
 \usepackage{fontspec}
@@ -25,6 +25,8 @@
     - \entry keeps with its first bullet (\nobreak) but not with the next
       entry: \addpenalty{0} lets a page end before it, except right after
       a heading.
+    - keep_two (macros.tex.j2): a list keeps two items on each side of a page
+      break, so one bullet or citation never stands alone.
     - \clubpenalty, \widowpenalty: no widows or orphans. A paragraph,
       bullet or citation split across pages leaves at least two lines on each.
       10000, not LaTeX's 150: these pages have no stretch, so TeX ignores
@@ -82,7 +84,7 @@
 ((* if d.details *))
 {\small\begin{itemize}[label={}, leftmargin=1.2em, topsep=0pt]
 ((* for line in d.details *))
-  \item ((( line )))
+  ((( keep_two(loop.index, loop.length) )))\item ((( line )))
 ((* endfor *))
 \end{itemize}}
 ((* endif *))
@@ -118,7 +120,7 @@
 ((* elif s.kind == "publications" *))
 \begin{itemize}[leftmargin=2.6em, labelwidth=2.2em, labelsep=0.4em, align=left, itemsep=0.4em]
 ((* for p in s.items *))
-  \item[{\textcolor{muted}{[((( p.number )))]}}] ((( p.citation | rich )))
+  ((( keep_two(loop.index, loop.length) )))\item[{\textcolor{muted}{[((( p.number )))]}}] ((( p.citation | rich )))
 ((* endfor *))
 \end{itemize}
 ((* elif s.kind == "presentations" *))

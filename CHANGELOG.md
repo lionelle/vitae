@@ -93,7 +93,8 @@ All notable changes to this project are documented here. The format follows
 - No widows or orphans: in the built-in templates a page no longer starts
   or ends with a lone line of a longer paragraph, bullet or citation. One
   split across pages leaves at least two lines on each, and one of two or
-  three lines moves whole.
+  three lines moves whole. Lists do the same with their items: a page
+  break leaves two bullets or citations on each page, never one.
 - A printed address (a citation's DOI) no longer runs into the margin: one
   that does not fit at the end of a line moves to the next.
 
