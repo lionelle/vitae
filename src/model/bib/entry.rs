@@ -191,12 +191,14 @@ pub fn bibtex_date(date: Date) -> Result<Date, String> {
 }
 
 /// Whether `key` can be a citation key: BibTeX reads a key up to a comma,
-/// brace or space, so only these characters.
+/// brace or space, so only these characters; and never `..`, since a key is
+/// an entry's id, which hooks get in `VITAE_ID` and might build a path from.
 #[must_use]
 pub(crate) fn is_key(key: &str) -> bool {
     let mut chars = key.chars();
     chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
         && chars.all(|c| c.is_ascii_alphanumeric() || "_:./+-".contains(c))
+        && !key.contains("..")
 }
 
 /// Whether `name` can be a field name or an entry type.
@@ -369,7 +371,18 @@ mod tests {
             assert!(is_key(good), "{good}");
         }
         for bad in [
-            "", "_a", "a b", "a,b", "a}b", "a{b", "a\"b", "a\nb", "a=b", "a%b",
+            "",
+            "_a",
+            "a b",
+            "a,b",
+            "a}b",
+            "a{b",
+            "a\"b",
+            "a\nb",
+            "a=b",
+            "a%b",
+            "a..b",
+            "x/../../tmp/y",
         ] {
             assert!(!is_key(bad), "{bad}");
         }

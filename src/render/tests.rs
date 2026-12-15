@@ -1044,6 +1044,27 @@ fn assert_no_markup(markdown: &str, what: &str) {
 }
 
 #[test]
+fn test_to_source_tex_and_html_escape_hostile_talks_and_their_note() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    let hostile = r#"\input{/etc/hostname} <script>alert(1)</script> % # $ & @preamble{"x"}"#;
+    hostile_cv(&mut loaded, hostile);
+    let tex = to_source(&store, &loaded, &options("long", false)).unwrap();
+    assert!(!tex.contains(r"\input{"), "{tex}");
+    assert!(
+        tex.contains(r"\textbackslash{}input\{/etc/hostname\}"),
+        "{tex}"
+    );
+    let html = to_source(&store, &loaded, &html_options("long")).unwrap();
+    assert!(!html.contains("<script>"), "{html}");
+    let escaped = "&lt;script&gt;alert(1)&lt;/script&gt;";
+    let talks = html.split("Invited Lectures").nth(1).unwrap_or_default();
+    assert!(
+        talks.matches(escaped).count() >= 2,
+        "a talk and the note: {html}"
+    );
+}
+
+#[test]
 fn test_to_source_md_no_value_makes_markup_anywhere_in_the_document() {
     let (_dir, store, mut loaded) = crate::testing::loaded();
     let hostile = "{#x onclick=a} <b>*x*</b> [l](javascript:a) (1) a) @c www.x.y \

@@ -90,6 +90,7 @@ impl LegacyTalk {
         }
         // Only the key changes from here, which reads back as written.
         entry.key = id::unique(&read.id_base(), taken);
+        entry.check().map_err(|m| self.fail(&m))?;
         Ok(entry.to_bibtex())
     }
 

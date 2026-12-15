@@ -607,9 +607,9 @@ fn written_bib() -> String {
     let built = work.to_entry("new").to_bibtex();
     let (text, _) = vitae::edit::papers::add_bibtex(&text, &built, &fields, &taken).unwrap();
     let talk = serde_json::from_value::<Fields>(serde_json::json!({
-        "type": "Keynote & Panel", "title": "On 100% {Braces} #2", "author": "Šimić, Zoë",
-        "eventtitle": "R&D_Summit $5", "venue": "Zürich", "date": "2025-10-17",
-        "eventdates": "October 17–18, 2025"
+        "type": "Keynote & Panel \\input{/etc/hostname}", "title": "On 100% {Braces} #2",
+        "author": "Šimić, Zoë", "eventtitle": "R&D_Summit $5 @preamble{\"\\input x\"}",
+        "venue": "Zürich", "date": "2025-10-17", "eventdates": "October 17–18, 2025"
     }))
     .unwrap();
     let talks = &vitae::model::Section::Presentations;

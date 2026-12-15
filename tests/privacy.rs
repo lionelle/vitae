@@ -47,17 +47,18 @@ fn assert_private(text: &str, what: &str) {
 const FORMATS: [&str; 3] = ["tex", "html", "md"];
 
 /// Text that is in the data but marked to stay off the website.
-const HIDDEN: [&str; 5] = [
+const HIDDEN: [&str; 6] = [
     "NOTE-SENTINEL",
     "HIDDEN-COURSE-SENTINEL",
     "REVIEW-SENTINEL",
     "HIDDEN-SECTION-SENTINEL",
     "HIDDEN-PROJECT-SENTINEL",
+    "REVIEW-TALK-SENTINEL",
 ];
 
 /// Adds one of each kind of thing the export leaves out to the folder.
 fn hide_things(data: &Path) {
-    let [note, course, review, section, project] = HIDDEN;
+    let [note, course, review, section, project, talk] = HIDDEN;
     let service = std::fs::read_to_string(data.join("service.yml")).unwrap();
     let service = service.replacen(
         "  roles:\n",
@@ -72,7 +73,11 @@ fn hide_things(data: &Path) {
     let paper = format!(
         "\n@misc{{todo, title={{{review}}}, author={{A B}}, year={{2025}}, cvreview={{true}}}}\n"
     );
-    std::fs::write(data.join("publications.bib"), bib + &paper).unwrap();
+    let talk = format!(
+        "\n@unpublished{{tbd, keywords={{talk}}, title={{{talk}}}, eventtitle={{{talk}}}, \
+         year={{2025}}, cvreview={{true}}}}\n"
+    );
+    std::fs::write(data.join("publications.bib"), bib + &paper + &talk).unwrap();
     let hidden =
         format!("title: {section}\nlayout: list\nsite: false\nentries:\n- title: {section}\n");
     std::fs::write(data.join("sections/hidden.yml"), hidden).unwrap();

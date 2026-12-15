@@ -265,7 +265,9 @@ timeout = 120   # seconds; the default
 ```
 
 A hook runs in the data folder with `VITAE_EVENT`, `VITAE_SECTION`,
-`VITAE_ID` (the entries changed, comma-separated), `VITAE_DIR` and
+`VITAE_ID` (the entries changed, comma-separated: ids, or the citation keys
+of papers and talks, which may hold `/`, `.`, `:` and `+` but never `..`),
+`VITAE_DIR` and
 `VITAE_FILE` (what a render or an export wrote, or the folder a site build
 wrote) set. It fires once per
 command, however many entries changed, and its output goes to stderr. A

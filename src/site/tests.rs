@@ -81,6 +81,21 @@ fn test_build_research_page_lists_talks_and_their_note() {
 }
 
 #[test]
+fn test_build_research_page_escapes_hostile_talks_and_note() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    let hostile = "<script>alert(1)</script>";
+    loaded.settings.cv.talks_note = Some(hostile.into());
+    loaded.cv.talks[0].title = hostile.into();
+    loaded.cv.talks[0].event = hostile.into();
+    let out = tempfile::tempdir().unwrap();
+    build(&store, &loaded, &OPTIONS, out.path()).unwrap();
+    let research = read(out.path(), "research/index.html");
+    assert!(!research.contains("<script>"), "{research}");
+    let escaped = "&lt;script&gt;alert(1)&lt;/script&gt;";
+    assert_eq!(research.matches(escaped).count(), 3, "{research}");
+}
+
+#[test]
 fn test_build_makes_the_cv_page_only_when_shown_and_no_pdfs_without_it() {
     let (_dir, store, mut loaded) = crate::testing::loaded();
     let with_pdfs = Options {
