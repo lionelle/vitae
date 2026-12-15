@@ -13,6 +13,8 @@ use crate::store::Store;
 
 /// A page to build: one of the user's, or a built-in one.
 pub(super) struct Planned {
+    /// The built-in page it is, or takes the place of, by name.
+    pub(super) name: Option<&'static str>,
     /// Where it is served.
     pub(super) url: String,
     /// Its title.
@@ -81,6 +83,7 @@ pub(super) fn plan(store: &Store, site: &SiteSettings, data: &Export) -> Result<
 /// A built-in page, in the menu at `position` when it has one.
 fn theme_page(page: &BuiltInPage, position: Option<u32>) -> Planned {
     Planned {
+        name: Some(page.name),
         url: page.url.to_owned(),
         title: Some(page.title.to_owned()),
         description: None,
@@ -105,13 +108,23 @@ fn own_page(page: &Page, replaces: Option<&BuiltInPage>, position: u32) -> Plann
         .or_else(|| replaces.map(|built| built.layout.to_owned()));
     let place = meta.nav.or(replaces.map(|_| position));
     Planned {
+        name: replaces.map(|built| built.name),
         url: page.url.clone(),
         description: meta.description.clone(),
-        layout: layout.unwrap_or_else(|| "layout".to_owned()),
+        layout: layout.unwrap_or_else(|| theme::LAYOUT.to_owned()),
         nav: place.map(|at| (at, title.clone().unwrap_or_else(|| page.url.clone()))),
         title,
         body: Body::Own(page.source.clone(), page.kind, page.body.clone()),
     }
+}
+
+/// The built-in pages among `planned` (or the user's in their place), by
+/// name, and their addresses.
+pub(super) fn addresses(planned: &[Planned]) -> std::collections::BTreeMap<&'static str, String> {
+    let named = planned
+        .iter()
+        .filter_map(|page| Some((page.name?, page.url.clone())));
+    named.collect()
 }
 
 /// The menu for the page at `url`: `[site] nav`, else every planned page

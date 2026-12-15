@@ -136,19 +136,23 @@ goes through the same validation and fires the same hooks.
   `templates/site/`.
 - `src/tools.rs` — external programs on `PATH`.
 - `src/link.rs` — what a link may be (web addresses, site paths, `mailto:`),
-  for the checks, the TeX writer and the `url` filter.
+  for the checks, the TeX and HTML writers and the `url` filters, and what a
+  Markdown page's links may be (`is_page_link`: relative ones too, never
+  another scheme).
 - `src/process.rs` — running a program (a hook, latexmk) in its own process
   group, output in unnamed temporary files, stopped with what it started
   after its time limit.
-- `src/site/` — `vitae site build`: `mod.rs` (the build: plan the pages,
-  fill each in its layout, add the stylesheet, PDFs and static files, check
-  for private values, write), `settings.rs` (`[site]`), `pages.rs` (the
-  user's `site/pages/`: front matter, addresses), `markdown.rs`
-  (pulldown-cmark), `theme.rs` (the built-in pages and the site's template
-  environment; the theme's files are HTML templates in `templates/site/`,
-  listed in `render/html.rs`), `write.rs` (static files, the private-value
-  check, the manifest-kept output folder). Every page comes from
-  `export::public`, never from `private.yml`.
+- `src/site/` — `vitae site build`: `mod.rs` (`render_site` renders every
+  file in memory and checks for private values; `build` writes it),
+  `plan.rs` (which pages, built-in or the user's, and the menu),
+  `settings.rs` (`[site]`, its folder names), `pages.rs` (the user's
+  `site/pages/`: front matter, addresses), `markdown.rs` (pulldown-cmark,
+  links made safe), `theme.rs` (the built-in pages, the theme's file names,
+  and the site's template environment; the theme's files are HTML
+  templates in `templates/site/`, listed in `render/html.rs`), `write.rs`
+  (static files, the private-value check, the manifest-kept output
+  folder). Every page comes from `export::public`, never from
+  `private.yml`.
 - `src/export.rs` — the public JSON snapshot (`schema_version`, cited
   entries, what `site: false` and `cvreview` leave out); never reads
   `private.yml`. `tests/privacy.rs` guards that with sentinel values.

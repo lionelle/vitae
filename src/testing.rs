@@ -10,6 +10,14 @@ use crate::model::CustomSection;
 use crate::problem::Problem;
 use crate::store::Store;
 
+/// Writes `text` to `rel` in `store`'s data folder, making folders on the
+/// way.
+pub(crate) fn put(store: &Store, rel: &str, text: &str) {
+    let path = store.path(rel);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
 /// What `check` records, each problem as `vitae check` prints it.
 pub(crate) fn problems(check: impl FnOnce(&mut Vec<Problem>)) -> Vec<String> {
     let mut found = Vec::new();

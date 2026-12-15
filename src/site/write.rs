@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
-use crate::fsutil::{file_name, read_dir_optional, walk, write_atomic};
+use crate::fsutil::{file_name, is_hidden, read_dir_optional, walk, write_atomic};
 
 /// The files of a built site: each path, relative to the output folder
 /// with its parts joined by `/`, and its bytes.
@@ -22,7 +22,7 @@ pub const MANIFEST: &str = ".vitae-site";
 pub const HIDDEN_ALLOWED: [&str; 2] = [".well-known", ".nojekyll"];
 
 /// What writing a site did.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Written {
     /// Files written because they are new or changed.
     pub changed: usize,
@@ -159,7 +159,7 @@ fn refuse_foreign(out: &Path) -> Result<()> {
     let foreign: Vec<String> = read_dir_optional(out)?
         .iter()
         .map(|path| file_name(path))
-        .filter(|name| !name.starts_with('.'))
+        .filter(|name| !is_hidden(name))
         .collect();
     if foreign.is_empty() {
         return Ok(());
@@ -218,7 +218,7 @@ fn target(out: &Path, rel: &str) -> Result<PathBuf> {
         !part.is_empty()
             && part != ".."
             && !part.contains('\\')
-            && (!part.starts_with('.') || allowed_hidden(part))
+            && (!is_hidden(part) || allowed_hidden(part))
     };
     let refuse = |why: &str| {
         Error::Usage(format!(

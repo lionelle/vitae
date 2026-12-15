@@ -5,11 +5,23 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use super::theme::NOT_FOUND;
 use crate::error::{Error, Result};
-use crate::fsutil::{read_optional, walk};
+use crate::fsutil::{is_hidden, read_optional, walk};
 
 /// The folder, inside `site/`, that holds the pages.
 pub const DIR: &str = "pages";
+
+/// The name of the page a folder serves at its own address (`index.md` at
+/// `/`, `talks/index.md` at `/talks/`).
+pub const INDEX: &str = "index";
+
+/// The page file `source` (relative to `site/pages/`) as messages name it,
+/// relative to the data folder: `site/pages/research.md`.
+#[must_use]
+pub fn source_path(source: &str) -> String {
+    super::settings::site_path(&format!("{DIR}/{source}"))
+}
 
 /// What a page is written in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -74,15 +86,17 @@ pub fn read(dir: &Path) -> Result<Vec<Page>> {
             continue;
         };
         let text = read_optional(&path)?.unwrap_or_default();
-        let (meta, body) = split(&text).map_err(|err| Error::format(&path, err))?;
+        let named = |err: String| Error::format(Path::new(&source_path(&source)), err);
+        let (meta, body) = split(&text).map_err(named)?;
         let url = match &meta.permalink {
-            Some(link) => permalink(link).map_err(|err| Error::format(&path, err))?,
-            None => url_of(&source).map_err(|err| Error::format(&path, err))?,
+            Some(link) => permalink(link).map_err(named)?,
+            None => url_of(&source).map_err(named)?,
         };
         if let Some(other) = pages.iter().find(|page| page.url == url) {
             return Err(Error::Usage(format!(
-                "site/pages/{} and site/pages/{source} are both served at {url}; give one a permalink",
-                other.source
+                "{} and {} are both served at {url}; give one a permalink",
+                source_path(&other.source),
+                source_path(&source)
             )));
         }
         pages.push(Page {
@@ -134,13 +148,13 @@ fn split(text: &str) -> std::result::Result<(FrontMatter, &str), String> {
 /// `/talks/`, and `404.md` at `/404.html`, where hosts look for it.
 fn url_of(source: &str) -> std::result::Result<String, String> {
     let stem = source.rsplit_once('.').map_or(source, |(stem, _)| stem);
-    if stem == "404" {
-        return Ok("/404.html".to_owned());
+    if stem == NOT_FOUND.name {
+        return Ok(NOT_FOUND.url.to_owned());
     }
-    let folder = if stem == "index" {
+    let folder = if stem == INDEX {
         ""
     } else {
-        stem.strip_suffix("/index").unwrap_or(stem)
+        stem.strip_suffix(&format!("/{INDEX}")).unwrap_or(stem)
     };
     if folder.is_empty() {
         return Ok("/".to_owned());
@@ -177,7 +191,7 @@ pub fn permalink(link: &str) -> std::result::Result<String, String> {
 /// Whether `part` is a plain name in a page's address: letters, digits,
 /// `-`, `_` and `.`, not starting with `.` (a hidden file, `..`).
 fn is_part(part: &str) -> bool {
-    !part.starts_with('.')
+    !is_hidden(part)
         && part
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))

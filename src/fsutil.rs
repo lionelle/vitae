@@ -36,6 +36,37 @@ pub(crate) fn read_dir_optional(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
+/// Whether a file or folder called `name` is hidden: its name starts with
+/// `.` (a `.git`, a `.DS_Store`).
+#[must_use]
+pub(crate) fn is_hidden(name: &str) -> bool {
+    name.starts_with('.')
+}
+
+/// Whether `rel` names something inside a folder: it is not empty, and
+/// every part of it is a plain name (no `..`, `.`, root or prefix).
+#[must_use]
+pub(crate) fn is_inside(rel: &Path) -> bool {
+    let mut parts = rel.components().peekable();
+    parts.peek().is_some() && parts.all(|part| matches!(part, std::path::Component::Normal(_)))
+}
+
+/// Whether `path`, inside `dir` as written, stays there once symbolic links
+/// are followed: it is not a link itself, and the nearest part of it that
+/// exists resolves inside `dir`. The MCP tools use it, for the paths a
+/// client asks for.
+#[cfg(feature = "mcp")]
+#[must_use]
+pub(crate) fn stays_inside(dir: &Path, path: &Path) -> bool {
+    let Ok(root) = std::fs::canonicalize(dir) else {
+        return false;
+    };
+    let is_link = std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink());
+    let existing = path.ancestors().find(|part| part.exists());
+    let real = existing.and_then(|part| std::fs::canonicalize(part).ok());
+    !is_link && real.is_some_and(|real| real.starts_with(&root))
+}
+
 /// Every file under `dir`, depth first in name order: its path, and its
 /// path inside `dir` with the parts joined by `/`. None when there is no
 /// such folder. Symbolic links are skipped, so nothing outside the folder
@@ -60,7 +91,7 @@ fn walk_into(
 ) -> Result<()> {
     for path in read_dir_optional(dir)? {
         let name = file_name(&path);
-        if name.starts_with('.') && !keep_hidden(&name) {
+        if is_hidden(&name) && !keep_hidden(&name) {
             continue;
         }
         let rel = if prefix.is_empty() {
@@ -259,5 +290,16 @@ mod tests {
             walk(&dir.path().join("none"), |_| false).unwrap(),
             Vec::new()
         );
+    }
+
+    #[test]
+    fn test_is_hidden_and_is_inside() {
+        assert!(is_hidden(".git") && !is_hidden("index.html"));
+        for good in ["a", "a/b.html", "templates/x.j2"] {
+            assert!(is_inside(Path::new(good)), "{good}");
+        }
+        for bad in ["", ".", "..", "a/../b", "/etc", "./a"] {
+            assert!(!is_inside(Path::new(bad)), "{bad}");
+        }
     }
 }

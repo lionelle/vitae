@@ -1,7 +1,8 @@
 {# One project as a card: its title (linked to its home), description, more
    links, and its role and status. #}
+{% from "macros.html.j2" import linked %}
 <article class="card">
-  <h3>{% if project.url %}<a href="{{ project.url | url }}">{{ project.title }}</a>{% else %}{{ project.title }}{% endif %}</h3>
+  <h3>{{ linked(project.title, project.url) }}</h3>
 {% if project.description %}
   <p>{{ project.description }}</p>
 {% endif %}

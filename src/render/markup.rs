@@ -4,13 +4,13 @@
 //! A language ([`super::tex`], [`super::html`]) brings a [`Markup`]: its
 //! delimiters, its escaping, its styled text and its link targets.
 
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use minijinja::syntax::SyntaxConfig;
 use minijinja::value::{Serde, Value};
 use minijinja::{AutoEscape, Environment, ErrorKind, UndefinedBehavior};
 
-use crate::fsutil::read_optional;
+use crate::fsutil::{is_inside, read_optional};
 use crate::rich::{Rich, Style};
 
 /// The built-in templates `render` takes in every language, by name; the
@@ -141,11 +141,7 @@ fn load(
     name: &str,
     files: &'static BuiltIn,
 ) -> Result<Option<String>, minijinja::Error> {
-    let inside = !name.is_empty()
-        && Path::new(name)
-            .components()
-            .all(|part| matches!(part, Component::Normal(_)));
-    if !inside {
+    if !is_inside(Path::new(name)) {
         let message = format!("`{name}` is not a template name: it leaves the templates folder");
         return Err(minijinja::Error::new(ErrorKind::InvalidOperation, message));
     }

@@ -141,6 +141,12 @@ pub fn to_source(store: &Store, loaded: &Loaded, options: &Options) -> Result<St
     let document = document(store, loaded, options)?;
     let language = options.format.language();
     let file = language.template_file(&options.template);
+    // A piece the templates share (a layout, a website's page) is no CV.
+    if !language.built_in().contains(&options.template.as_str())
+        && language.has_built_in_file(&file)
+    {
+        return Err(unknown_template(store, options));
+    }
     let env = language
         .environment(Some(store.path(TEMPLATE_DIR)))
         .map_err(|err| template_error(&file, &err))?;

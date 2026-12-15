@@ -14,6 +14,7 @@ pub mod settings;
 pub mod theme;
 pub mod write;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use minijinja::value::Serde;
@@ -22,18 +23,18 @@ use serde::Serialize;
 
 use crate::error::{Error, Result};
 use crate::export::{self, Export};
-use crate::render::{self, Format, TEMPLATE_DIR, view};
+use crate::model::bib::DOI_URL;
+use crate::render::{self, Format, Language, TEMPLATE_DIR, view};
 use crate::store::{Loaded, Store};
 use pages::Kind;
 use plan::{Body, Planned};
-use settings::{SiteSettings, Social};
+use settings::{STATIC_DIR, SiteSettings, Social, TEMPLATES_DIR, site_path};
+use theme::{CUSTOM_CSS, SITEMAP, SITEMAP_TEMPLATE, STYLESHEET, STYLESHEET_TEMPLATE};
 use write::{Files, Written};
 
 /// How to build.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Options {
-    /// Where to write the site; `[site] out` in the data folder when `None`.
-    pub out: Option<PathBuf>,
     /// Render the PDFs `[site] pdfs` names (LaTeX is slow; a preview may
     /// leave them out).
     pub pdfs: bool,
@@ -41,8 +42,17 @@ pub struct Options {
     pub year: i32,
 }
 
-/// What a build made.
+/// A site rendered in memory, checked, and not yet written.
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Site {
+    /// Every file, by its path in the site.
+    pub files: Files,
+    /// The pages, by address.
+    pub pages: Vec<String>,
+}
+
+/// What a build made.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Built {
     /// The folder it wrote.
     pub out: PathBuf,
@@ -52,51 +62,53 @@ pub struct Built {
     pub written: Written,
 }
 
-/// Builds the site of `store`'s data folder into `options.out` (or its
-/// `[site] out`).
+/// Builds the site of `store`'s data folder into `out` (its `[site] out` is
+/// [`SiteSettings::out_dir`]).
+///
+/// # Errors
+///
+/// As [`render_site`], and when the output folder cannot be written (or
+/// holds files vitae did not write).
+pub fn build(store: &Store, loaded: &Loaded, options: &Options, out: &Path) -> Result<Built> {
+    let site = render_site(store, loaded, options)?;
+    let written = write::sync(out, &site.files)?;
+    Ok(Built {
+        out: out.to_path_buf(),
+        pages: site.pages,
+        written,
+    })
+}
+
+/// The site of `store`'s data folder, in memory: every page and PDF made
+/// from what the website may show ([`export::public`]), and checked to hold
+/// no value of `private.yml` the export does not.
 ///
 /// # Errors
 ///
 /// When a page, its front matter or a template fails, a PDF cannot be
-/// made, a page would publish a value from `private.yml`, or the output
-/// folder cannot be written (or holds files vitae did not write).
-pub fn build(store: &Store, loaded: &Loaded, options: &Options) -> Result<Built> {
-    let out = options
-        .out
-        .clone()
-        .unwrap_or_else(|| store.path(&loaded.settings.site.out));
-    // Every page and PDF is made from what the website may show.
+/// made, or a page would publish a value from `private.yml`.
+pub fn render_site(store: &Store, loaded: &Loaded, options: &Options) -> Result<Site> {
     let public = Loaded {
         cv: export::public(&loaded.cv),
         settings: loaded.settings.clone(),
         problems: Vec::new(),
     };
     let data = export::export(&public.cv, &public.settings);
-    let (files, pages) = render(store, &public, options, &data)?;
+    let site = render_files(store, &public, options, &data)?;
     let private = store.load_private()?;
     let secrets = private
         .as_ref()
         .map_or_else(Vec::new, crate::model::Private::values);
     let public = crate::fsutil::json_text(&data, "the export")?;
-    write::check_private(&files, &secrets, &public)?;
-    let written = write::sync(&out, &files)?;
-    Ok(Built {
-        out,
-        pages,
-        written,
-    })
+    write::check_private(&site.files, &secrets, &public)?;
+    Ok(site)
 }
 
 /// Every file of the site, in memory, and the pages' addresses: the static
-/// files, the PDFs, the pages and the stylesheet.
-fn render(
-    store: &Store,
-    loaded: &Loaded,
-    options: &Options,
-    data: &Export,
-) -> Result<(Files, Vec<String>)> {
+/// files, the PDFs, the pages, the stylesheet and the sitemap.
+fn render_files(store: &Store, loaded: &Loaded, options: &Options, data: &Export) -> Result<Site> {
     let mut files = Files::new();
-    write::add_static(&store.path(&site_path("static")), &mut files)?;
+    write::add_static(&store.path(&site_path(STATIC_DIR)), &mut files)?;
     let pdfs = if options.pdfs {
         pdf_files(store, loaded, options.year, &mut files)?
     } else {
@@ -104,38 +116,27 @@ fn render(
     };
     let planned = plan::plan(store, &loaded.settings.site, data)?;
     let env = environment(store)?;
-    let custom_css = files.contains_key("css/custom.css");
-    let site = site_view(loaded, data, options.year, custom_css);
-    let shared = Shared {
-        env: &env,
-        jsonld: person_jsonld(&site, data),
-        site,
-        data: Value::from(Serde(data)),
-        cv: Value::from(Serde(cv_document(loaded, options.year))),
-        pdfs,
-    };
+    let mut site = site_view(loaded, data, options.year, files.contains_key(CUSTOM_CSS));
+    site.pages = plan::addresses(&planned);
+    let shared = Shared::new(&env, site, data, cv_document(loaded, options.year), pdfs);
     for page in &planned {
         let html = render_page(&shared, page, &planned, &loaded.settings.site)?;
         insert(&mut files, pages::file_for(&page.url), html.into_bytes())?;
     }
     let css = stylesheet(&env, loaded)?;
-    insert(&mut files, "css/site.css".to_owned(), css.into_bytes())?;
+    insert(&mut files, STYLESHEET.to_owned(), css.into_bytes())?;
     if let Some(sitemap) = sitemap(&env, &shared.site, &planned)? {
-        insert(&mut files, "sitemap.xml".to_owned(), sitemap.into_bytes())?;
+        insert(&mut files, SITEMAP.to_owned(), sitemap.into_bytes())?;
     }
-    Ok((files, planned.into_iter().map(|page| page.url).collect()))
-}
-
-/// `rel` inside the data folder's `site/` (`static`, `templates`, `pages`).
-fn site_path(rel: &str) -> String {
-    format!("{}/{rel}", settings::DIR)
+    let pages = planned.into_iter().map(|page| page.url).collect();
+    Ok(Site { files, pages })
 }
 
 /// The template environment of `store`'s site: its `site/templates/`, then
 /// the data folder's `templates/`, over the built-in theme.
 fn environment(store: &Store) -> Result<Environment<'static>> {
     let overrides = vec![
-        store.path(&site_path("templates")),
+        store.path(&site_path(TEMPLATES_DIR)),
         store.path(TEMPLATE_DIR),
     ];
     theme::environment(overrides).map_err(|err| Error::format(Path::new(settings::DIR), err))
@@ -155,6 +156,27 @@ struct Shared<'a> {
     pdfs: Vec<PdfLink>,
     /// Who the site is about, in JSON-LD, for the home page.
     jsonld: String,
+}
+
+impl<'a> Shared<'a> {
+    /// What every page of a build is filled in with: `env`, the site
+    /// (`site`), the public data (`data`), the long CV (`cv`) and the PDFs.
+    fn new(
+        env: &'a Environment<'static>,
+        site: SiteView,
+        data: &Export,
+        cv: view::Document,
+        pdfs: Vec<PdfLink>,
+    ) -> Self {
+        Self {
+            env,
+            jsonld: person_jsonld(&site, data),
+            site,
+            data: Value::from(Serde(data)),
+            cv: Value::from(Serde(cv)),
+            pdfs,
+        }
+    }
 }
 
 /// The site as templates see it (`site`).
@@ -184,8 +206,15 @@ struct SiteView {
     year: i32,
     /// What made it (`vitae 0.1.0`).
     generator: &'static str,
-    /// Whether `site/static/css/custom.css` is there to link.
-    custom_css: bool,
+    /// The address of the theme's stylesheet.
+    stylesheet: String,
+    /// The address of `site/static/css/custom.css`, when it is there.
+    custom_css: Option<String>,
+    /// Where a DOI resolves: a publication's link is this and its DOI.
+    doi_url: &'static str,
+    /// The built-in pages the site has, by name, and their addresses, so a
+    /// page can link to one (`site.pages.research`).
+    pages: BTreeMap<&'static str, String>,
 }
 
 /// A PDF on the CV page (`pdfs`).
@@ -204,13 +233,10 @@ fn render_page(
     planned: &[Planned],
     site: &SiteSettings,
 ) -> Result<String> {
-    let has = |url: &str| planned.iter().any(|p| p.url == url);
     let view = context! {
         title => page.title.clone(),
         description => page.description.clone(),
         url => page.url.clone(),
-        has_research => has("/research/"),
-        has_news => has("/news/"),
     };
     let base = context! {
         site => Value::from(Serde(&shared.site)),
@@ -219,13 +245,13 @@ fn render_page(
         cv => shared.cv.clone(),
         pdfs => Value::from(Serde(&shared.pdfs)),
         page => view.clone(),
-        jsonld => (page.url == "/").then(|| Value::from_safe_string(shared.jsonld.clone())),
+        jsonld => (page.name == Some(theme::HOME)).then(|| Value::from_safe_string(shared.jsonld.clone())),
     };
     let content = body(shared.env, &page.body, &base)?;
     let with_content = context! { page => context! { content => Value::from_safe_string(content), ..view }, ..base };
     fill(
         shared.env,
-        &theme::template_file(&page.layout),
+        &Language::Html.template_file(&page.layout),
         with_content,
     )
 }
@@ -245,9 +271,9 @@ fn fill(env: &Environment<'static>, file: &str, ctx: Value) -> Result<String> {
 fn body(env: &Environment<'static>, body: &Body, ctx: &Value) -> Result<String> {
     match body {
         Body::Empty => Ok(String::new()),
-        Body::Theme(name) => fill(env, &theme::template_file(name), ctx.clone()),
+        Body::Theme(name) => fill(env, &Language::Html.template_file(name), ctx.clone()),
         Body::Own(source, kind, text) => {
-            let name = site_path(&format!("{}/{source}", pages::DIR));
+            let name = pages::source_path(source);
             let filled = env
                 .render_named_str(&name, text, ctx)
                 .map_err(|err| Error::format(Path::new(&name), err))?;
@@ -275,7 +301,7 @@ fn sitemap(
         .map(|page| page.url.clone())
         .collect();
     let ctx = context! { site => Value::from(Serde(site)), urls };
-    fill(env, "sitemap.xml.j2", ctx).map(Some)
+    fill(env, SITEMAP_TEMPLATE, ctx).map(Some)
 }
 
 /// Who the site is about, as schema.org's `Person` in JSON-LD for the home
@@ -283,16 +309,11 @@ fn sitemap(
 /// degrees' schools, interests, and the profiles elsewhere. `<`, `>` and `&`
 /// are written as `\u` escapes, so no value can close the script tag.
 fn person_jsonld(site: &SiteView, data: &Export) -> String {
-    let current = data.employment.iter().filter(|p| p.end.is_none());
+    let current = data.employment.iter().filter(|p| p.is_current());
     let roles: Vec<_> = current.filter_map(|p| p.site_role.as_ref()).collect();
     let organization = |name: &str, kind: &str| serde_json::json!({"@type": kind, "name": name});
     let mut same_as: Vec<String> = site.social.iter().map(|s| s.url.clone()).collect();
-    same_as.extend(
-        data.profile
-            .orcid
-            .iter()
-            .map(|id| format!("https://orcid.org/{id}")),
-    );
+    same_as.extend(data.profile.orcid_url());
     let person = serde_json::json!({
         "@context": "https://schema.org",
         "@type": "Person",
@@ -317,7 +338,7 @@ fn person_jsonld(site: &SiteView, data: &Export) -> String {
 /// The site's stylesheet, in `[style]`'s colours.
 fn stylesheet(env: &Environment<'static>, loaded: &Loaded) -> Result<String> {
     let style = Value::from(Serde(loaded.settings.style.resolve()));
-    fill(env, "site.css.j2", context! { style })
+    fill(env, STYLESHEET_TEMPLATE, context! { style })
 }
 
 /// The PDFs `[site] pdfs` names, added to `files` under `cv/`, and the
@@ -373,12 +394,6 @@ fn site_view(loaded: &Loaded, data: &Export, year: i32, custom_css: bool) -> Sit
         Some(suffix) => format!("{}, {suffix}", profile.name),
         None => profile.name.clone(),
     };
-    let photo_url = match (&site.url, &site.photo) {
-        (Some(base), Some(photo)) if photo.starts_with('/') => {
-            Some(format!("{}{photo}", base.trim_end_matches('/')))
-        }
-        (_, photo) => photo.clone(),
-    };
     SiteView {
         title: site.title.clone().unwrap_or_else(|| profile.name.clone()),
         name: profile.name.clone(),
@@ -389,13 +404,27 @@ fn site_view(loaded: &Loaded, data: &Export, year: i32, custom_css: bool) -> Sit
             .map(|url| url.trim_end_matches('/').to_owned()),
         description: site.description.clone(),
         photo: site.photo.clone(),
-        photo_url,
+        photo_url: full_address(site.url.as_deref(), site.photo.as_deref()),
         social: site.social.clone(),
         credit: site.credit,
         self_names: loaded.settings.cv.self_names.clone(),
         year,
         generator: export::GENERATOR,
-        custom_css,
+        stylesheet: format!("/{STYLESHEET}"),
+        custom_css: custom_css.then(|| format!("/{CUSTOM_CSS}")),
+        doi_url: DOI_URL,
+        pages: BTreeMap::new(),
+    }
+}
+
+/// `link` as a full address: a path on the site joined to the site's
+/// address `base` when it has one, anything else as it is.
+fn full_address(base: Option<&str>, link: Option<&str>) -> Option<String> {
+    match (base, link) {
+        (Some(base), Some(path)) if path.starts_with('/') => {
+            Some(format!("{}{path}", base.trim_end_matches('/')))
+        }
+        (_, link) => link.map(str::to_owned),
     }
 }
 
@@ -404,8 +433,8 @@ fn site_view(loaded: &Loaded, data: &Export, year: i32, custom_css: bool) -> Sit
 fn insert(files: &mut Files, path: String, bytes: Vec<u8>) -> Result<()> {
     if files.contains_key(&path) {
         return Err(Error::Usage(format!(
-            "two things would be written to {path}: a file in {}/static/ and a page or the theme's own",
-            settings::DIR
+            "two things would be written to {path}: a file in {}/ and a page or the theme's own",
+            site_path(STATIC_DIR)
         )));
     }
     files.insert(path, bytes);

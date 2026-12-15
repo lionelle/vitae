@@ -2,14 +2,15 @@
    too: `{% from "partials/lists.html.j2" import publication_list %}`, then
    `{{ publication_list(data.publications) }}`. Each prints one HTML block
    with no blank line in it, so a Markdown page keeps it whole. #}
+{% from "macros.html.j2" import linked %}
 {# Publications, numbered down from the number of them unless `numbered`
    is false (a few recent ones on the home page). #}
 {% macro publication_list(pubs, numbered=true) -%}
 {% if numbered %}<ol class="pubs" reversed>{% else %}<ul class="pubs">{% endif %}
 
 {% for pub in pubs %}
-{% set href = ("https://doi.org/" ~ pub.doi) if pub.doi else pub.url %}
-  <li><span class="pub-title">{% if pub.award %}<span class="award" aria-hidden="true">★</span> {% endif %}{% if href %}<a href="{{ href | url }}">{{ pub.title }}</a>{% else %}{{ pub.title }}{% endif %}</span>
+{% set href = (site.doi_url ~ pub.doi) if pub.doi else pub.url %}
+  <li><span class="pub-title">{% if pub.award %}<span class="award" aria-hidden="true">★</span> {% endif %}{{ linked(pub.title, href) }}</span>
     <span class="pub-authors">{% for author in pub.authors %}{% if author in site.self_names %}<strong>{{ author }}</strong>{% else %}{{ author }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
     <span class="meta">{{ pub.venue or pub.book or "" }}{% if pub.venue or pub.book %}, {% endif %}{{ pub.date | year }}{% if pub.award %} · <strong class="award">{{ pub.award }}</strong>{% endif %}</span></li>
 {% endfor %}
@@ -50,10 +51,10 @@
 <div class="service">
 {% for group in groups %}
 <h2>{{ group.group }}</h2>
-<ul class="courses">
+<ul class="service-roles">
 {% for role in group.roles %}
   <li><h3>{{ role.name }}</h3>
-    <p class="meta">{{ role.level }}{% if role.role %} · {{ role.role }}{% endif %} · {{ role.start | date }} – {{ (role.end | date) if role.end else "current" }}</p></li>
+    <p class="meta">{{ role.level }}{% if role.role %} · {{ role.role }}{% endif %} · {{ span(role.start, role.end) }}</p></li>
 {% endfor %}
 </ul>
 {% endfor %}

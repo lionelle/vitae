@@ -2,9 +2,10 @@
 //! render, an export or a site build, so that, say, a website rebuilds or
 //! publishes itself. Each runs in the data folder with the event in its
 //! environment (`VITAE_EVENT`, `VITAE_SECTION`, `VITAE_ID`, `VITAE_DIR`, and
-//! `VITAE_FILE` for a render, an export or a site build), within its time limit, its output captured. A hook that
-//! fails is reported and the change it followed stays. Hooks never fire
-//! inside a hook, so a hook that runs `vitae` cannot loop.
+//! `VITAE_FILE` for a render, an export or a site build), within its time
+//! limit, its output captured. A hook that fails is reported and the change
+//! it followed stays. Hooks never fire inside a hook, so a hook that runs
+//! `vitae` cannot loop.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -33,9 +34,8 @@ pub const SECTION_VAR: &str = "VITAE_SECTION";
 pub const ID_VAR: &str = "VITAE_ID";
 
 /// The file a render or an export wrote, or the folder a site build wrote.
-/// (`VITAE_DIR`, the data folder, is
-/// [`DIR_VAR`]: the variable vitae itself reads, so a `vitae` command in a
-/// hook works on the same folder.)
+/// (`VITAE_DIR`, the data folder, is [`DIR_VAR`]: the variable vitae itself
+/// reads, so a `vitae` command in a hook works on the same folder.)
 pub const FILE_VAR: &str = "VITAE_FILE";
 
 /// What happened, as hooks see it.

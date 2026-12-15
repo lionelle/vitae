@@ -29,9 +29,9 @@
 {% if jsonld %}
 <script type="application/ld+json">{{ jsonld }}</script>
 {% endif %}
-<link rel="stylesheet" href="/css/site.css">
+<link rel="stylesheet" href="{{ site.stylesheet }}">
 {% if site.custom_css %}
-<link rel="stylesheet" href="/css/custom.css">
+<link rel="stylesheet" href="{{ site.custom_css }}">
 {% endif %}
 </head>
 <body>

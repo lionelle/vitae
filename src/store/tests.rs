@@ -5,14 +5,7 @@ use std::fs;
 use super::*;
 use crate::model::Section;
 use crate::schema;
-use crate::testing::folder;
-
-/// Writes `text` to `rel` in `store`.
-fn put(store: &Store, rel: &str, text: &str) {
-    let path = store.path(rel);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, text).unwrap();
-}
+use crate::testing::{folder, put};
 
 /// The problems `store` reports, as text.
 fn problems(store: &Store) -> Vec<String> {
@@ -26,9 +19,8 @@ fn problems(store: &Store) -> Vec<String> {
 
 /// Writes `text` to `rel` in `store`, last modified `secs` after 1970.
 fn written_at(store: &Store, rel: &str, text: &str, secs: u64) {
+    put(store, rel, text);
     let path = store.path(rel);
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(&path, text).unwrap();
     let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs);
     std::fs::File::options()
         .write(true)

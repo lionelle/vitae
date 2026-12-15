@@ -218,11 +218,14 @@ fn run_export(store: &Store, args: &ExportArgs, out: &mut dyn Write) -> Fired {
 fn run_site_build(store: &Store, args: &SiteBuildArgs, out: &mut dyn Write) -> Fired {
     let loaded = store.load()?;
     let options = site::Options {
-        out: args.out.clone(),
         pdfs: !args.no_pdf,
         year: crate::date::this_year(),
     };
-    let built = site::build(store, &loaded, &options)?;
+    let folder = args
+        .out
+        .clone()
+        .unwrap_or_else(|| loaded.settings.site.out_dir(store));
+    let built = site::build(store, &loaded, &options, &folder)?;
     let (changed, removed) = (built.written.changed, built.written.removed);
     writeln!(
         out,

@@ -15,6 +15,7 @@ use crate::edit::fields::{Fields, Op};
 use crate::edit::{self, Changed, NewSection, entries};
 use crate::error::{Error, Result};
 use crate::fetch::Http;
+use crate::fsutil::stays_inside;
 use crate::hooks::{self, Event, HookEvent, Ran};
 use crate::model::Section;
 use crate::model::custom::{Form, Layout};
@@ -464,19 +465,6 @@ pub fn export(ctx: &Context<'_>, request: &ExportRequest) -> Result<Value> {
     let event = Event::wrote(HookEvent::Export, &path);
     let result = json!({"file": path, "changed": changed});
     Ok(ctx.with_hooks(result, changed.then_some(&event)))
-}
-
-/// Whether `path`, inside `dir` as written, stays there once symbolic links
-/// are followed: it is not a link itself, and the nearest part of it that
-/// exists resolves inside `dir`.
-fn stays_inside(dir: &Path, path: &Path) -> bool {
-    let Ok(root) = std::fs::canonicalize(dir) else {
-        return false;
-    };
-    let is_link = std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink());
-    let existing = path.ancestors().find(|part| part.exists());
-    let real = existing.and_then(|part| std::fs::canonicalize(part).ok());
-    !is_link && real.is_some_and(|real| real.starts_with(&root))
 }
 
 /// Where an export asked for at `to` may go: inside the data folder (a

@@ -138,6 +138,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- `vitae render` takes only templates (`long`, `short`, `resume`, and your
+  own): a piece they share (`cv`, `macros`, a website's `layout`) is
+  refused by name, as `render --list` leaves it out.
 - `vitae check` names the sections there are when `[cv] order`, `hide` or
   `show` names one that is not; a news story's `url` may be a path on your
   website, like a project's; a user-defined dated entry with an `end` and

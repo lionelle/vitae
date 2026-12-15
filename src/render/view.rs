@@ -371,10 +371,14 @@ fn person(inputs: &Inputs<'_>) -> Person {
         label: strip_scheme(url),
         url: url.clone(),
     });
-    let orcid = profile.orcid.as_ref().map(|id| Link {
-        label: format!("ORCID {id}"),
-        url: format!("https://orcid.org/{id}"),
-    });
+    let orcid = profile
+        .orcid
+        .as_ref()
+        .zip(profile.orcid_url())
+        .map(|(id, url)| Link {
+            label: format!("ORCID {id}"),
+            url,
+        });
     let lines = contact_lines(inputs, website.as_ref(), orcid.as_ref());
     Person {
         name: profile.name.clone(),

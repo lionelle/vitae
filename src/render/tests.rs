@@ -254,6 +254,25 @@ fn test_to_source_html_takes_the_style() {
 }
 
 #[test]
+fn test_to_source_refuses_a_shared_piece_as_a_template() {
+    let (_dir, store, loaded) = crate::testing::loaded();
+    for (name, format) in [
+        ("layout", Format::Html),
+        ("cv-sections", Format::Html),
+        ("macros", Format::Tex),
+    ] {
+        let options = Options {
+            format,
+            ..options(name, false)
+        };
+        let err = to_source(&store, &loaded, &options)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("no template"), "{name}: {err}");
+    }
+}
+
+#[test]
 fn test_contact_details_appear_only_with_contact() {
     let (_dir, store, mut loaded) = crate::testing::loaded();
     let private: Private = store.load_private().unwrap().unwrap();

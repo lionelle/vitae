@@ -105,6 +105,14 @@ pub struct Certification {
 }
 
 impl Profile {
+    /// The address of the profile's ORCID record, when it has an `orcid`.
+    #[must_use]
+    pub fn orcid_url(&self) -> Option<String> {
+        self.orcid
+            .as_ref()
+            .map(|id| format!("https://orcid.org/{id}"))
+    }
+
     /// Records everything wrong with the profile in `found`.
     pub fn check(&self, found: &mut Vec<Problem>) {
         let mut check = Checker::new(FILE, found);

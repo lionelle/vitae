@@ -3,8 +3,9 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use std::path::{Component, Path};
+use std::path::Path;
 
+use crate::fsutil::is_inside;
 use crate::id::is_slug;
 use crate::model::custom;
 use crate::model::{Link, is_true, yes};
@@ -16,8 +17,21 @@ use crate::site::theme;
 /// `pages/`, `templates/` and `static/`.
 pub const DIR: &str = "site";
 
+/// The folder in [`DIR`] whose files are copied into the site as they are.
+pub const STATIC_DIR: &str = "static";
+
+/// The folder in [`DIR`] whose templates replace the theme's.
+pub const TEMPLATES_DIR: &str = "templates";
+
 /// Where a site is built by default, inside the data folder.
 pub const OUT: &str = "out/site";
+
+/// `rel` inside a data folder's site folder (`site/static`), relative to the
+/// data folder, as messages name it.
+#[must_use]
+pub fn site_path(rel: &str) -> String {
+    format!("{DIR}/{rel}")
+}
 
 /// The website.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -99,10 +113,17 @@ fn default_out() -> String {
 
 /// The default for `pdfs`: every built-in CV.
 fn default_pdfs() -> Vec<String> {
-    ["long", "short", "resume"].map(str::to_owned).to_vec()
+    let templates = crate::render::Language::Tex.built_in().iter();
+    templates.map(|name| (*name).to_owned()).collect()
 }
 
 impl SiteSettings {
+    /// The folder `out` names, in `store`'s data folder.
+    #[must_use]
+    pub fn out_dir(&self, store: &crate::store::Store) -> std::path::PathBuf {
+        store.path(&self.out)
+    }
+
     /// Records, in `check`, every link that is neither a web address nor
     /// (where one may be) a site path, a PDF that names no template file
     /// name could hold, and a `hide` that names no built-in page.
@@ -147,15 +168,13 @@ impl SiteSettings {
 /// where a build would feed on its own output.
 fn check_out(out: &str) -> std::result::Result<(), String> {
     let path = Path::new(out);
-    let parts: Vec<Component<'_>> = path.components().collect();
-    let first = parts.first().and_then(|part| part.as_os_str().to_str());
-    if !parts
-        .iter()
-        .all(|part| matches!(part, Component::Normal(_)))
-        || parts.is_empty()
-    {
+    if !is_inside(path) {
         return Err(format!("`{out}` must be a folder inside the data folder"));
     }
+    let first = path
+        .components()
+        .next()
+        .and_then(|part| part.as_os_str().to_str());
     if let Some(read) = first.filter(|first| [DIR, TEMPLATE_DIR, custom::DIR].contains(first)) {
         return Err(format!("`{out}` is inside {read}/, which vitae reads"));
     }

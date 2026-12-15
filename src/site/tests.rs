@@ -1,22 +1,13 @@
 //! Tests for building a site from a data folder.
 
 use super::*;
+use crate::testing::put;
 
-/// Options for a build into `out`, without PDFs (no LaTeX in unit tests).
-fn into(out: &Path) -> Options {
-    Options {
-        out: Some(out.to_path_buf()),
-        pdfs: false,
-        year: 2026,
-    }
-}
-
-/// Writes `text` to `rel` in the data folder of `store`.
-fn put(store: &Store, rel: &str, text: &str) {
-    let path = store.path(rel);
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, text).unwrap();
-}
+/// Options for a build without PDFs (no LaTeX in unit tests).
+const OPTIONS: Options = Options {
+    pdfs: false,
+    year: 2026,
+};
 
 /// The built file `rel` in `out`.
 fn read(out: &Path, rel: &str) -> String {
@@ -32,7 +23,7 @@ fn built_with(pages: &[(&str, &str)]) -> (tempfile::TempDir, Built) {
         put(&store, &format!("site/pages/{rel}"), text);
     }
     let out = tempfile::tempdir().unwrap();
-    let built = build(&store, &loaded, &into(out.path())).unwrap();
+    let built = build(&store, &loaded, &OPTIONS, out.path()).unwrap();
     (out, built)
 }
 
@@ -128,7 +119,7 @@ fn test_build_markdown_page_never_makes_a_link_of_cv_text() {
         "# About {{ data.profile.headline }}\n\n{{ data.profile.headline }}\n",
     );
     let out = tempfile::tempdir().unwrap();
-    build(&store, &loaded, &into(out.path())).unwrap();
+    build(&store, &loaded, &OPTIONS, out.path()).unwrap();
     let page = read(out.path(), "about/index.html");
     assert!(
         !page.contains("href=\"javascript") && !page.contains(" onclick="),
@@ -151,7 +142,7 @@ fn test_build_settings_hide_pages_set_the_menu_and_drop_the_credit() {
         url: "/".into(),
     }];
     let out = tempfile::tempdir().unwrap();
-    let built = build(&store, &loaded, &into(out.path())).unwrap();
+    let built = build(&store, &loaded, &OPTIONS, out.path()).unwrap();
     assert!(!built.pages.contains(&"/service/".to_owned()));
     let home = read(out.path(), "index.html");
     assert!(
@@ -167,14 +158,14 @@ fn test_build_copies_static_files_and_links_custom_css() {
     put(&store, "site/static/CNAME", "example.org\n");
     put(&store, "site/static/css/custom.css", "h1 { color: red; }\n");
     let out = tempfile::tempdir().unwrap();
-    build(&store, &loaded, &into(out.path())).unwrap();
+    build(&store, &loaded, &OPTIONS, out.path()).unwrap();
     assert_eq!(read(out.path(), "CNAME"), "example.org\n");
     assert!(
         read(out.path(), "index.html")
             .contains(r#"<link rel="stylesheet" href="/css/custom.css">"#)
     );
     put(&store, "site/static/css/site.css", "mine");
-    let err = build(&store, &loaded, &into(out.path()))
+    let err = build(&store, &loaded, &OPTIONS, out.path())
         .unwrap_err()
         .to_string();
     assert!(err.contains("css/site.css"), "{err}");
@@ -186,7 +177,7 @@ fn test_build_refuses_to_publish_a_private_value() {
     put(&store, "private.yml", "phone: 555-0100\n");
     put(&store, "site/pages/contact.md", "Call 555-0100.\n");
     let out = tempfile::tempdir().unwrap();
-    let err = build(&store, &loaded, &into(out.path()))
+    let err = build(&store, &loaded, &OPTIONS, out.path())
         .unwrap_err()
         .to_string();
     assert!(
@@ -206,14 +197,14 @@ fn test_build_escapes_hostile_data_and_names_a_bad_page() {
     loaded.cv.projects =
         serde_norway::from_str(&format!("- title: '{hostile}'\n  highlight: true\n")).unwrap();
     let out = tempfile::tempdir().unwrap();
-    build(&store, &loaded, &into(out.path())).unwrap();
+    build(&store, &loaded, &OPTIONS, out.path()).unwrap();
     let home = read(out.path(), "index.html");
     assert!(
         !home.contains("<script>") && home.contains("&lt;script&gt;"),
         "{home}"
     );
     put(&store, "site/pages/broken.md", "{{ data.nope.deeper }}\n");
-    let err = build(&store, &loaded, &into(out.path()))
+    let err = build(&store, &loaded, &OPTIONS, out.path())
         .unwrap_err()
         .to_string();
     assert!(err.contains("site/pages/broken.md"), "{err}");
@@ -223,10 +214,10 @@ fn test_build_escapes_hostile_data_and_names_a_bad_page() {
 fn test_build_writes_a_sitemap_only_with_an_address() {
     let (_dir, store, mut loaded) = crate::testing::loaded();
     let out = tempfile::tempdir().unwrap();
-    build(&store, &loaded, &into(out.path())).unwrap();
+    build(&store, &loaded, &OPTIONS, out.path()).unwrap();
     assert!(!out.path().join("sitemap.xml").exists());
     loaded.settings.site.url = Some("https://ada.example.org/".into());
-    build(&store, &loaded, &into(out.path())).unwrap();
+    build(&store, &loaded, &OPTIONS, out.path()).unwrap();
     let sitemap = read(out.path(), "sitemap.xml");
     let research = "<url><loc>https://ada.example.org/research/</loc></url>";
     assert!(
@@ -246,7 +237,7 @@ fn test_build_describes_the_person_on_the_home_page_only() {
     let (_dir, store, mut loaded) = crate::testing::loaded();
     loaded.cv.profile.interests = vec!["</script><script>alert(1)</script>".into()];
     let out = tempfile::tempdir().unwrap();
-    build(&store, &loaded, &into(out.path())).unwrap();
+    build(&store, &loaded, &OPTIONS, out.path()).unwrap();
     let home = read(out.path(), "index.html");
     let script = home
         .split(r#"<script type="application/ld+json">"#)
@@ -269,16 +260,14 @@ fn test_build_describes_the_person_on_the_home_page_only() {
 #[test]
 fn test_build_goes_to_site_out_by_default_and_names_a_broken_layout() {
     let (_dir, store, loaded) = crate::testing::loaded();
-    let options = Options {
-        out: None,
-        pdfs: false,
-        year: 2026,
-    };
-    let built = build(&store, &loaded, &options).unwrap();
+    let out = loaded.settings.site.out_dir(&store);
+    let built = build(&store, &loaded, &OPTIONS, &out).unwrap();
     assert_eq!(built.out, store.path(settings::OUT));
     assert!(store.path("out/site/index.html").exists());
     put(&store, "site/templates/layout.html.j2", "{% if %}");
-    let err = build(&store, &loaded, &options).unwrap_err().to_string();
+    let err = build(&store, &loaded, &OPTIONS, &out)
+        .unwrap_err()
+        .to_string();
     assert!(err.contains("layout.html.j2"), "{err}");
 }
 

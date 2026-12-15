@@ -1,14 +1,14 @@
 //! The built-in theme: its pages, and the template environment every page
 //! of a site is filled in with. The theme's files are HTML templates among
 //! [`crate::render::html::BUILT_IN`] (`layout`, `home`, `site.css`,
-//! `pages/…`, `partials/…`); a file of the same name in `site/templates/`
-//! (or the data folder's `templates/`) replaces one.
+//! `sitemap.xml`, `pages/…`, `partials/…`); a file of the same name in
+//! `site/templates/` (or the data folder's `templates/`) replaces one.
 
 use std::path::PathBuf;
 
 use minijinja::{Environment, Value};
 
-use crate::date::Date;
+use crate::date::{Date, span_label};
 use crate::export::Export;
 use crate::render::html;
 
@@ -28,45 +28,66 @@ pub struct BuiltInPage {
     pub layout: &'static str,
 }
 
+/// The layout every page goes in unless it names another.
+pub const LAYOUT: &str = "layout";
+
+/// The built-in home page's name (and its layout's).
+pub const HOME: &str = "home";
+
+/// Where the theme's stylesheet is written in the site.
+pub const STYLESHEET: &str = "css/site.css";
+
+/// The template of the stylesheet.
+pub const STYLESHEET_TEMPLATE: &str = "site.css.j2";
+
+/// Where a stylesheet of the user's own goes in `site/static/`, linked
+/// after the theme's when it is there.
+pub const CUSTOM_CSS: &str = "css/custom.css";
+
+/// Where the sitemap is written, when the site has an address.
+pub const SITEMAP: &str = "sitemap.xml";
+
+/// The template of the sitemap.
+pub const SITEMAP_TEMPLATE: &str = "sitemap.xml.j2";
+
 /// The built-in pages, in menu order.
 pub const PAGES: [BuiltInPage; 7] = [
-    page("home", "/", "About", None, "home"),
+    page(HOME, "/", "About", None, HOME),
     page(
         "research",
         "/research/",
         "Research",
         Some("pages/research"),
-        "layout",
+        LAYOUT,
     ),
     page(
         "teaching",
         "/teaching/",
         "Teaching",
         Some("pages/teaching"),
-        "layout",
+        LAYOUT,
     ),
     page(
         "service",
         "/service/",
         "Service",
         Some("pages/service"),
-        "layout",
+        LAYOUT,
     ),
     page(
         "projects",
         "/projects/",
         "Projects",
         Some("pages/projects"),
-        "layout",
+        LAYOUT,
     ),
-    page("news", "/news/", "News", Some("pages/news"), "layout"),
-    page("cv", "/cv/", "CV", Some("pages/cv"), "layout"),
+    page("news", "/news/", "News", Some("pages/news"), LAYOUT),
+    page("cv", "/cv/", "CV", Some("pages/cv"), LAYOUT),
 ];
 
 /// The page a host serves for an address the site does not have; never in
 /// the menu.
-pub const NOT_FOUND: BuiltInPage =
-    page("404", "/404.html", "Not Found", Some("pages/404"), "layout");
+pub const NOT_FOUND: BuiltInPage = page("404", "/404.html", "Not Found", Some("pages/404"), LAYOUT);
 
 /// A built-in page.
 const fn page(
@@ -100,13 +121,6 @@ impl BuiltInPage {
     }
 }
 
-/// The file of a layout or body template `name` (`layout` →
-/// `layout.html.j2`).
-#[must_use]
-pub fn template_file(name: &str) -> String {
-    format!("{name}.html.j2")
-}
-
 /// The template environment of a site: HTML, with `overrides` (the site's
 /// `templates/`, then the data folder's) over the built-in theme, and the
 /// filters a page needs for dates.
@@ -122,7 +136,21 @@ pub fn environment(overrides: Vec<PathBuf>) -> Result<Environment<'static>, mini
     env.add_filter("year", |value: Value| {
         read_date(&value).map_or_else(|| value.to_string(), |date| date.year().to_string())
     });
+    env.add_function("span", span);
     Ok(env)
+}
+
+/// The `span` function: the years from `start` to `end`, as the CVs write
+/// them (`2019 – Current` while there is no end).
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "minijinja passes function arguments by value"
+)]
+fn span(start: Value, end: Option<Value>) -> String {
+    match read_date(&start) {
+        Some(from) => span_label(from, end.as_ref().and_then(read_date)),
+        None => start.to_string(),
+    }
 }
 
 /// `value` as a date, when it is one (`2025-07`, `2025`, `Fall 2024`).
@@ -185,18 +213,28 @@ mod tests {
     }
 
     #[test]
+    fn test_environment_span_writes_years_as_the_cvs_do() {
+        let env = environment(Vec::new()).unwrap();
+        let render = |source: &str| env.render_str(source, ()).unwrap();
+        assert_eq!(render("{{ span(2019) }}"), "2019 – Current");
+        assert_eq!(render("{{ span('2013', 2019) }}"), "2013 – 2019");
+        assert_eq!(render("{{ span('soon') }}"), "soon");
+    }
+
+    #[test]
     fn test_environment_has_every_theme_file() {
         let env = environment(Vec::new()).unwrap();
-        let layouts = ["layout", "home"].map(template_file);
+        let file = |name: &str| crate::render::Language::Html.template_file(name);
+        let layouts = [LAYOUT, HOME].map(file);
         let bodies = PAGES
             .iter()
             .chain([&NOT_FOUND])
             .filter_map(|p| p.body)
-            .map(template_file);
+            .map(file);
         for file in layouts
             .into_iter()
             .chain(bodies)
-            .chain(["site.css.j2".to_owned()])
+            .chain([STYLESHEET_TEMPLATE, SITEMAP_TEMPLATE].map(str::to_owned))
         {
             assert!(env.get_template(&file).is_ok(), "{file}");
         }

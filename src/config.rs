@@ -75,10 +75,10 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 
 [site]
 # The website `vitae site build` makes in out/site/: pages for your
-# sections, your CV with its PDFs, and the
-# pages you write in site/pages/ (Markdown or HTML). site/static/ is copied
-# as it is (images, a CNAME), and site/templates/ replaces any file of the
-# theme. Nothing marked `site: false` reaches it, nor private.yml.
+# sections, your CV with its PDFs, and the pages you write in site/pages/
+# (Markdown or HTML). site/static/ is copied as it is (images, a CNAME), and
+# site/templates/ replaces any file of the theme. Nothing marked
+# `site: false` reaches it, nor private.yml.
 # title = "Ada Example"               # the profile's name by default
 # url = "https://ada.example.org"     # for canonical links
 # description = "Ada Example teaches computing at Example University."
@@ -103,12 +103,11 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 # api_key = "..."
 
 # Commands to run after a change, a render, an export or a site build, in
-# this folder.
-# Each gets VITAE_EVENT, VITAE_SECTION, VITAE_ID (comma-separated),
-# VITAE_DIR and VITAE_FILE (what a render or export wrote, or the folder a
-# site build wrote). Their output
-# goes to stderr; a failing hook is reported and the change stays. Hooks
-# do not fire inside a hook. `vitae hooks run --event change` tries them.
+# this folder. Each gets VITAE_EVENT, VITAE_SECTION, VITAE_ID
+# (comma-separated), VITAE_DIR and VITAE_FILE (what a render or export
+# wrote, or the folder a site build wrote). Their output goes to stderr; a
+# failing hook is reported and the change stays. Hooks do not fire inside
+# a hook. `vitae hooks run --event change` tries them.
 # `timeout` is 1 to 86400 seconds. An export fires its hooks only when
 # `--to` changed the file; printing the export is a preview. A render fires
 # none with --contact, or with its own --form, --look, --palette or --color

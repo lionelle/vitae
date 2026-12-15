@@ -2,7 +2,7 @@
    own text (an `index.md` of yours) as the introduction; then highlighted
    projects and the latest publications and news. #}
 {% extends "layout.html.j2" %}
-{% from "partials/lists.html.j2" import news_list, publication_list %}
+{% from "partials/lists.html.j2" import news_list, project_cards, publication_list %}
 {% block main %}
 <section class="intro">
 {% if site.photo %}
@@ -29,24 +29,20 @@
 {% set highlighted = data.projects | selectattr("highlight") | list %}
 {% if highlighted %}
 <h2>Highlighted Projects</h2>
-<div class="cards">
-{% for project in highlighted %}
-{% include "partials/project.html.j2" %}
-{% endfor %}
-</div>
+{{ project_cards(highlighted) }}
 {% endif %}
 {% if data.publications %}
 <h2>Recent Publications</h2>
 {{ publication_list(data.publications[:3], numbered=false) }}
-{% if page.has_research %}
-<p class="more"><a href="/research/#publications">All publications &rarr;</a></p>
+{% if site.pages.research %}
+<p class="more"><a href="{{ site.pages.research }}#publications">All publications &rarr;</a></p>
 {% endif %}
 {% endif %}
 {% if data.news %}
 <h2>In the News</h2>
 {{ news_list(data.news[:3]) }}
-{% if page.has_news %}
-<p class="more"><a href="/news/">All news &rarr;</a></p>
+{% if site.pages.news %}
+<p class="more"><a href="{{ site.pages.news }}">All news &rarr;</a></p>
 {% endif %}
 {% endif %}
 {% endblock %}
