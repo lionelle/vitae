@@ -23,16 +23,16 @@ fn test_catalog_lists_every_choice() {
     let formats: Vec<_> = catalog
         .formats
         .iter()
-        .map(|f| (f.name, f.extension, f.language))
+        .map(|f| (f.name, f.language))
         .collect();
-    assert_eq!(
-        formats,
-        [
-            ("pdf", "pdf", Language::Tex),
-            ("tex", "tex", Language::Tex),
-            ("html", "html", Language::Html)
-        ]
-    );
+    let want = [
+        ("pdf", Language::Tex),
+        ("tex", Language::Tex),
+        ("html", Language::Html),
+        ("md", Language::Markdown),
+    ];
+    assert_eq!(formats, want);
+    assert!(catalog.formats.iter().all(|f| f.extension == f.name));
     assert_eq!(catalog.forms, ["long", "short", "resume"]);
     assert_eq!(catalog.looks, ["plain", "fancy"]);
     assert_eq!(catalog.palettes.len(), Palette::ALL.len());

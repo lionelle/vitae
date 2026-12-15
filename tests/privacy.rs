@@ -42,7 +42,7 @@ fn assert_private(text: &str, what: &str) {
 }
 
 /// The text formats a render writes, so their content can be searched.
-const FORMATS: [&str; 2] = ["tex", "html"];
+const FORMATS: [&str; 3] = ["tex", "html", "md"];
 
 /// Text that is in the data but marked to stay off the website.
 const HIDDEN: [&str; 5] = [
@@ -200,20 +200,26 @@ fn test_render_holds_contact_details_only_with_contact() {
 }
 
 #[test]
-fn test_render_style_and_form_flags_hold_no_contact_details() {
+fn test_render_style_form_period_and_section_flags_hold_no_contact_details() {
     let dir = folder();
-    let flags = [
-        "--look",
-        "fancy",
-        "--palette",
-        "crimson",
-        "--form",
-        "resume",
+    let choices: [&[&str]; 3] = [
+        &[
+            "--look",
+            "fancy",
+            "--palette",
+            "crimson",
+            "--form",
+            "resume",
+        ],
+        &["--from", "2019", "--to", "2024-06"],
+        &["--section", "education,employment", "--year", "2019"],
     ];
-    for template in ["long", "short", "resume"] {
-        for format in FORMATS {
-            let what = format!("{template} as {format}");
-            assert_private(&rendered(dir.path(), template, format, &flags), &what);
+    for flags in choices {
+        for template in ["long", "short", "resume"] {
+            for format in FORMATS {
+                let what = format!("{template} as {format} with {flags:?}");
+                assert_private(&rendered(dir.path(), template, format, flags), &what);
+            }
         }
     }
 }

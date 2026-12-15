@@ -257,8 +257,8 @@ pub struct Row {
     pub details: Vec<String>,
     /// Where the title (a category's label) links to, as `vitae check`
     /// passed it: a web address or a path on the website. Each language's
-    /// `url` filter decides what it links: TeX only a web address (a site
-    /// path means nothing in a PDF), HTML both.
+    /// `url` filter decides what it links: TeX and Markdown only a web
+    /// address (a site path means nothing in a file), HTML both.
     pub url: Option<String>,
 }
 

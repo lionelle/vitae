@@ -1,13 +1,13 @@
 //! Tests for what every template language shares.
 
 use super::*;
-use crate::render::{Language, html, tex};
+use crate::render::{Language, html, md, tex};
 
 /// `expr` printed, in `language`'s delimiters.
 fn printed(language: Language, expr: &str) -> String {
     match language {
         Language::Tex => format!("((( {expr} )))"),
-        Language::Html => format!("{{{{ {expr} }}}}"),
+        Language::Html | Language::Markdown => format!("{{{{ {expr} }}}}"),
     }
 }
 
@@ -54,6 +54,8 @@ fn test_environment_escapes_even_with_autoescape_off() {
         html.render_str(off, &x).unwrap(),
         "&lt;b&gt;&amp;_&lt;/b&gt;"
     );
+    let md = md::environment(None).unwrap();
+    assert_eq!(md.render_str(off, &x).unwrap(), r"\<b\>\&\_\</b\>");
 }
 
 #[test]
@@ -63,6 +65,8 @@ fn test_environment_prints_none_as_nothing() {
     assert_eq!(html.render_str("[{{ x }}]", &none).unwrap(), "[]");
     let tex = tex::environment(None).unwrap();
     assert_eq!(tex.render_str("[((( x )))]", &none).unwrap(), "[]");
+    let md = md::environment(None).unwrap();
+    assert_eq!(md.render_str("[{{ x }}]", &none).unwrap(), "[]");
 }
 
 #[test]

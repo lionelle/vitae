@@ -426,8 +426,9 @@ pub struct RenderRequest {
     /// `long`, `short`, `resume`, or a template in the data folder's
     /// `templates/` (`render_options` lists them).
     pub template: String,
-    /// What to produce: `pdf` (the default), `tex` (no LaTeX needed) or
-    /// `html` (one web page, its style inside it).
+    /// What to produce: `pdf` (the default), `tex` (no LaTeX needed),
+    /// `html` (one web page, its style inside it) or `md` (Markdown, whose
+    /// text comes back too).
     #[serde(default)]
     pub format: Format,
     /// The CV the template gets: `long`, `short` or `resume`. Left out, the
@@ -476,7 +477,8 @@ pub fn render_options(ctx: &Context<'_>) -> Result<Value> {
     to_value(&render::catalog::catalog(ctx.store, &settings.style)?)
 }
 
-/// Renders a CV to `<data>/out/` and returns the file written; fires the
+/// Renders a CV to `<data>/out/` and returns the file written (and, for
+/// Markdown, its text, for a chat to use as it is); fires the
 /// render hooks unless it has contact details or is a trial (its own form,
 /// style, period or sections: see [`render::Options::fires_hooks`]).
 ///
@@ -484,7 +486,8 @@ pub fn render_options(ctx: &Context<'_>) -> Result<Value> {
 ///
 /// When the folder has errors, the template is unknown, the period is not
 /// one, a section is unknown or one the form never shows, contact details
-/// are asked for with no `private.yml`, or LaTeX fails.
+/// are asked for with no `private.yml`, LaTeX fails, or the Markdown file
+/// cannot be read back.
 pub fn render(ctx: &Context<'_>, request: &RenderRequest) -> Result<Value> {
     let options = render::Options {
         form: request.form,
@@ -495,9 +498,15 @@ pub fn render(ctx: &Context<'_>, request: &RenderRequest) -> Result<Value> {
     };
     let loaded = ctx.store.load()?;
     let written = render::render(ctx.store, &loaded, &options)?;
+    let result = if request.format == Format::Md {
+        let text = std::fs::read_to_string(&written).map_err(|err| Error::io(&written, err))?;
+        json!({"file": written, "text": text})
+    } else {
+        json!({"file": written})
+    };
     let event = Event::wrote(HookEvent::Render, &written);
     let fired = options.fires_hooks().then_some(&event);
-    Ok(ctx.with_hooks(json!({"file": written}), fired))
+    Ok(ctx.with_hooks(result, fired))
 }
 
 /// Where to export.

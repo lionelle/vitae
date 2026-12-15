@@ -657,6 +657,30 @@ fn test_render_takes_a_period_and_sections_and_fires_no_hooks() {
 }
 
 #[test]
+fn test_render_md_returns_the_text_as_well() {
+    let (_dir, store) = folder();
+    let request = RenderRequest {
+        template: "long".into(),
+        format: Format::Md,
+        ..RenderRequest::default()
+    };
+    let rendered = call(&store, |ctx| render(ctx, &request)).unwrap();
+    let file = rendered["file"].as_str().unwrap();
+    assert!(file.ends_with("-long.md"), "{file}");
+    let text = rendered["text"].as_str().unwrap();
+    assert_eq!(text, std::fs::read_to_string(file).unwrap());
+    assert!(text.starts_with("# "), "{text}");
+    let tex = RenderRequest {
+        format: Format::Tex,
+        ..request
+    };
+    assert_eq!(
+        call(&store, |ctx| render(ctx, &tex)).unwrap().get("text"),
+        None
+    );
+}
+
+#[test]
 fn test_render_refuses_a_period_that_is_not_one() {
     let (_dir, store) = folder();
     let bad = RenderRequest {
@@ -686,6 +710,9 @@ fn test_render_request_rejects_unknown_fields_and_defaults_the_rest() {
     }
     let request: RenderRequest = serde_json::from_value(json!({"template": "long"})).unwrap();
     assert_eq!((request.format, request.form), (Format::Pdf, None));
+    let markdown: RenderRequest =
+        serde_json::from_value(json!({"template": "long", "format": "markdown"})).unwrap();
+    assert_eq!(markdown.format, Format::Md);
     assert!(request.style.is_empty() && !request.contact);
     assert_eq!(request.sections.len(), 0);
     assert_eq!((request.year, request.from, request.to), (None, None, None));

@@ -214,7 +214,7 @@ impl Server {
 
     /// `render`.
     #[tool(
-        description = "Render a CV (long, short, resume, or a custom template) as PDF, TeX or one HTML page into the data folder's out/, and return the file. form gives a template another CV's data; style overrides vitae.toml's look, palette and any of the seven colours for this render only (render_options lists every choice). sections keeps only those (list_sections names them), even ones the CV leaves out; year, or from and/or to, keep only what falls in that period (an academic year: from 2025-07, to 2026-06), named under the person's name. contact=true adds phone, email and address, to a file of its own. Choices other than the usual go into the file name. Hooks fire only for a usual render: not with contact, nor with its own form, style, period or sections.",
+        description = "Render a CV (long, short, resume, or a custom template) as PDF, TeX, one HTML page or Markdown into the data folder's out/, and return the file (and Markdown's text, ready to use). form gives a template another CV's data; style overrides vitae.toml's look, palette and any of the seven colours for this render only (render_options lists every choice). sections keeps only those (list_sections names them), even ones the CV leaves out; year, or from and/or to, keep only what falls in that period (an academic year: from 2025-07, to 2026-06), named under the person's name. contact=true adds phone, email and address, to a file of its own. Choices other than the usual go into the file name. Hooks fire only for a usual render: not with contact, nor with its own form, style, period or sections.",
         annotations(read_only_hint = false, destructive_hint = false)
     )]
     async fn render(&self, Parameters(request): Parameters<RenderRequest>) -> CallToolResult {
@@ -268,7 +268,7 @@ add_paper_from_doi adds a paper by DOI; pubs_import lists (dry_run) or imports t
 author's new works from OpenAlex, marked `cvreview` and kept off the CVs and the export: once \
 the user has checked one, clear it with update_entry (section publications, set \
 {\"cvreview\": null}). export returns the public JSON snapshot; render builds a CV, as PDF, \
-TeX or HTML, in vitae.toml's style or one of its own, for a period or some sections; render_options lists the templates, looks, \
+TeX, HTML or Markdown, in vitae.toml's style or one of its own, for a period or some sections; render_options lists the templates, looks, \
 palettes and colours it takes. site_pages lists the website's pages and site_build builds it \
 into vitae.toml's [site] out. Nothing here reads private.yml except render with contact=true \
 (and site_build, only to make sure no page publishes it)."

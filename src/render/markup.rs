@@ -1,8 +1,9 @@
 //! What every template language shares: the minijinja environment, the
 //! formatter that escapes every value, the `rich` and `url` filters, and
 //! the loader that puts the data folder's templates over the built-in ones.
-//! A language ([`super::tex`], [`super::html`]) brings a [`Markup`]: its
-//! delimiters, its escaping, its styled text and its link targets.
+//! A language ([`super::tex`], [`super::html`], [`super::md`]) brings a
+//! [`Markup`]: its delimiters, its escaping, its styled text and its link
+//! targets.
 
 use std::path::{Path, PathBuf};
 

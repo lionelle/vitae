@@ -60,7 +60,7 @@ pub enum Command {
     Edit(EditArgs),
     /// End an entry that has an end date (a position, a service role, a project, a user-defined section's entry).
     End(EndArgs),
-    /// Render a CV with a template (long, short, resume, or your own), as PDF, TeX or a web page, in any style.
+    /// Render a CV with a template (long, short, resume, or your own), as PDF, TeX, a web page or Markdown, in any style.
     ///
     /// Choices that differ from the usual (a form other than the template's
     /// own, a period, some sections, a style over vitae.toml's) go into the
@@ -246,7 +246,8 @@ pub struct RenderArgs {
         "sections", "year", "from", "to",
     ])]
     pub list: bool,
-    /// What to write: `pdf` (the default), `tex` or `html`.
+    /// What to write: `pdf` (the default), `tex`, `html` or `md` (Markdown;
+    /// `markdown` works too).
     #[arg(long, value_parser = parse_enum::<Format>)]
     pub format: Option<Format>,
     /// Write the `.tex` and stop: the same as `--format tex`.

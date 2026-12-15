@@ -1,0 +1,33 @@
+{# Macros the built-in Markdown templates import. Macro output is Markdown
+   already, so it prints as is; the values inside it are escaped as always.
+   A line that ends with a block tag loses its newline (`trim_blocks`), so
+   every line here that must keep one ends with a value instead. #}
+{# `text`, linked to `url` when it is one the `url` filter lets through
+   (web and mail addresses); plain text otherwise. No newline. #}
+{% macro linked(text, url) -%}
+{% set target = url | url if url else "" %}
+{% if target %}[{{ text }}]({{ target }}){% else %}{{ text }}{% endif %}
+{%- endmacro %}
+{# `items` (styled text) on one line, between middle dots. No newline. #}
+{% macro joined(items) %}{% for item in items %}{{ " · " if not loop.first else "" }}{{ item | rich }}{% endfor %}{% endmacro %}
+{# A school's courses on one line, each after its code. No newline. #}
+{% macro courses(rows) %}{% for c in rows %}{{ c.label ~ " " if c.label else "" }}{{ c.title }}{{ "; " if not loop.last else "" }}{% endfor %}{% endmacro %}
+{# Lines as bullets nested under the one before them, each with its
+   newline; four spaces in, which every reader nests (Python-Markdown
+   needs four). #}
+{% macro details(items) %}
+{% for item in items %}
+    - {{ item }}
+{% endfor %}
+{% endmacro %}
+{# ` (when)`, its parentheses the template's own (a value printed with
+   them would read as a list's `(1)` and be escaped). No newline. #}
+{% macro dated(when) %} ({{ when }}){% endmacro %}
+{# A row as a bullet: its title (in bold when `strong`, linked when it has
+   a url; trimmed, since `** x**` is no bold), its label after a comma, its
+   dates in parentheses; then its details under it. Ends with a newline, so
+   call it as `{{ entry(r) -}}`. #}
+{% macro entry(row, strong=false) %}
+- {% if strong %}**{{ linked(row.title | trim, row.url) }}**{% else %}{{ linked(row.title, row.url) }}{% endif %}{{ ", " ~ row.label if row.label else "" }}{{ dated(row.when) if row.when else "" }}
+{{ details(row.details) -}}
+{% endmacro %}

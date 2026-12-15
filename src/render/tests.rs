@@ -21,6 +21,14 @@ fn html_options(template: &str) -> Options {
     }
 }
 
+/// Options for `template`, as Markdown in 2026.
+fn md_options(template: &str, contact: bool) -> Options {
+    Options {
+        format: Format::Md,
+        ..options(template, contact)
+    }
+}
+
 #[test]
 fn test_form_of_templates() {
     assert_eq!(form_of("long"), Form::Long);
@@ -844,4 +852,200 @@ fn test_to_source_refuses_sections_the_form_never_shows() {
         ..options("long", false)
     };
     assert!(to_source(&store, &loaded, &long).is_ok());
+}
+
+#[test]
+fn test_to_source_md_every_template_reads_as_markdown() {
+    let (_dir, store, loaded) = crate::testing::loaded();
+    for template in ["long", "short", "resume"] {
+        let md = to_source(&store, &loaded, &md_options(template, false)).unwrap();
+        assert!(
+            md.starts_with("# Ada Example, Ph.D.\n\n"),
+            "{template}: {md}"
+        );
+        assert!(md.contains("\n## "), "{template} has sections");
+        assert!(
+            !md.contains("{{") && !md.contains("{%"),
+            "{template} left a tag"
+        );
+        assert!(!md.contains("\n\n\n"), "{template} has a double blank line");
+        assert!(md.ends_with('\n') && !md.ends_with("\n\n"), "{template}");
+    }
+    let long = to_source(&store, &loaded, &md_options("long", false)).unwrap();
+    assert!(
+        long.contains(r"- \[3\] **Best Paper, SIGCSE 2025**."),
+        "{long}"
+    );
+    assert!(long.contains("Curricula \\& Complexity"), "escaped title");
+}
+
+#[test]
+fn test_to_source_md_escapes_hostile_data_and_links_only_web_addresses() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    loaded.cv.employment[0].title = "<script>*x*</script>".into();
+    loaded.cv.projects = serde_norway::from_str(
+        "- title: '[a](javascript:alert(1))'\n  url: 'javascript:alert(1)'\n- title: Ok\n  url: /p/\n",
+    )
+    .unwrap();
+    loaded.settings.cv.show = vec!["projects".into()];
+    let md = to_source(&store, &loaded, &md_options("long", false)).unwrap();
+    assert!(md.contains(r"\<script\>\*x\*\</script\>"), "{md}");
+    assert!(md.contains(r"**\[a\](javascript\:alert(1))**"), "{md}");
+    let unescaped = md.replace(r"\]", "");
+    assert!(
+        !unescaped.contains("](javascript") && !md.contains("](/p/)"),
+        "{md}"
+    );
+}
+
+#[test]
+fn test_render_md_writes_a_md_file_with_contact_only_when_asked() {
+    let (_dir, store, loaded) = crate::testing::loaded();
+    let without = render(&store, &loaded, &md_options("resume", false)).unwrap();
+    assert_eq!(without, store.path("out/ada-example-resume.md"));
+    let text = std::fs::read_to_string(&without).unwrap();
+    assert!(!text.contains("ada@example.com"), "{text}");
+    let with = render(&store, &loaded, &md_options("resume", true)).unwrap();
+    assert_eq!(with, store.path("out/ada-example-resume-contact.md"));
+    let text = std::fs::read_to_string(&with).unwrap();
+    assert!(
+        text.contains(r"[ada\@example.com](mailto:ada@example.com)"),
+        "{text}"
+    );
+}
+
+#[test]
+fn test_to_source_md_renders_every_custom_layout() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    loaded.cv.custom = every_layout();
+    for template in ["long", "resume"] {
+        let md = to_source(&store, &loaded, &md_options(template, false)).unwrap();
+        for part in [
+            "\n- **Languages:** Rust, C\n",
+            "\n- Mentor \\& Lead, ACM (2012)\n",
+            "\n- **Mentor \\& Lead**, ACM (2012)\n",
+        ] {
+            assert!(md.contains(part), "{template}: {part:?} missing in {md}");
+        }
+    }
+}
+
+#[test]
+fn test_to_source_md_education_degrees_certifications_or_both() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    let md = |loaded: &Loaded| to_source(&store, loaded, &md_options("long", false)).unwrap();
+    let both = md(&loaded);
+    assert!(both.contains(")\n\n### Certifications\n\n- "), "{both}");
+    let degrees = loaded.cv.profile.education.clone();
+    loaded.cv.profile.education.clear();
+    let alone = md(&loaded);
+    assert!(
+        alone.contains("## Education\n\n### Certifications\n\n- "),
+        "{alone}"
+    );
+    loaded.cv.profile.education = degrees;
+    loaded.cv.profile.certifications.clear();
+    let none = md(&loaded);
+    assert!(
+        !none.contains("Certifications") && !none.contains("\n\n\n"),
+        "{none}"
+    );
+}
+
+#[test]
+fn test_to_source_md_short_teaching_period_and_trimmed_bold() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    loaded.cv.profile.education[0].degree = "PhD ".into();
+    let short = to_source(&store, &loaded, &md_options("short", false)).unwrap();
+    assert!(short.contains("\n- **Example University:** "), "{short}");
+    assert!(short.contains("\n- **PhD**, "), "{short}");
+    let teaching = short.split("## Teaching").nth(1).unwrap_or_default();
+    let teaching = teaching.split("\n## ").next().unwrap_or_default();
+    assert!(!teaching.contains("###"), "{teaching}");
+    let year = Options {
+        period: Period::year(2025),
+        ..md_options("long", false)
+    };
+    let md = to_source(&store, &loaded, &year).unwrap();
+    assert!(md.contains("\n\n2025\n\n"), "{md}");
+}
+
+#[test]
+fn test_render_md_ignores_a_style_it_has_no_use_for() {
+    let (_dir, store, loaded) = crate::testing::loaded();
+    let styled = Options {
+        style: StyleOverride {
+            look: Some(Look::Fancy),
+            palette: Some(Palette::Forest),
+            ..StyleOverride::default()
+        },
+        ..md_options("long", false)
+    };
+    assert!(!styled.is_trial() && styled.fires_hooks());
+    let written = render(&store, &loaded, &styled).unwrap();
+    assert_eq!(written, store.path("out/ada-example-long.md"));
+}
+
+/// Every field a Markdown CV prints from the data, set to `hostile`.
+fn hostile_cv(loaded: &mut Loaded, hostile: &str) {
+    let cv = &mut loaded.cv;
+    let profile = &mut cv.profile;
+    profile.headline = Some(hostile.into());
+    profile.summary = Some(hostile.into());
+    profile.teaching_summary = Some(hostile.into());
+    profile.teaching_topics = Some(hostile.into());
+    profile.education[0].field = hostile.into();
+    cv.employment[0].title = hostile.into();
+    cv.employment[0].bullets = vec![hostile.into()];
+    cv.service[0].group = hostile.into();
+    cv.service[0].roles[0].notes = vec![hostile.into()];
+    cv.presentations.note = Some(hostile.into());
+    cv.presentations.talks[0].title = hostile.into();
+    cv.advising.note = Some(hostile.into());
+    cv.advising.other = vec![hostile.into()];
+    cv.grants.note = Some(hostile.into());
+    cv.publications[0].title = hostile.into();
+    cv.custom = every_layout();
+    for section in &mut cv.custom {
+        section.title = hostile.into();
+        section.entries[0].label = Some(hostile.into());
+        section.entries[0].title = Some(hostile.into());
+    }
+}
+
+/// Fails when `markdown` holds HTML, code, math, a footnote, a code block,
+/// a table, a link a CV may not have, or a heading with attributes.
+fn assert_no_markup(markdown: &str, what: &str) {
+    use pulldown_cmark::{Event, Options as Extensions, Parser, Tag};
+    let extensions = Extensions::all().difference(Extensions::ENABLE_SMART_PUNCTUATION);
+    for event in Parser::new_ext(markdown, extensions) {
+        let fine = match &event {
+            Event::Start(Tag::Link { dest_url, .. }) => crate::link::is_linkable(dest_url),
+            Event::Start(Tag::Heading {
+                id, classes, attrs, ..
+            }) => id.is_none() && classes.is_empty() && attrs.is_empty(),
+            Event::Start(Tag::CodeBlock(_) | Tag::Table(_) | Tag::HtmlBlock)
+            | Event::Html(_)
+            | Event::InlineHtml(_)
+            | Event::Code(_)
+            | Event::InlineMath(_)
+            | Event::DisplayMath(_)
+            | Event::FootnoteReference(_) => false,
+            _ => true,
+        };
+        assert!(fine, "{what}: {event:?}");
+    }
+}
+
+#[test]
+fn test_to_source_md_no_value_makes_markup_anywhere_in_the_document() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    let hostile = "{#x onclick=a} <b>*x*</b> [l](javascript:a) (1) a) @c www.x.y \
+                   https://x.y $m$ `c` | t | ~~s~~ ^s^ [^f] \\";
+    hostile_cv(&mut loaded, hostile);
+    for template in ["long", "short", "resume"] {
+        let md = to_source(&store, &loaded, &md_options(template, false)).unwrap();
+        assert_no_markup(&md, template);
+        assert!(md.contains(r"\{\#x onclick=a\}"), "{template}: {md}");
+    }
 }

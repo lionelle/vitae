@@ -8,7 +8,7 @@
 /// The scheme of an email link.
 pub const MAILTO: &str = "mailto:";
 
-/// Whether `c` is one a URL never holds raw but TeX or HTML reads
+/// Whether `c` is one a URL never holds raw but TeX, HTML or Markdown reads
 /// specially: whitespace, a control character, `"`, `<`, `>`, `\`, `^`, a
 /// backtick, `{`, `|` or `}`.
 #[must_use]

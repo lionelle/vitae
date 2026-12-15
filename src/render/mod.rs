@@ -3,14 +3,15 @@
 //! The data becomes a [`view::Document`] (every rule about what a form
 //! shows, and the style settled from `vitae.toml` and the render's own
 //! [`StyleOverride`]). A template in the format's language fills it in
-//! ([`tex`] for TeX, [`html`] for HTML, sharing `markup.rs`), and the format
-//! finishes the file ([`format`](mod@format)): a PDF is that TeX built by
-//! latexmk in a temporary folder ([`pdf`]). The built-in templates are
-//! `long`, `short` and `resume` in each language; `long` and `short` share
-//! the layout in `cv.tex.j2`, and all three the page in `cv.html.j2`. A file
-//! with the same name in `<data>/templates/` overrides a built-in one, and
-//! any other `NAME.tex.j2` or `NAME.html.j2` there is a template of its own,
-//! given the long CV's data unless the render names another form. A render
+//! ([`tex`] for TeX, [`html`] for HTML, [`md`] for Markdown, sharing
+//! `markup.rs`), and the format finishes the file ([`format`](mod@format)):
+//! a PDF is that TeX built by latexmk in a temporary folder ([`pdf`]). The
+//! built-in templates are `long`, `short` and `resume` in each language;
+//! `long` and `short` share the layout in `cv.tex.j2`, and all three the
+//! page in `cv.html.j2` and the document in `cv.md.j2`. A file with the same
+//! name in `<data>/templates/` overrides a built-in one, and any other
+//! `NAME.tex.j2`, `NAME.html.j2` or `NAME.md.j2` there is a template of its
+//! own, given the long CV's data unless the render names another form. A render
 //! may keep only a period (`--year 2006`) or some sections (`--section
 //! talks`): the document then holds only those ([`view::document`]).
 //! [`catalog`] lists every choice.
@@ -19,6 +20,7 @@ pub mod catalog;
 pub mod format;
 pub mod html;
 mod markup;
+pub mod md;
 pub mod pdf;
 pub mod tex;
 pub mod view;
@@ -52,7 +54,7 @@ pub const CONTACT_SUFFIX: &str = "-contact";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Options {
     /// The template: `long`, `short`, `resume`, or the name of one in
-    /// `<data>/templates/` (without `.tex.j2` or `.html.j2`).
+    /// `<data>/templates/` (without `.tex.j2`, `.html.j2` or `.md.j2`).
     pub template: String,
     /// What to produce.
     pub format: Format,
@@ -99,10 +101,11 @@ impl Options {
     }
 
     /// Whether it is a trial: a form other than the template's own, a
-    /// style of its own, a period or some sections.
+    /// style of its own (in a format that has one), a period or some
+    /// sections.
     #[must_use]
     pub fn is_trial(&self) -> bool {
-        !self.style.is_empty()
+        self.styled()
             || self.form.is_some_and(|f| f != form_of(&self.template))
             || !self.period.is_all()
             || !self.sections.is_empty()
@@ -132,6 +135,12 @@ impl Options {
         !self.contact && !self.is_trial()
     }
 
+    /// Whether this render's own style changes the file: Markdown has no
+    /// look, so its style is no choice.
+    fn styled(&self) -> bool {
+        self.format.has_style() && !self.style.is_empty()
+    }
+
     /// The written file's name, without its extension: `<person>-<template>`,
     /// then the form when it is not the template's own, the period
     /// ([`Period::slug`]), the sections (as [`Options::settled`] names
@@ -147,7 +156,9 @@ impl Options {
         }
         parts.extend(self.period.slug());
         parts.extend(self.sections.iter().map(|name| id::words(name).join("-")));
-        parts.extend(settings.label(&self.style));
+        if self.styled() {
+            parts.extend(settings.label(&self.style));
+        }
         let stem = parts.join("-");
         if self.contact {
             return format!("{stem}{CONTACT_SUFFIX}");

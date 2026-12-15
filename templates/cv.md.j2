@@ -1,0 +1,131 @@
+{# The CV as Markdown. Every form uses this document: it holds only what
+   its form shows (the rules are in vitae's code, src/render/view.rs). The
+   macros are in macros.md.j2. A line that ends with a block tag loses its
+   newline, so content lines end with a value; a macro that ends with a
+   newline is called as `{{ entry(r) -}}`. A value inside `**…**` is
+   trimmed, since `** x**` is no bold. Markdown lists only count up, so the
+   publications keep the CV's numbers (newest highest) in brackets,
+   escaped so no reader links them. #}
+{% from "macros.md.j2" import courses, details, entry, joined, linked %}
+{% set person = doc.person %}
+{% set full_name = person.name ~ (", " ~ person.suffix if person.suffix else "") %}
+# {{ full_name }}
+
+{% for line in person.headline %}
+{{ line }}
+
+{% endfor %}
+{% if person.contact_lines %}
+{{ joined(person.contact_lines) }}
+
+{% endif %}
+{% if person.summary %}
+{{ person.summary }}
+
+{% endif %}
+{% for s in doc.sections %}
+## {{ s.title }}
+
+{% if s.kind == "education" %}
+{% for d in s.degrees %}
+- **{{ d.degree | trim }}**, {{ d.field }}, {{ d.school }} ({{ d.when }})
+{{ details(d.details) -}}
+{% endfor %}
+{% if s.certifications %}
+{% if s.degrees %}
+
+{% endif %}
+### Certifications
+
+{% for c in s.certifications %}
+{{ entry(c) -}}
+{% endfor %}
+{% endif %}
+{% elif s.kind == "employment" %}
+{% for p in s.positions %}
+- **{{ p.title | trim }}**, {{ p.place }} ({{ p.when }})
+{{ details(p.bullets) -}}
+{% endfor %}
+{% elif s.kind == "teaching" %}
+{% if s.summary %}
+{{ s.summary }}
+
+{% endif %}
+{% if s.topics %}
+**Teaching topics:** {{ s.topics }}
+
+{% endif %}
+{% for school in s.schools %}
+{% if doc.form == "long" %}
+### {{ school.school }}
+
+{% for c in school.courses %}
+{{ entry({"title": (c.label ~ " – " if c.label else "") ~ c.title, "details": c.details}, strong=true) -}}
+{% endfor %}
+{% if not loop.last %}
+
+{% endif %}
+{% else %}
+- **{{ school.school | trim }}:** {{ courses(school.courses) }}
+{% endif %}
+{% endfor %}
+{% elif s.kind == "publications" %}
+{% for p in s.items %}
+- \[{{ p.number }}\] {{ p.citation | rich }}
+{% endfor %}
+{% elif s.kind == "presentations" %}
+{% for t in s.talks %}
+- {{ t | rich }}
+{% endfor %}
+{% if s.note %}
+
+{{ s.note }}
+{% endif %}
+{% elif s.kind == "advising" %}
+{% if s.note %}
+{{ s.note }}
+
+{% endif %}
+{% for item in s.items %}
+- {{ item }}
+{% endfor %}
+{% elif s.kind == "grants" %}
+{% if s.note %}
+{{ s.note }}
+
+{% endif %}
+{% for r in s.items %}
+{{ entry(r, strong=true) -}}
+{% endfor %}
+{% elif s.kind == "news" %}
+{% for r in s.items %}
+{{ entry(r) -}}
+{% endfor %}
+{% elif s.kind == "projects" %}
+{% for r in s.items %}
+{{ entry(r, strong=true) -}}
+{% endfor %}
+{% elif s.kind == "service" %}
+{% for g in s.groups %}
+### {{ g.group }}
+
+{% for r in g.roles %}
+{{ entry(r) -}}
+{% endfor %}
+{% if not loop.last %}
+
+{% endif %}
+{% endfor %}
+{% elif s.kind == "custom" %}
+{% for e in s.entries %}
+{% if s.layout == "categories" %}
+- **{{ linked(e.label | trim, e.url) }}:** {{ e.title }}
+{% else %}
+{{ entry(e, strong=(s.layout == "dated")) -}}
+{% endif %}
+{% endfor %}
+{% endif %}
+{% if not loop.last %}
+
+{% endif %}
+{% endfor %}

@@ -873,13 +873,14 @@ fn test_render_list_marks_overrides_and_fires_no_hooks() {
     std::fs::write(templates.join("cv.tex.j2"), "x").unwrap();
     let out = ok(dir.path(), "render;--list");
     let first = "templates   tex   long (yours, over the built-in one), short, resume\n\
-                 \x20           html  long, short, resume\n";
+                 \x20           html  long, short, resume\n\
+                 \x20           md    long, short, resume\n";
     assert!(out.starts_with(first), "{out}");
     assert!(
         out.contains("\npieces      cv.tex (yours, over the built-in ones)\n"),
         "{out}"
     );
-    let lines = 7 + crate::style::Palette::ALL.len() + 1;
+    let lines = 8 + crate::style::Palette::ALL.len() + 1;
     assert_eq!(out.lines().count(), lines, "{out}");
     assert_eq!(hook_log(dir.path()), Vec::<String>::new());
 }
@@ -895,6 +896,15 @@ fn test_render_hooks_skip_trials() {
     assert_eq!(hook_log(dir.path()), Vec::<String>::new());
     ok(dir.path(), "render;long;--format;tex");
     assert_eq!(hook_log(dir.path()).len(), 1);
+}
+
+#[test]
+fn test_render_markdown_is_md() {
+    let dir = imported();
+    let out = ok(dir.path(), "render;short;--format;markdown");
+    assert!(out.trim_end().ends_with("ada-example-short.md"), "{out}");
+    let text = std::fs::read_to_string(dir.path().join("out/ada-example-short.md")).unwrap();
+    assert!(text.starts_with("# Ada Example"), "{text}");
 }
 
 #[test]

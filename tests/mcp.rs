@@ -174,6 +174,23 @@ fn test_mcp_read_tools_answer_with_objects() {
 }
 
 #[test]
+fn test_mcp_render_returns_markdown_s_text() {
+    let dir = folder();
+    let mut server = ready(dir.path(), &["--no-hooks"]);
+    let arguments = json!({"template": "long", "format": "markdown", "year": 2026});
+    let rendered = object(&mut server, 2, "render", &arguments);
+    let file = rendered["file"].as_str().unwrap();
+    assert!(file.ends_with("-long-2026.md"), "{rendered}");
+    let text = rendered["text"].as_str().unwrap();
+    assert_eq!(text, std::fs::read_to_string(file).unwrap());
+    assert!(
+        text.starts_with("# ") && text.contains("\n\n2026\n\n"),
+        "{text}"
+    );
+    server.stop();
+}
+
+#[test]
 fn test_mcp_no_hooks_flag_runs_none_and_unknown_arguments_fail() {
     let dir = folder();
     let mut server = ready(dir.path(), &["--no-hooks"]);
