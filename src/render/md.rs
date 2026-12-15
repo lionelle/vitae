@@ -3,18 +3,20 @@
 //! Templates use Jinja's own delimiters (`{{ value }}`, `{% block %}`),
 //! which Markdown never uses. Every value a template prints is escaped so
 //! that it reads as the text it is in `CommonMark` and GitHub's Markdown,
-//! and in the extensions Pandoc, Python-Markdown (`MkDocs`) and kramdown
-//! (Jekyll) add: it never starts a list (fancy or example lists included),
-//! a heading, a quote or a code block, and never makes a link (a bare web
-//! address, `www.` or an email address included), emphasis, raw HTML, a
-//! table cell, math, a citation or an attribute list. Only macro output
+//! in the original Markdown (`markdown_strict`, PHP Markdown) and in the
+//! extensions Pandoc, Python-Markdown (`MkDocs`) and kramdown (Jekyll) add:
+//! it never starts a list (fancy or example lists included), a heading, a
+//! quote, a code block or an admonition, and never makes a link (a bare
+//! web address, `www.`, an email address or a mention included), emphasis,
+//! raw HTML, a table cell, a citation or an attribute list. Only macro output
 //! and the `rich` filter (styled text) print as Markdown, and the `url`
 //! filter lets only a web or mail address through, percent-encoded so it
 //! cannot end its link early (an `&` in it still reads as an entity, which
 //! cannot change where it leads). Some readers still change the text
-//! itself: smart quotes and dashes, `:smile:` emoji; and kramdown and
-//! Python-Markdown, which take fewer backslash escapes, show the backslash
-//! before some characters (`@`, `^`, `~`, `|`, `$`), though never markup.
+//! itself: smart quotes and dashes, `:smile:` emoji, GitHub's math from
+//! `$…$` and its task box from `[ ]`; and kramdown and Python-Markdown,
+//! which take fewer backslash escapes, show the backslash before some
+//! characters (`^`, `~`, `|`, `$`), though never markup.
 //! What the languages share (the environment, the formatter, the loader)
 //! is in `render/markup.rs`.
 
@@ -32,19 +34,26 @@ use crate::rich::{Rich, Style};
 /// already, so it is not escaped twice.
 const MARKDOWN: &str = "markdown";
 
-/// The characters a value escapes wherever they are, each of which could
-/// start markup: code, emphasis, a link, HTML, a heading, a table cell,
-/// strikethrough or subscript, math, superscript, an attribute list, a
-/// citation or an email autolink; and the backslash itself. (An `&` is
-/// escaped only where it starts an entity: see [`starts_entity`].)
-const SPECIAL: [char; 16] = [
-    '\\', '`', '*', '_', '[', ']', '<', '>', '#', '|', '~', '$', '^', '{', '}', '@',
+/// The characters a value escapes with a backslash wherever they are, each
+/// of which could start markup: code, emphasis, a link, a heading, a table
+/// cell, strikethrough or subscript, math, superscript, an attribute list;
+/// and the backslash itself. Some characters are written otherwise
+/// ([`push_escaped`]): `<` and `>` as entities (the original Markdown takes
+/// no `\<`), `@` with a word joiner after it, an `&` as `&amp;` where it
+/// starts an entity.
+const SPECIAL: [char; 13] = [
+    '\\', '`', '*', '_', '[', ']', '#', '|', '~', '$', '^', '{', '}',
 ];
 
+/// What follows an `@`, unseen: a word joiner, which keeps every reader
+/// (GitHub's own included, which links even `\@`) from reading an email
+/// address, a mention or a citation there.
+const AFTER_AT: char = '\u{2060}';
+
 /// The characters that start a block when they come first on a line (a
-/// list, a setext heading's underline, a definition), so a value escapes
-/// them only at its start.
-const LEADING: [char; 4] = ['-', '+', '=', ':'];
+/// list, a setext heading's underline, a definition, an admonition), so a
+/// value escapes them only at its start.
+const LEADING: [char; 5] = ['-', '+', '=', ':', '!'];
 
 /// The letters of Roman numerals, which Pandoc's lists count with (`iv.`).
 const ROMAN: &str = "ivxlcdmIVXLCDM";
@@ -69,31 +78,50 @@ pub const BUILT_IN: [(&str, &str); 5] = [
     ("resume.md.j2", include_str!("../../templates/resume.md.j2")),
 ];
 
-/// `text` as Markdown that reads as that text: a backslash before each
-/// character that could start markup anywhere (`` \ ` * _ [ ] < > # | ~ $
-/// ^ { } @ ``), `&amp;` for an `&` that would start an entity, a backslash
-/// before what would make a bare link (the `:` in
-/// `https://`, the `.` in `www.`), and before what would start a block at
-/// its start: a `-`, `+`, `=` or `:`, the `.` or `)` that ends a list's
-/// number or letter (`1.`, `2)`, `a)`, `iv.`), or the `(` of one in
-/// parentheses (`(1)`, `(a)`, `(@)`). Line breaks, tabs and
-/// runs of spaces become one space, so a value stays on its line and never
-/// indents a code block; no-break spaces are kept.
+/// `text` as Markdown that reads as that text: every character that could
+/// start markup anywhere written so it cannot (a backslash before most;
+/// `<`, `>` and an entity's `&` as entities; a word joiner after `@`), and a
+/// backslash before what would start a block at its start: a `-`, `+`,
+/// `=`, `:` or `!`, the `.` or `)` that ends a list's number or letter
+/// (`1.`, `2)`, `a)`, `iv.`, `١.`), or the `(` of one in parentheses
+/// (`(1)`, `(a)`, `(@)`). Line breaks, tabs and runs of spaces become one
+/// space, so a value stays on its line and never indents a code block;
+/// no-break spaces are kept.
 #[must_use]
 pub fn escape(text: &str) -> String {
     let chars = spaced(text);
     let mut out = String::with_capacity(text.len());
-    for (i, &c) in chars.iter().enumerate() {
-        if c == '&' && starts_entity(&chars, i) {
-            out.push_str("&amp;");
-            continue;
-        }
-        if SPECIAL.contains(&c) || makes_a_link(&chars, i) {
-            out.push('\\');
-        }
-        out.push(c);
+    for i in 0..chars.len() {
+        push_escaped(&mut out, &chars, i);
     }
     escape_start(out)
+}
+
+/// Writes the character at `i` of `chars` to `out` as Markdown that reads
+/// as it: `<`, `>` and an `&` that starts an entity as entities, a `:`
+/// after `]` as one (kramdown would read a link definition), `@` with
+/// [`AFTER_AT`], a backslash before a [`SPECIAL`] character, before what
+/// would make a bare link, and before a `(` or `)` after a backslash
+/// (`MultiMarkdown`'s math).
+fn push_escaped(out: &mut String, chars: &[char], i: usize) {
+    let Some(&c) = chars.get(i) else {
+        return;
+    };
+    let after = |s: char| i.checked_sub(1).and_then(|j| chars.get(j)) == Some(&s);
+    match c {
+        '<' => out.push_str("&lt;"),
+        '>' => out.push_str("&gt;"),
+        '&' if starts_entity(chars, i) => out.push_str("&amp;"),
+        ':' if after(']') => out.push_str("&#58;"),
+        '@' => out.extend(['@', AFTER_AT]),
+        _ => {
+            let math = matches!(c, '(' | ')') && after('\\');
+            if SPECIAL.contains(&c) || makes_a_link(chars, i) || math {
+                out.push('\\');
+            }
+            out.push(c);
+        }
+    }
 }
 
 /// Whether the `&` at `i` starts what a reader takes for an entity
@@ -159,7 +187,7 @@ fn escape_start(mut text: String) -> String {
     let rest = text.get(start..).unwrap_or_default();
     let in_parentheses = rest
         .strip_prefix('(')
-        .is_some_and(|inner| inner.starts_with("\\@)") || list_marker_end(inner).is_some());
+        .is_some_and(|inner| inner.starts_with('@') || list_marker_end(inner).is_some());
     let at = if rest.starts_with(LEADING) || in_parentheses {
         Some(start)
     } else {
@@ -172,21 +200,18 @@ fn escape_start(mut text: String) -> String {
 }
 
 /// Where the `.` or `)` that ends a list's number or letter is in `text`,
-/// when `text` starts with one: digits (`12.`, `3)`), or a letter or a
-/// Roman numeral (`a)`, `iv.`) with a space or nothing after it (so `Ph.D.`
-/// is no list).
+/// when `text` starts with one: digits of any script (`12.`, `3)`, `１.`),
+/// or a letter or a Roman numeral (`a)`, `iv.`) with a space or nothing
+/// after it (so `Ph.D.` is no list).
 fn list_marker_end(text: &str) -> Option<usize> {
-    let run = text.len()
-        - text
-            .trim_start_matches(|c: char| c.is_ascii_alphanumeric())
-            .len();
+    let run = text.len() - text.trim_start_matches(char::is_alphanumeric).len();
     let word = text.get(..run).unwrap_or_default();
     let after = text.get(run..).unwrap_or_default();
     if word.is_empty() || !after.starts_with(['.', ')']) {
         return None;
     }
-    let numbered = word.bytes().all(|b| b.is_ascii_digit());
-    let lettered = word.len() == 1 || word.chars().all(|c| ROMAN.contains(c));
+    let numbered = word.chars().all(char::is_numeric);
+    let lettered = word.chars().count() == 1 || word.chars().all(|c| ROMAN.contains(c));
     let ends = after
         .get(1..)
         .is_none_or(|rest| rest.is_empty() || rest.starts_with(' '));

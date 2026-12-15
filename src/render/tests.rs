@@ -890,7 +890,7 @@ fn test_to_source_md_escapes_hostile_data_and_links_only_web_addresses() {
     .unwrap();
     loaded.settings.cv.show = vec!["projects".into()];
     let md = to_source(&store, &loaded, &md_options("long", false)).unwrap();
-    assert!(md.contains(r"\<script\>\*x\*\</script\>"), "{md}");
+    assert!(md.contains(r"&lt;script&gt;\*x\*&lt;/script&gt;"), "{md}");
     assert!(md.contains(r"**\[a\](javascript\:alert(1))**"), "{md}");
     let unescaped = md.replace(r"\]", "");
     assert!(
@@ -910,7 +910,7 @@ fn test_render_md_writes_a_md_file_with_contact_only_when_asked() {
     assert_eq!(with, store.path("out/ada-example-resume-contact.md"));
     let text = std::fs::read_to_string(&with).unwrap();
     assert!(
-        text.contains(r"[ada\@example.com](mailto:ada@example.com)"),
+        text.contains("[ada@\u{2060}example.com](mailto:ada@example.com)"),
         "{text}"
     );
 }

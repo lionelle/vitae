@@ -146,8 +146,10 @@ impl Options {
     /// ([`Period::slug`]), the sections (as [`Options::settled`] names
     /// them), the style when this render overrides `[style]`
     /// ([`StyleSettings::label`]), and `contact`. So a render never replaces
-    /// one made with other choices. The sections are named as given, so
-    /// [`settle`](Options::settled) the options first.
+    /// one made with other choices (but a user-defined section or template
+    /// named like a year, a form or a period can share one). The sections
+    /// are named as given, so [`settle`](Options::settled) the options
+    /// first.
     #[must_use]
     pub fn stem(&self, person: &str, settings: &StyleSettings) -> String {
         let mut parts = vec![id::words(person).join("-"), self.template.clone()];

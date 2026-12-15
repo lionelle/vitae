@@ -11,12 +11,14 @@ All notable changes to this project are documented here. The format follows
 - Markdown: `vitae render … --format md` (or `markdown`) writes the CV as
   Markdown, from templates `NAME.md.j2` like the TeX and HTML ones. Every
   value is escaped so it reads as its own text in CommonMark, GitHub,
-  Pandoc, Python-Markdown and kramdown (it never makes a link, bare or not,
-  HTML, a heading, a list, emphasis, a table, math, a citation or an
-  attribute list), links are limited to web and mail addresses, and
-  publications are numbered as in the CV. The MCP `render` tool returns the
-  Markdown's text with the file. `tests/pandoc.rs` (ignored; needs pandoc)
-  reads a hostile render with four Pandoc readers.
+  Pandoc, the original Markdown, Python-Markdown and kramdown (it never
+  makes a link, bare or not, a mention, HTML, a heading, a list, an
+  admonition, emphasis, a table, a citation or an attribute list), links
+  are limited to web and mail addresses, and publications are numbered as
+  in the CV. The MCP `render` tool returns the Markdown's text with the
+  file, except with contact details, which stay in their owner-only file.
+  `tests/pandoc.rs` (ignored; needs pandoc) reads a hostile render with
+  seven Pandoc readers.
 - Periods and sections: `vitae render --year 2006` (or `--from DATE --to
   DATE`, with any date vitae reads, such as an academic year `--from
   2025-07 --to 2026-06`) keeps what falls in that period: talks and papers

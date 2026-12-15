@@ -250,7 +250,8 @@ new OpenAlex works first), `pubs_sync`, `render`, `render_options`,
 `export`, `site_pages` (the website's pages) and `site_build` (the website,
 into `[site] out`). `render` (always into `<data>/out/`) takes the same
 choices as the command (a period as `year`, or `from` and `to`; `sections`;
-`md`, whose text comes back with the file), with the style as one object
+`md`, whose text comes back with the file unless it has contact details),
+with the style as one object
 (`look`, `palette`, and any of the seven `colors`), and `render_options`
 lists every choice
 with each palette's colours. Changes go
@@ -271,9 +272,10 @@ one web page, its style inside it, in the same look and colours as the PDF
 HTML-escaped, and links limited to web and mail addresses); `md` writes it as
 Markdown, to paste into a form or a document or convert with Pandoc
 (templates `NAME.md.j2`; every value escaped so it reads as its own text in
-CommonMark, GitHub, Pandoc, Python-Markdown and kramdown, never as a link,
-HTML, a list or an attribute; links limited to web and mail addresses; no
-look, so `--look` and the colours change nothing; `markdown` works too).
+CommonMark, GitHub, Pandoc, the original Markdown, Python-Markdown and
+kramdown, never as a link, a mention, HTML, a list or an attribute, with an
+unseen word joiner after each `@`; links limited to web and mail addresses;
+no look, so `--look` and the colours change nothing; `markdown` works too).
 It writes `<data>/out/<your-name>-<template>.pdf` (or `.tex`, `.html`,
 `.md`).
 `--contact` adds phone, email and address from `private.yml`, to a file of
@@ -328,6 +330,10 @@ vitae render long --from 2025-07 --to 2026-06 --section papers,talks
 # …-long-2025-07-to-2026-06-publications-presentations.pdf
 vitae list --year 2006            # the same entries, section by section (--json for scripts)
 ```
+
+A user-defined section or a template named like a year, a form or a period
+(`2019`, `short`, `long-2019`) can share a file name with another render's;
+name them otherwise to keep every render's file apart.
 
 - **long**: everything. **short**: about two pages: current positions, award
   winners and the last `recent_years` (default 5) of papers and talks.

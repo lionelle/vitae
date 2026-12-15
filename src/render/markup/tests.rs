@@ -55,7 +55,7 @@ fn test_environment_escapes_even_with_autoescape_off() {
         "&lt;b&gt;&amp;_&lt;/b&gt;"
     );
     let md = md::environment(None).unwrap();
-    assert_eq!(md.render_str(off, &x).unwrap(), r"\<b\>&\_\</b\>");
+    assert_eq!(md.render_str(off, &x).unwrap(), r"&lt;b&gt;&\_&lt;/b&gt;");
 }
 
 #[test]

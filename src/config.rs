@@ -116,8 +116,8 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 # a hook. `vitae hooks run --event change` tries them.
 # `timeout` is 1 to 86400 seconds. An export fires its hooks only when
 # `--to` changed the file; printing the export is a preview. A render fires
-# none with --contact, or with its own --form, --look, --palette or --color
-# (a trial).
+# none with --contact, or with its own --form, --look, --palette, --color,
+# period (--year, --from, --to) or --section (a trial).
 # [[hooks]]
 # on = ["change"]          # also "render", "export", "site"
 # run = "vitae export --to ~/site/data/vitae.json"

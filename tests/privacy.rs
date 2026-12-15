@@ -36,8 +36,10 @@ fn vitae(data: &Path, args: &[&str]) -> String {
 
 /// Fails naming the sentinel when `text` (from `what`) holds any.
 fn assert_private(text: &str, what: &str) {
+    // Markdown writes an unseen word joiner after an `@`.
+    let seen = text.replace('\u{2060}', "");
     for sentinel in SENTINELS {
-        assert!(!text.contains(sentinel), "{sentinel} leaked into {what}");
+        assert!(!seen.contains(sentinel), "{sentinel} leaked into {what}");
     }
 }
 

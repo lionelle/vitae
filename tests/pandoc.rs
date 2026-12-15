@@ -17,14 +17,18 @@ mod common;
 /// Text that is markup in some Markdown reader, if a value printed it raw.
 const HOSTILE: &str = "Group {#x .c onclick=alert(1)} (555) 010 a) x iv. y (@) z @doe99 \
                        www.evil.example https://evil.example/x javascript:alert(1) \
-                       ada@evil.example <b>x</b> $m$ ^s^ ~s~ [l](javascript:x) :smile";
+                       ada@evil.example <b>x</b> <img src=x onerror=alert(1)//> \
+                       $m$ ^s^ ~s~ [l](javascript:x) [d]: https://e.x \\(m\\) :smile";
 
 /// The Pandoc readers to try.
-const READERS: [&str; 4] = [
+const READERS: [&str; 7] = [
     "markdown",
     "commonmark_x",
     "gfm",
     "markdown+autolink_bare_uris",
+    "markdown_strict",
+    "markdown_phpextra",
+    "markdown_mmd",
 ];
 
 /// Element kinds that no value may make.

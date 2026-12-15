@@ -432,7 +432,8 @@ pub struct RenderRequest {
     pub template: String,
     /// What to produce: `pdf` (the default), `tex` (no LaTeX needed),
     /// `html` (one web page, its style inside it) or `md` (Markdown, whose
-    /// text comes back too).
+    /// text comes back too, but not with contact details, which stay in
+    /// their file).
     #[serde(default)]
     pub format: Format,
     /// The CV the template gets: `long`, `short` or `resume`. Left out, the
@@ -482,7 +483,8 @@ pub fn render_options(ctx: &Context<'_>) -> Result<Value> {
 }
 
 /// Renders a CV to `<data>/out/` and returns the file written (and, for
-/// Markdown, its text, for a chat to use as it is); fires the
+/// Markdown without contact details, its text, for a chat to use as it
+/// is); fires the
 /// render hooks unless it has contact details or is a trial (its own form,
 /// style, period or sections: see [`render::Options::fires_hooks`]).
 ///
@@ -502,7 +504,8 @@ pub fn render(ctx: &Context<'_>, request: &RenderRequest) -> Result<Value> {
     };
     let loaded = ctx.store.load()?;
     let written = render::render(ctx.store, &loaded, &options)?;
-    let result = if request.format == Format::Md {
+    // Contact details stay in their owner-only file, out of the chat.
+    let result = if request.format == Format::Md && !request.contact {
         let text = std::fs::read_to_string(&written).map_err(|err| Error::io(&written, err))?;
         json!({"file": written, "text": text})
     } else {

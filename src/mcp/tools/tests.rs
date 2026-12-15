@@ -683,7 +683,7 @@ fn test_render_md_returns_the_text_as_well() {
 }
 
 #[test]
-fn test_render_md_text_holds_contact_details_only_with_contact() {
+fn test_render_md_text_never_holds_contact_details() {
     let (_dir, store) = folder();
     let public = RenderRequest {
         template: "long".into(),
@@ -707,8 +707,11 @@ fn test_render_md_text_holds_contact_details_only_with_contact() {
             .unwrap()
             .ends_with("-long-contact.md")
     );
-    let text = rendered["text"].as_str().unwrap();
-    assert!(text.contains("(mailto:ada@example.com)"), "{text}");
+    assert_eq!(
+        rendered.get("text"),
+        None,
+        "contact details stay in the file"
+    );
 }
 
 #[test]

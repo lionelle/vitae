@@ -85,9 +85,11 @@ fn name(tag: &Tag<'_>) -> String {
         .to_owned()
 }
 
-/// `text` with every run of whitespace as one space, trimmed.
+/// `text` as a reader shows it: without the unseen word joiner after an
+/// `@`, every run of whitespace as one space, trimmed.
 fn collapsed(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    let seen = text.replace(AFTER_AT, "");
+    seen.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 #[test]
@@ -120,7 +122,7 @@ fn test_escape_reads_as_its_text_in_a_list_item_and_a_link() {
 
 /// Values and how they escape: ordinary text unchanged, and only what
 /// would be markup escaped.
-const READABLE: [(&str, &str); 30] = [
+const READABLE: [(&str, &str); 35] = [
     ("Ph.D. in Computer Science", "Ph.D. in Computer Science"),
     ("C++ & Rust", "C++ & Rust"),
     (
@@ -138,7 +140,7 @@ const READABLE: [(&str, &str); 30] = [
     ("$2,000 (NSF)", r"\$2,000 (NSF)"),
     ("(555) 010", r"\(555) 010"),
     ("(iv) x", r"\(iv) x"),
-    ("(@) x", r"\(\@) x"),
+    ("(@) x", "\\(@\u{2060}) x"),
     ("(Community) Coding Club", "(Community) Coding Club"),
     ("(2006 – 2008)", "(2006 – 2008)"),
     ("a) x", r"a\) x"),
@@ -146,7 +148,12 @@ const READABLE: [(&str, &str); 30] = [
     ("B. Smith", r"B\. Smith"),
     ("Bob. Smith", "Bob. Smith"),
     ("Ph.D.", "Ph.D."),
-    ("@doe99", r"\@doe99"),
+    ("@doe99", "@\u{2060}doe99"),
+    ("<b>x</b>", "&lt;b&gt;x&lt;/b&gt;"),
+    ("!!! danger", r"\!!! danger"),
+    ("١. x", r"١\. x"),
+    ("[a]: b", r"\[a\]&#58; b"),
+    (r"\(x\)", r"\\\(x\\\)"),
     ("{.c}", r"\{.c\}"),
     ("https://x.org", r"https\://x.org"),
     ("javascript:x", r"javascript\:x"),
