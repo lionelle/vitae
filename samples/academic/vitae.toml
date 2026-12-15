@@ -14,8 +14,10 @@ title = "Maya Okafor"
 url = "https://maya-okafor.example.org"
 description = "Maya Okafor studies how novice programmers learn, and builds the tools that help them."
 photo = "/images/maya.svg"
-# The CV page, with the PDFs, is off unless shown.
+# The CV page, with the PDFs, is off unless shown; it links the long CV's
+# PDF unless `pdfs` names more.
 show = ["cv"]
+pdfs = ["long", "short", "resume"]
 
 [[site.social]]
 name = "Code"

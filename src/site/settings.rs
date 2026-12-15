@@ -65,7 +65,7 @@ pub struct SiteSettings {
     #[serde(default = "default_out")]
     pub out: String,
     /// The CVs published as PDFs on the CV page, by template (never with
-    /// contact details).
+    /// contact details): the long CV unless named otherwise.
     #[serde(default = "default_pdfs")]
     pub pdfs: Vec<String>,
     /// "Built with vitae" in the footer.
@@ -130,10 +130,9 @@ fn default_out() -> String {
     OUT.to_owned()
 }
 
-/// The default for `pdfs`: every built-in CV.
+/// The default for `pdfs`: the long CV.
 fn default_pdfs() -> Vec<String> {
-    let templates = crate::render::Language::Tex.built_in().iter();
-    templates.map(|name| (*name).to_owned()).collect()
+    vec![crate::model::custom::Form::Long.name().to_owned()]
 }
 
 impl SiteSettings {
@@ -280,7 +279,10 @@ mod tests {
     fn test_site_settings_default_and_parse() {
         let settings: SiteSettings = toml::from_str("").unwrap();
         assert_eq!(settings, SiteSettings::default());
-        assert_eq!((settings.out.as_str(), settings.pdfs.len()), (OUT, 3));
+        assert_eq!(
+            (settings.out.as_str(), settings.pdfs.as_slice()),
+            (OUT, &["long".to_owned()][..])
+        );
         assert!(settings.credit && settings.shows("news"));
         let text = "title = \"T\"\ncredit = false\nhide = [\"news\"]\n\
                     [[nav]]\nlabel = \"About\"\nurl = \"/\"\n\

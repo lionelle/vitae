@@ -845,3 +845,79 @@ fn test_render_hooks_skip_trials() {
 fn test_printable_shows_control_characters_as_question_marks() {
     assert_eq!(printable("ok \u{1b}[2J\u{7f}é"), "ok ?[2J?é");
 }
+
+#[test]
+fn test_init_asks_whether_to_add_the_pages_workflow() {
+    let workflow = |dir: &tempfile::TempDir| dir.path().join(site::workflow::FILE).exists();
+    let yes = tempfile::tempdir().unwrap();
+    let mut answers = Script::new(&["yes"]);
+    let args = ["init", "--name", "Ada Example"];
+    let (_, out) = vitae_with(yes.path(), &args, &Recorded::default(), Some(&mut answers)).unwrap();
+    assert!(workflow(&yes), "{out}");
+    assert!(
+        answers.asked[0].contains("every push to main"),
+        "{:?}",
+        answers.asked
+    );
+    assert!(
+        out.contains("Created .github/workflows/vitae-site.yml: every push to main"),
+        "{out}"
+    );
+    let no = tempfile::tempdir().unwrap();
+    let mut answers = Script::new(&["no"]);
+    let (code, _) = vitae_with(no.path(), &args, &Recorded::default(), Some(&mut answers)).unwrap();
+    assert!(code == ExitCode::SUCCESS && !workflow(&no));
+    let quiet = tempfile::tempdir().unwrap();
+    ok(quiet.path(), "init;--name;Ada Example");
+    assert!(!workflow(&quiet), "nobody to ask, nothing added");
+}
+
+#[test]
+fn test_init_workflow_flag_asks_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut answers = Script::default();
+    let args = ["init", "--name", "Ada Example", "--workflow"];
+    let (code, _) =
+        vitae_with(dir.path(), &args, &Recorded::default(), Some(&mut answers)).unwrap();
+    assert_eq!(code, ExitCode::SUCCESS);
+    assert!(answers.asked.is_empty() && dir.path().join(site::workflow::FILE).exists());
+}
+
+#[test]
+fn test_init_workflow_inside_a_repository_leaves_a_usable_folder() {
+    let repo = tempfile::tempdir().unwrap();
+    std::fs::create_dir(repo.path().join(".git")).unwrap();
+    let data = repo.path().join("cv");
+    let err = vitae_err(&data, &["init", "--name", "Ada Example", "--workflow"]);
+    assert!(
+        err.contains("inside the git repository") && err.contains("`vitae site workflow` adds"),
+        "{err}"
+    );
+    assert!(!data.join(site::workflow::FILE).exists());
+    ok(&data, "check");
+}
+
+#[test]
+fn test_site_workflow_writes_then_updates_it_and_warns_of_private_yml() {
+    let dir = imported();
+    let private = dir.path().join("private.yml");
+    if private.exists() {
+        std::fs::remove_file(&private).unwrap();
+    }
+    let first = ok(dir.path(), "site;workflow");
+    assert!(
+        first.starts_with("Created .github/workflows/vitae-site.yml"),
+        "{first}"
+    );
+    assert!(first.contains("set Source to \"GitHub Actions\"") && first.contains(".github.io"));
+    assert!(!first.contains("list private.yml"), "{first}");
+    std::fs::write(&private, "phone: 555-0100\n").unwrap();
+    let again = ok(dir.path(), "site;workflow;--branch;trunk");
+    assert!(
+        again.starts_with("Updated ") && again.contains("every push to trunk"),
+        "{again}"
+    );
+    assert!(again.contains("list private.yml in .gitignore"), "{again}");
+    let err = vitae_err(dir.path(), &["site", "workflow", "--branch", "a b"]);
+    assert!(err.contains("not a branch name"), "{err}");
+}

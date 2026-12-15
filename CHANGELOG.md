@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `vitae site workflow [--branch BRANCH]` adds
+  `.github/workflows/vitae-site.yml`: on every push to the repository's
+  branch it installs the newest vitae (built once per commit and cached),
+  builds the site without hooks or PDFs (they stay local) and publishes it
+  with GitHub Pages; Pages rights go to the deploy job only. It replaces
+  only a workflow it wrote, refuses a data folder inside another git
+  repository, warns when `private.yml` is not in `.gitignore`, and is
+  CLI-only (no MCP tool writes code that CI runs). `vitae init` asks whether
+  to add it at a terminal; `vitae init --workflow` adds it without asking.
 - `[site] nav_hide` keeps a built-in page but leaves it out of the menu
   (`["projects"]`), and `[site] service_notes = true` publishes service
   roles' notes on the service page (and in `vitae export`, which follows
@@ -165,6 +174,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- `[site] pdfs` defaults to the long CV only; `pdfs = ["long", "short",
+  "resume"]` publishes all three as before.
 - `vitae render` takes only templates (`long`, `short`, `resume`, and your
   own): a piece they share (`cv`, `macros`, a website's `layout`) is
   refused by name, as `render --list` leaves it out.

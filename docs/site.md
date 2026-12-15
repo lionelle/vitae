@@ -195,7 +195,7 @@ template cannot include a file from outside the templates folders.
 | `show` | none | Built-in pages that are off unless named: `cv` (the CV page, with its PDFs) |
 | `nav_hide` | none | Built-in pages built as usual, and in the sitemap, but left out of the menu; a page of yours in their place too. Without effect when `nav` sets the menu. To drop a page altogether, use `hide` |
 | `service_notes` | `false` | Publish service roles' notes (the long CV's details under each role) on the service page, and so in `vitae export` |
-| `pdfs` | `long`, `short`, `resume` | The CVs on the CV page (any template, never with contact details) |
+| `pdfs` | `long` | The CVs on the CV page (`short`, `resume`, any template of yours; never with contact details) |
 | `hide` | none | Built-in pages to leave out (not built, not in the menu or the sitemap): `home`, `research`, `teaching`, `service`, `projects`, `news`. Their data stays: with `projects` hidden, the home page still shows the highlighted projects |
 | `credit` | `true` | "Built with vitae" in the footer, linking to vitae's repository |
 
@@ -290,71 +290,40 @@ run = "vitae site build && cd out/site && git add -A && (git diff --cached --qui
 timeout = 600   # LaTeX builds the PDFs
 ```
 
-**GitHub Actions**, when your data folder is a repository of its own on
-GitHub: each push builds the site and publishes it with GitHub Pages
-(Settings → Pages → Source: GitHub Actions). Pages from a private
-repository needs a paid plan. In a public repository every file is
-public: keep `private.yml` out of it (list it in `.gitignore`; the build
-does not need it), and know that entries kept off the website
-(`site: false`, `cvreview`) are public there too. The build runs with
-`--no-hooks`, so a hook that publishes from your machine does not run in
-CI.
+**GitHub Pages, from GitHub Actions**, when your data folder is a
+repository of its own on GitHub: `vitae site workflow` adds
+`.github/workflows/vitae-site.yml`, which builds the site on every push to
+the branch the repository is on (`main` when it has none yet; `--branch`
+for another) and publishes it. `vitae init` asks whether to add it
+(`vitae init --workflow` adds it without asking). Then, in the repository's
+Settings > Pages, set Source to "GitHub Actions" and re-run the workflow
+from the Actions tab. Every link starts with `/`, so the site must be
+served from a domain's root: name the repository `<you>.github.io`, or set
+a custom domain in Settings > Pages (a `CNAME` in `site/static/` is not
+enough for an Actions deploy).
 
-```yaml
-# .github/workflows/site.yml
-name: Website
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-concurrency:
-  group: pages
-  cancel-in-progress: false
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - name: TeX, for the PDFs
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends texlive-xetex \
-            texlive-latex-recommended texlive-latex-extra latexmk lmodern \
-            fonts-lmodern texlive-fonts-recommended fonts-libertinus
-      - name: vitae
-        run: |
-          rustup update stable --no-self-update
-          cargo install --locked --no-default-features --git https://github.com/you/vitae vitae
-      - run: vitae --data . --no-hooks site build --out _site
-      - run: rm -f _site/.vitae-site
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: _site
-          include-hidden-files: true   # .well-known/
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v5
-```
-
-Point `cargo install` at wherever you install vitae from (without the
-default features it leaves out the MCP server, which CI does not need).
-Without TeX, build with `--no-pdf` (or leave the CV page off), and no PDFs
-are published. The
-Pages upload leaves out hidden files unless told otherwise, hence
-`include-hidden-files` for a `.well-known/` folder, and the build's
-manifest, `.vitae-site`, is removed first.
+- **What it runs:** it installs the newest commit of vitae's repository
+  (built once per commit, runner image and architecture, and cached),
+  builds the site with `--no-hooks`, so a hook that publishes from your
+  machine does not run in CI, and deploys it. vitae's repository must be
+  public for CI to fetch it.
+- **Another branch:** GitHub lets only the default branch deploy to Pages
+  until you allow another under Settings > Environments > github-pages.
+- **PDFs stay local:** it builds with `--no-pdf`, so CI needs no TeX. With
+  the CV page on, the published CV page links no PDFs.
+- **Updates:** running `vitae site workflow` again refreshes the file
+  itself (vitae in CI is always the newest). A workflow of yours at that
+  path is never replaced, and deleting the file's first line makes it
+  yours.
+- **Privacy:** Pages from a private repository needs a paid plan. In a
+  public repository every file is public: keep `private.yml` out of it
+  (list it in `.gitignore`; the build does not need it), and know that
+  entries kept off the website (`site: false`, `cvreview`) are public
+  there too.
+- **Repository root:** the data folder must be the repository's root,
+  since GitHub runs only the root's `.github/workflows/`; vitae refuses to
+  write it into a data folder inside another repository. No MCP tool
+  writes a workflow: it runs code in CI, so only you add one.
 
 ## From an assistant
 

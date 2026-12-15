@@ -95,7 +95,7 @@ pub fn run_with(
     } = context;
     let hooks_on = !cli.no_hooks && !in_hook;
     let event = match &cli.command {
-        Command::Init(args) => return run_init(&store, args, out),
+        Command::Init(args) => return run_init(&store, args, ask, out),
         Command::Check => return run_check(&store, out),
         Command::List(args) => return run_list(&store, args, out),
         Command::Schema(args) => return run_schema(&store, args, out),
@@ -136,6 +136,9 @@ fn run_changing(
         Command::Export(args) => run_export(store, args, out),
         Command::Site(SiteCommand::Build(args)) => run_site_build(store, args, out),
         Command::Site(SiteCommand::Init) => run_site_init(store, out),
+        Command::Site(SiteCommand::Workflow(args)) => {
+            run_site_workflow(store, args.branch.as_deref(), out)
+        }
         Command::Init(_)
         | Command::Check
         | Command::List(_)
@@ -272,7 +275,8 @@ fn run_site_init(store: &Store, out: &mut dyn Write) -> Fired {
     writeln!(
         out,
         "Next: `vitae site serve` previews it at http://{}:{}/ as you edit, \
-         and `vitae site build` writes it to {}/",
+         and `vitae site build` writes it to {}/ (`vitae site workflow` publishes \
+         it with GitHub Pages on every push)",
         site::serve::HOST,
         site::serve::PORT,
         store.settings().map_or_else(
@@ -413,11 +417,76 @@ fn print_changed((verb, place): (&str, &str), changed: &Changed, out: &mut dyn W
 }
 
 /// `vitae init`.
-fn run_init(store: &Store, args: &InitArgs, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
+fn run_init(
+    store: &Store,
+    args: &InitArgs,
+    ask: Option<&mut dyn Ask>,
+    out: &mut dyn Write,
+) -> anyhow::Result<ExitCode> {
     let cv = init::init(store, args.from.as_deref(), args.name.as_deref())?;
     writeln!(out, "Created {}", store.dir().display())?;
     print_overview(&query::overview(&cv), out)?;
+    offer_workflow(store, args.workflow, ask, out)?;
     Ok(ExitCode::SUCCESS)
+}
+
+/// After `vitae init`: adds the Pages workflow when `wanted`, or when asked
+/// at a terminal and the answer is yes. A failure leaves the new folder as
+/// it is, and says so.
+fn offer_workflow(
+    store: &Store,
+    wanted: bool,
+    ask: Option<&mut dyn Ask>,
+    out: &mut dyn Write,
+) -> anyhow::Result<()> {
+    let branch = site::workflow::branch(store);
+    let question = format!(
+        "Publish the website with GitHub Pages on every push to {branch} (adds {})?",
+        site::workflow::FILE
+    );
+    let wanted = match ask {
+        _ if wanted => true,
+        Some(ask) => ask.confirm(&question)?,
+        None => false,
+    };
+    if wanted {
+        run_site_workflow(store, Some(&branch), out).map_err(|err| {
+            anyhow::anyhow!(
+                "{err}\nThe data folder is ready; once that is fixed, `vitae site workflow` adds \
+                 the workflow."
+            )
+        })?;
+    }
+    Ok(())
+}
+
+/// `vitae site workflow`: writes it, and says what else GitHub needs.
+fn run_site_workflow(store: &Store, branch: Option<&str>, out: &mut dyn Write) -> Fired {
+    let branch = branch.map_or_else(|| site::workflow::branch(store), str::to_owned);
+    let done = match site::workflow::install(store, &branch)? {
+        site::workflow::Installed::Created => "Created",
+        site::workflow::Installed::Updated => "Updated",
+        site::workflow::Installed::Unchanged => "Unchanged",
+    };
+    writeln!(
+        out,
+        "{done} {}: every push to {branch} builds the website and publishes it with GitHub \
+         Pages.\nNext: push this folder to GitHub as a repository of its own; in its Settings > \
+         Pages set Source to \"GitHub Actions\", then re-run the workflow from the Actions tab.\n\
+         Every link on the site starts with `/`, so serve it from a domain's root: name the \
+         repository <you>.github.io, or set a custom domain in Settings > Pages.\n\
+         The workflow installs vitae from {}, which must be public.",
+        site::workflow::FILE,
+        site::REPOSITORY
+    )?;
+    if site::workflow::private_unlisted(store) {
+        writeln!(
+            out,
+            "In a public repository every file is public: list private.yml in .gitignore \
+             (the site never needs it)."
+        )?;
+    }
+    Ok(None)
 }
 
 /// `vitae check`: every problem, then a one-line verdict.

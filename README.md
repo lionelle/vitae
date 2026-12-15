@@ -49,7 +49,7 @@ vitae --data samples/resume render resume --contact
 
 | Command | Does |
 |---|---|
-| `vitae init [--from DIR] [--name NAME]` | A new data folder, or a one-time import of a website's `data/*.yml` |
+| `vitae init [--from DIR] [--name NAME] [--workflow]` | A new data folder, or a one-time import of a website's `data/*.yml`; at a terminal it asks whether to add the GitHub Pages workflow |
 | `vitae check` | Every problem in the folder, and whether LaTeX is installed |
 | `vitae list [SECTION] [--since YEAR] [--text Q] [--json]` | Sections and their entries (`query` is the same) |
 | `vitae fmt` | Rewrite the YAML in canonical form, writing missing ids |
@@ -69,6 +69,7 @@ vitae --data samples/resume render resume --contact
 | `vitae site init` | Start a website: a home page introduction, `site/static/`, `site/templates/`, `[site]` |
 | `vitae site serve [--port 8080] [--pdf]` | Preview the website on 127.0.0.1, rebuilt and reloaded as you edit |
 | `vitae site build [--out DIR] [--no-pdf]` | A static website of the CV, with your own pages (see Website) |
+| `vitae site workflow [--branch BRANCH]` | Add a GitHub Actions workflow that publishes the site with GitHub Pages on every push (`vitae init` asks; `--workflow` adds it) |
 | `vitae hooks run [--event change\|render\|export\|site]` | Run the hooks in `vitae.toml` now |
 | `vitae mcp` | Serve the CV to an assistant over MCP (stdio) |
 

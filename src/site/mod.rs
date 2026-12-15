@@ -6,7 +6,8 @@
 //! is; and `site/templates/` replaces any file of the theme. Every page is
 //! made from the public export, never from `private.yml`, and a build that
 //! would publish one of its values fails ([`write`](mod@write)).
-//! [`init`] starts a site, and [`serve`] previews one while you edit.
+//! [`init`] starts a site, [`serve`] previews one while you edit, and
+//! [`workflow`] publishes one with GitHub Pages.
 
 pub mod icons;
 pub mod init;
@@ -16,6 +17,7 @@ mod plan;
 pub mod serve;
 pub mod settings;
 pub mod theme;
+pub mod workflow;
 pub mod write;
 
 use std::collections::BTreeMap;
@@ -36,6 +38,10 @@ use plan::{Body, Planned};
 use settings::{STATIC_DIR, SiteSettings, Social, TEMPLATES_DIR, site_path};
 use theme::{CUSTOM_CSS, SITEMAP, SITEMAP_TEMPLATE, STYLESHEET, STYLESHEET_TEMPLATE};
 use write::{Files, Written};
+
+/// Where vitae lives: the footer's credit links to it, and the Pages
+/// workflow installs vitae from it.
+pub const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 
 /// How to build.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -494,7 +500,7 @@ fn site_view(loaded: &Loaded, data: &Export, year: i32, custom_css: bool) -> Sit
         stylesheet: format!("/{STYLESHEET}"),
         custom_css: custom_css.then(|| format!("/{CUSTOM_CSS}")),
         roles: current_roles(data),
-        repository: env!("CARGO_PKG_REPOSITORY"),
+        repository: REPOSITORY,
         pages: BTreeMap::new(),
     }
 }

@@ -152,7 +152,9 @@ goes through the same validation and fires the same hooks.
   links made safe), `theme.rs` (the built-in pages, the theme's file names,
   and the site's template environment; the theme's files are HTML
   templates in `templates/site/`, listed in `render/html.rs`), `icons.rs`
-  (the footer's built-in SVG icons), `write.rs`
+  (the footer's built-in SVG icons), `workflow.rs` (`vitae site workflow`:
+  the GitHub Pages workflow from `templates/github/vitae-site.yml`, CLI
+  only), `write.rs`
   (static files, the private-value check, the manifest-kept output
   folder), `serve.rs` (`vitae site serve`: builds into
   `out/site-preview`, serves it on 127.0.0.1 with `tiny_http` to this

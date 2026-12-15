@@ -111,6 +111,20 @@ pub enum SiteCommand {
     /// serve it on 127.0.0.1, and build again (reloading the page) whenever
     /// a file of the data folder changes. Ctrl-C stops it.
     Serve(SiteServeArgs),
+    /// Add a GitHub Actions workflow, .github/workflows/vitae-site.yml,
+    /// that builds the site and publishes it with GitHub Pages on every push
+    /// to a branch (the data folder is the repository's root). Running it
+    /// again updates it; a workflow of your own is never replaced.
+    Workflow(SiteWorkflowArgs),
+}
+
+/// `vitae site workflow`.
+#[derive(Debug, Args)]
+pub struct SiteWorkflowArgs {
+    /// The branch whose pushes publish the site (by default the one the
+    /// folder's repository is on, else main).
+    #[arg(long)]
+    pub branch: Option<String>,
 }
 
 /// `vitae site serve`.
@@ -260,6 +274,10 @@ pub struct InitArgs {
     /// The name for an empty profile.
     #[arg(long)]
     pub name: Option<String>,
+    /// Also add the GitHub Pages workflow (`vitae site workflow`), without
+    /// asking; at a terminal, init asks.
+    #[arg(long)]
+    pub workflow: bool,
 }
 
 /// `vitae list` / `vitae query`.

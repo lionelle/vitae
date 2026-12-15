@@ -1,0 +1,81 @@
+# Written by `vitae site workflow`. Delete this line to keep changes of your
+# own; while it is here, running `vitae site workflow` again replaces this file.
+#
+# Builds the website from this data folder (`vitae site build`) and
+# publishes it with GitHub Pages on every push to @BRANCH@. In the
+# repository's Settings > Pages, set Source to "GitHub Actions". The PDFs
+# stay local: the site is built without them. vitae is the newest commit of
+# its repository, built once and cached.
+name: Website
+
+on:
+  push:
+    branches: ['@BRANCH@']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Find the newest vitae
+        id: vitae
+        shell: bash
+        run: |
+          rev=$(git ls-remote @REPOSITORY@ HEAD | cut -f1)
+          if [[ ! $rev =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::cannot read @REPOSITORY@ (vitae's repository must be public)"
+            exit 1
+          fi
+          echo "rev=$rev" >> "$GITHUB_OUTPUT"
+          echo "key=vitae-$ImageOS-$RUNNER_ARCH-$rev" >> "$GITHUB_OUTPUT"
+      - name: Restore vitae, built for that commit
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cargo/bin/vitae
+          key: ${{ steps.vitae.outputs.key }}
+      - name: Install vitae
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          REV: ${{ steps.vitae.outputs.rev }}
+        run: |
+          rustup update stable --no-self-update
+          cargo +stable install --locked --no-default-features --git @REPOSITORY@ --rev "$REV" vitae
+      - name: Keep vitae for the next run
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cargo/bin/vitae
+          key: ${{ steps.vitae.outputs.key }}
+      - name: Build the site
+        run: vitae --data . --no-hooks site build --no-pdf --out _site
+      - name: Leave out vitae's manifest
+        run: rm -f _site/@MANIFEST@
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+          include-hidden-files: true
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
