@@ -386,6 +386,8 @@ fn test_preview_rebuilds_on_a_change_and_keeps_the_last_good_build() {
     assert!(outcome.is_some_and(|built| built.is_ok()));
     assert_eq!(preview.state().build, 2);
     assert!(get(&mut preview, "/news-of-the-lab/").contains("<h1>Fresh</h1>"));
+    let moved = get(&mut preview, "/news-of-the-lab").to_ascii_lowercase();
+    assert!(moved.starts_with("http/1.1 301") && moved.contains("location: /news-of-the-lab/"));
     put(&store, "site/pages/broken.md", "{{ nope.deeper }}\n");
     let outcome = preview.step().unwrap();
     assert!(outcome.is_some_and(|built| built.is_err()));

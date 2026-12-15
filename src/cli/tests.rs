@@ -614,6 +614,61 @@ fn test_site_init_starts_once_then_has_nothing_to_do() {
     assert!(built.starts_with("Built "), "{built}");
 }
 
+/// Output for `vitae site serve` that breaks `file` of the data folder on
+/// its first flush and fails the next, which ends the preview's loop.
+struct Breaking {
+    /// What was printed.
+    out: Vec<u8>,
+    /// The data file the first flush breaks.
+    file: Option<PathBuf>,
+}
+
+impl Write for Breaking {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.out.write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self.file.take() {
+            Some(file) => std::fs::write(file, "name: [\n"),
+            None => Err(std::io::Error::other("output closed")),
+        }
+    }
+}
+
+#[test]
+fn test_site_serve_prints_each_build_until_its_output_closes() {
+    let (dir, store, _loaded) = crate::testing::loaded();
+    let data = dir.path().to_string_lossy().into_owned();
+    let cli = parse(&["--data", &data, "site", "serve", "--port", "0"]);
+    let file = Some(store.path("profile.yml"));
+    let (mut out, mut log) = (
+        Breaking {
+            out: Vec::new(),
+            file,
+        },
+        Vec::new(),
+    );
+    let context = Context {
+        http: &Recorded::default(),
+        ask: None,
+        log: &mut log,
+        in_hook: false,
+    };
+    let err = run_with(&cli, &mut out, context).unwrap_err();
+    assert_eq!(err.to_string(), "output closed");
+    let printed = String::from_utf8(out.out).unwrap();
+    for part in [
+        "files changed, 0 removed)\nServing http://127.0.0.1:",
+        "(built in out/site-preview; Ctrl-C stops)\n",
+        "Build failed (the last good build is still served):\n",
+        "profile.yml",
+    ] {
+        assert!(printed.contains(part), "{part} missing from {printed}");
+    }
+    assert!(printed.starts_with("Built "), "{printed}");
+}
+
 #[cfg(unix)]
 #[test]
 fn test_site_build_fires_site_hooks_only_when_files_change() {
