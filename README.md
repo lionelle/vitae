@@ -434,9 +434,10 @@ name them otherwise to keep every render's file apart.
   short CV, the current projects and the dated stories from the last
   `recent_years`; never to the résumé. A project prints its `status` after
   its role (`lead · archive`), and when its `url` is a web address, that
-  address under its title, without `https://`, since a link on paper is
-  invisible. A shown section goes where `order` puts it, else after service,
-  and `hide` still wins.
+  address at the end of its description (on a line of its own when it has
+  none), without `https://`, since a link on paper is invisible. A shown
+  section goes where `order` puts it, else after service, and `hide` still
+  wins.
 
 ### Styles
 

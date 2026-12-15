@@ -81,8 +81,10 @@ fn escape_url(url: &str) -> String {
 /// and leaves this one short (one longer than a line still overflows). At
 /// a break the glue after the penalty goes with it; unbroken, the two glues
 /// cancel out. The penalty keeps an address that fits where it is, unless
-/// that line would be very loose.
-const BREAK_BEFORE_ADDRESS: &str = r"\hskip0pt plus 1fil\penalty100\hskip0pt plus -1fil\relax";
+/// that line would be very loose. `cv.tex.j2` writes the same glue before
+/// a project's address at the end of its description.
+pub(super) const BREAK_BEFORE_ADDRESS: &str =
+    r"\hskip0pt plus 1fil\penalty100\hskip0pt plus -1fil\relax";
 
 /// One span as TeX. Awards use `\award{…}`, which every template defines. A
 /// link that shows its own address (a citation's DOI or URL) gets

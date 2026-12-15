@@ -123,7 +123,8 @@ fn test_to_source_links_user_defined_entries_in_every_layout() {
 #[test]
 fn test_to_source_prints_projects_when_shown() {
     let (_dir, store, mut loaded) = crate::testing::loaded();
-    let yaml = "- title: Q & A Tool\n  description: 50% faster.\n  url: https://example.org/q?a=1&b=2\n  role: lead\n  status: archived\n  start: 2021\n";
+    let yaml = "- title: Q & A Tool\n  description: 50% faster.\n  url: https://example.org/q?a=1&b=2\n  role: lead\n  status: archived\n  start: 2021\n\
+                - title: Bare\n  url: https://example.org/b/\n";
     loaded.cv.projects = serde_norway::from_str(yaml).unwrap();
     let tex = to_source(&store, &loaded, &options("long", false)).unwrap();
     assert!(!tex.contains(r"\section{Projects}"), "left out by default");
@@ -134,20 +135,28 @@ fn test_to_source_prints_projects_when_shown() {
         tex.contains(r"\section{Projects}") && tex.contains(expected),
         "{tex}"
     );
-    assert!(tex.contains(r"{\small 50\% faster.\par}"));
-    let address = r"{\small \href{https://example.org/q?a=1\&b=2}{example.org/q?a=1\&b=2}\par}";
-    let at = |part: &str| tex.find(part);
+    let address = [
+        r"{\small 50\% faster. ",
+        super::tex::BREAK_BEFORE_ADDRESS,
+        r"\href{https://example.org/q?a=1\&b=2}{example.org/q?a=1\&b=2}\par}",
+    ]
+    .concat();
     assert!(
-        at(expected) < at(address) && at(address) < at(r"50\% faster"),
-        "the address under the title, before the description: {tex}"
+        tex.contains(&address),
+        "the address ends the description: {tex}"
     );
+    let alone = r"{\small \href{https://example.org/b/}{example.org/b}\par}";
+    assert!(tex.contains(alone), "a line of its own without one: {tex}");
+    let printed = tex.matches(r"}{example.org/q?a=1\&b=2}").count();
+    assert_eq!(printed, 1, "printed once: {tex}");
 }
 
 #[test]
-fn test_to_source_html_prints_a_project_s_address_escaped_under_its_title() {
+fn test_to_source_html_prints_a_project_s_address_escaped_after_its_description() {
     let (_dir, store, mut loaded) = crate::testing::loaded();
     loaded.cv.projects = serde_norway::from_str(
-        "- title: Q\n  description: Does it.\n  url: https://example.org/q?a=1&b=2\n- title: Here\n  url: /here/\n",
+        "- title: Q\n  description: Does it.\n  url: https://example.org/q?a=1&b=2\n- title: Here\n  url: /here/\n\
+         - title: Bare\n  url: https://example.org/b/\n",
     )
     .unwrap();
     loaded.settings.cv.show = vec!["projects".into()];
@@ -157,12 +166,15 @@ fn test_to_source_html_prints_a_project_s_address_escaped_under_its_title() {
             .unwrap_or_else(|| panic!("{part} missing: {html}"))
     };
     let title = r#"<strong><a href="https://example.org/q?a=1&amp;b=2">Q</a></strong>"#;
-    let address = r#"<p class="details"><a href="https://example.org/q?a=1&amp;b=2">example.org/q?a=1&amp;b=2</a></p>"#;
-    let description = r#"<p class="details">Does it.</p>"#;
+    let described = r#"<p class="details">Does it. <a href="https://example.org/q?a=1&amp;b=2">example.org/q?a=1&amp;b=2</a></p>"#;
+    assert!(at(title) < at(described), "{html}");
+    let alone = r#"<p class="details"><a href="https://example.org/b/">example.org/b</a></p>"#;
     assert!(
-        at(title) < at(address) && at(address) < at(description),
-        "{html}"
+        html.contains(alone),
+        "a line of its own without one: {html}"
     );
+    let printed = html.matches(">example.org/q?a=1&amp;b=2</a>").count();
+    assert_eq!(printed, 1, "printed once: {html}");
     assert!(
         !html.contains(r#"<p class="details"><a href="/here/">"#),
         "a site path prints no address: {html}"
@@ -181,15 +193,18 @@ fn test_to_source_md_escapes_a_project_s_address() {
 }
 
 #[test]
-fn test_to_source_md_prints_a_project_s_address_under_its_title() {
+fn test_to_source_md_prints_a_project_s_address_after_its_description() {
     let (_dir, store, mut loaded) = crate::testing::loaded();
     loaded.cv.projects = serde_norway::from_str(
-        "- title: Tool\n  description: Does it.\n  url: https://example.org/t/\n  role: lead\n- title: Here\n  url: /here/\n",
+        "- title: Tool\n  description: Does it.\n  url: https://example.org/t/\n  role: lead\n- title: Here\n  url: /here/\n\
+         - title: Bare\n  url: https://example.org/b/\n",
     )
     .unwrap();
     loaded.settings.cv.show = vec!["projects".into()];
     let md = to_source(&store, &loaded, &md_options("long", false)).unwrap();
-    let expected = "- **[Tool](https://example.org/t/)**, lead\n    - [example.org/t](https://example.org/t/)\n    - Does it.\n- **Here**\n";
+    let expected = "- **[Tool](https://example.org/t/)**, lead\n    - Does it. [example.org/t](https://example.org/t/)\n\
+                    - **Here**\n\
+                    - **[Bare](https://example.org/b/)**\n    - [example.org/b](https://example.org/b/)\n";
     assert!(md.contains(expected), "{md}");
 }
 
@@ -274,8 +289,7 @@ fn test_to_source_html_shows_each_section_kind() {
     for part in [
         r#"<a href="https://example.org/tv/">On TV</a><span class="place">Weekly (profile)</span>"#,
         r#"<strong><a href="https://example.org/t/">Tool</a></strong><span class="place">lead</span>"#,
-        r#"<p class="details"><a href="https://example.org/t/">example.org/t</a></p>"#,
-        r#"<p class="details">Does it.</p>"#,
+        r#"<p class="details">Does it. <a href="https://example.org/t/">example.org/t</a></p>"#,
         "<h3>Example University</h3>",
         r#"<p class="note">My role does not include primary advising.</p>"#,
         r#"<div class="when">2021 – Current</div>"#,

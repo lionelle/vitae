@@ -106,10 +106,13 @@
 {% elif s.kind == "projects" %}
 {% for r in s.items %}
 {{ entry({"title": r.title, "url": r.url, "label": r.label, "when": r.when, "details": []}, strong=true) -}}
-{% if r.address %}
+{% for line in r.details %}
+{% set tail = linked(r.address.label, r.address.url) if loop.last and r.address else "" %}
+    - {{ line }}{{ " " if tail else "" }}{{ tail }}
+{% endfor %}
+{% if r.address and not r.details %}
     - {{ linked(r.address.label, r.address.url) }}
 {% endif %}
-{{ details(r.details) -}}
 {% endfor %}
 {% elif s.kind == "service" %}
 {% for g in s.groups %}

@@ -648,6 +648,20 @@ fn papers() -> String {
     })
 }
 
+/// Projects whose descriptions grow two words each time, so the printed
+/// addresses that end them land all along a line.
+fn projects() -> String {
+    (1..=24).fold(String::new(), |mut out, i| {
+        let words = " and more".repeat(i);
+        writeln!(
+            out,
+            "- title: P{i}\n  description: Does it{words}.\n  url: https://code.example.com/project{i:02}/"
+        )
+        .unwrap();
+        out
+    })
+}
+
 #[test]
 #[ignore = "needs latexmk and xelatex"]
 fn test_printed_addresses_never_run_into_the_margin() {
@@ -655,12 +669,16 @@ fn test_printed_addresses_never_run_into_the_margin() {
     let data = dir.path().join("cv");
     vitae(&data, &["init", "--name", "Ada Example"]);
     save(&data, "publications.bib", &papers());
+    save(&data, "projects.yml", &projects());
+    save(&data, "vitae.toml", "[cv]\nshow = [\"projects\"]\n");
     let out = dir.path().join("tex");
     let at = out.to_str().unwrap();
     vitae(&data, &["render", "long", "--tex-only", "--out", at]);
     let tex = std::fs::read_to_string(out.join("ada-example-long.tex")).unwrap();
     let addresses = tex.matches(r"plus -1fil\relax\href{https://doi.org/10.5555/");
     assert_eq!(addresses.count(), 24, "every paper prints its DOI");
+    let shown = tex.matches(r"plus -1fil\relax\href{https://code.example.com/project");
+    assert_eq!(shown.count(), 24, "every project prints its address");
     latexmk(&out, "ada-example-long.tex");
     let log = std::fs::read_to_string(out.join("ada-example-long.log")).unwrap();
     let overfull: Vec<&str> = log

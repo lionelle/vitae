@@ -154,12 +154,12 @@
 ((* elif s.kind == "projects" *))
 ((* for p in s.items *))
 ((( dated_entry(p) )))
-((* if p.address *))
-{\small ((( linked(p.address.label, p.address.url) )))\par}\nobreak
-((* endif *))
 ((* for line in p.details *))
-{\small ((( line )))\par}
+{\small ((( line )))((* if loop.last and p.address *)) \hskip0pt plus 1fil\penalty100\hskip0pt plus -1fil\relax((( linked(p.address.label, p.address.url) )))((* endif *))\par}
 ((* endfor *))
+((* if p.address and not p.details *))
+{\small ((( linked(p.address.label, p.address.url) )))\par}
+((* endif *))
 \vspace{0.3em}
 ((* endfor *))
 ((* elif s.kind == "news" *))

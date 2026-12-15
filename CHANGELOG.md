@@ -211,9 +211,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- A project on a CV prints its web address under its title, without the
-  scheme or a trailing slash (`github.com/a/q`), linked as the title is: a
-  link on paper is invisible. A project at a path on the website prints
+- A project on a CV prints its web address at the end of its description
+  (on a line of its own when it has none), without the scheme or a
+  trailing slash (`github.com/a/q`), linked as the title is: a link on
+  paper is invisible. A project at a path on the website prints
   no address (the HTML CV still links its title there).
 - The website's projects page lists the projects (title, description and
   links, then role, status and years) instead of showing them as cards;

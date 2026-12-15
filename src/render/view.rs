@@ -267,8 +267,9 @@ pub struct Row {
     pub url: Option<String>,
 }
 
-/// A project's row, and its home printed under the title: a link on paper
-/// is invisible, so the address shows as well as linking the title.
+/// A project's row, and its home printed at the end of its description (on
+/// a line of its own without one): a link on paper is invisible, so the
+/// address shows as well as linking the title.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct ProjectRow {
     /// Its title, role (`label`), dates, description (`details`) and `url`,
