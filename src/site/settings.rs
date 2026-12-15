@@ -83,8 +83,9 @@ pub struct Social {
     pub name: String,
     /// Where it goes: a web address.
     pub url: String,
-    /// An icon the theme knows (`github`, `scholar`, `linkedin`, `orcid`,
-    /// `mastodon`, `email`); the name shows when there is none.
+    /// An icon's name (`github`), for a theme that draws icons; the built-in
+    /// theme writes the link's name (replace its `partials/social.html.j2`
+    /// to draw them).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
 }

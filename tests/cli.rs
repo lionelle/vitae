@@ -160,6 +160,32 @@ fn test_main_render_writes_a_web_page() {
 }
 
 #[test]
+fn test_main_site_builds_the_academic_sample() {
+    let out = tempfile::tempdir().unwrap();
+    let site = out.path().join("site");
+    let academic = common::project("samples/academic");
+    let args = ["site", "build", "--no-pdf", "--out", site.to_str().unwrap()];
+    let printed = String::from_utf8(common::succeed(&academic, &args).stdout).unwrap();
+    assert!(printed.starts_with("Built 10 pages"), "{printed}");
+    let home = std::fs::read_to_string(site.join("index.html")).unwrap();
+    for part in [
+        r#"<img class="portrait" src="/images/maya.svg""#,
+        r#"<li><a href="/lab/">The Lab</a></li>"#,
+        "I study how people learn to program",
+        r#"<link rel="canonical" href="https://maya-okafor.example.org/">"#,
+    ] {
+        assert!(home.contains(part), "{part} missing from the home page");
+    }
+    let lab = std::fs::read_to_string(site.join("lab/index.html")).unwrap();
+    assert!(lab.contains(r#"<div class="cards">"#) && site.join("images/maya.svg").exists());
+    assert!(
+        std::fs::read_to_string(site.join("sitemap.xml"))
+            .unwrap()
+            .contains("/lab/")
+    );
+}
+
+#[test]
 fn test_main_render_rejects_unknown_choices_and_says_why() {
     let dir = common::new_folder();
     let color = |pair| vec!["render", "long", "--format", "tex", "--color", pair];

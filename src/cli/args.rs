@@ -100,6 +100,10 @@ pub struct ExportArgs {
 /// `vitae site …`.
 #[derive(Debug, Subcommand)]
 pub enum SiteCommand {
+    /// Start a website: the home page's introduction (site/pages/index.md),
+    /// site/static/ and site/templates/, and `[site]` in vitae.toml; never
+    /// replaces a file.
+    Init,
     /// Build the website into `[site] out` (default `out/site`): the
     /// built-in pages, the pages in site/pages/, site/static/, and the PDFs.
     Build(SiteBuildArgs),

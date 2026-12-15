@@ -599,6 +599,21 @@ fn hook_log(dir: &std::path::Path) -> Vec<String> {
     text.lines().map(str::to_owned).collect()
 }
 
+#[test]
+fn test_site_init_starts_once_then_has_nothing_to_do() {
+    let dir = imported();
+    let first = ok(dir.path(), "site;init");
+    assert!(first.contains("Created site/pages/index.md\n"), "{first}");
+    assert!(
+        !first.contains("vitae.toml"),
+        "vitae init wrote [site] already: {first}"
+    );
+    let again = ok(dir.path(), "site;init");
+    assert!(again.starts_with("Nothing to start"), "{again}");
+    let built = ok(dir.path(), "site;build;--no-pdf");
+    assert!(built.starts_with("Built "), "{built}");
+}
+
 #[cfg(unix)]
 #[test]
 fn test_site_build_fires_site_hooks_only_when_files_change() {

@@ -7,6 +7,7 @@
 //! made from the public export, never from `private.yml`, and a build that
 //! would publish one of its values fails ([`write`](mod@write)).
 
+pub mod init;
 pub mod markdown;
 pub mod pages;
 mod plan;
@@ -313,7 +314,11 @@ fn person_jsonld(site: &SiteView, data: &Export) -> String {
     let roles: Vec<_> = current.filter_map(|p| p.site_role.as_ref()).collect();
     let organization = |name: &str, kind: &str| serde_json::json!({"@type": kind, "name": name});
     let mut same_as: Vec<String> = site.social.iter().map(|s| s.url.clone()).collect();
-    same_as.extend(data.profile.orcid_url());
+    same_as.extend(
+        data.profile
+            .orcid_url()
+            .filter(|orcid| !same_as.contains(orcid)),
+    );
     let person = serde_json::json!({
         "@context": "https://schema.org",
         "@type": "Person",

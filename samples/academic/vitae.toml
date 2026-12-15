@@ -7,3 +7,18 @@
 # so the long CV lists every project and story, and the short CV the
 # current projects and the recent stories.
 show = ["projects", "news"]
+
+[site]
+# The sample's website: `vitae --data samples/academic site build`.
+title = "Maya Okafor"
+url = "https://maya-okafor.example.org"
+description = "Maya Okafor studies how novice programmers learn, and builds the tools that help them."
+photo = "/images/maya.svg"
+
+[[site.social]]
+name = "Code"
+url = "https://code.example.com/maya-okafor"
+
+[[site.social]]
+name = "Scholar"
+url = "https://scholar.example.org/maya-okafor"

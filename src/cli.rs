@@ -134,6 +134,7 @@ fn run_changing(
         Command::Pubs(command) => run_pubs(store, command, http, ask, out),
         Command::Export(args) => run_export(store, args, out),
         Command::Site(SiteCommand::Build(args)) => run_site_build(store, args, out),
+        Command::Site(SiteCommand::Init) => run_site_init(store, out),
         Command::Init(_)
         | Command::Check
         | Command::List(_)
@@ -212,6 +213,29 @@ fn run_export(store: &Store, args: &ExportArgs, out: &mut dyn Write) -> Fired {
     }
     writeln!(out, "Wrote {}", path.display())?;
     Ok(Some(Event::wrote(HookEvent::Export, path)))
+}
+
+/// `vitae site init`.
+fn run_site_init(store: &Store, out: &mut dyn Write) -> Fired {
+    let made = site::init::init(store)?;
+    if made.is_empty() {
+        writeln!(
+            out,
+            "Nothing to start: the home page, site/static/, site/templates/ and [site] are there"
+        )?;
+    }
+    for item in made {
+        writeln!(out, "Created {item}")?;
+    }
+    writeln!(
+        out,
+        "Next: `vitae site build` writes the site to {}/",
+        store.settings().map_or_else(
+            |_| site::settings::OUT.to_owned(),
+            |settings| settings.site.out
+        )
+    )?;
+    Ok(None)
 }
 
 /// `vitae site build`.

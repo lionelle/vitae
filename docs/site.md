@@ -1,0 +1,262 @@
+# Websites with vitae
+
+`vitae site build` turns your data folder into a static website: your CV's
+facts, your own pages, and your PDFs, in one place you can upload anywhere
+that serves files. This guide covers everything a site can do. The
+[README](../README.md#website) has the short version.
+
+## Quick start
+
+```bash
+vitae site init        # site/pages/index.md, site/static/, site/templates/, [site]
+vitae site build       # writes the site to <data>/out/site/
+```
+
+`samples/academic/site/` is a complete example:
+`vitae --data samples/academic site build --no-pdf --out /tmp/maya`.
+
+Every link on the site starts with `/`, so serve it from the root of a
+domain (`https://ada.example.org/`), not from a subfolder.
+
+## What a site has
+
+The built-in theme makes a page for each part of your CV that has
+something in it:
+
+| Page | Address | Shows |
+|---|---|---|
+| home | `/` | Your photo, current roles (positions with `site_role`), interests, your `index.md` as an introduction, highlighted projects, the three latest papers and news stories |
+| research | `/research/` | Publications, newest first, then talks |
+| teaching | `/teaching/` | Every course on the website, as the catalogue lists it |
+| service | `/service/` | Roles by where they are held |
+| projects | `/projects/` | Every project on the website, as cards |
+| news | `/news/` | Every story |
+| cv | `/cv/` | The PDFs `[site] pdfs` names, and the long CV as a web page |
+
+A not-found page (`/404.html`, where GitHub Pages and most hosts look) is
+written too. The home page describes you for search engines (schema.org
+`Person`), and with `[site] url` set, pages carry canonical links and the
+build writes `sitemap.xml`. Add `robots.txt` to `site/static/` if you want one.
+
+## Your pages
+
+Each file in `site/pages/` is a page, Markdown (`.md`) or HTML (`.html`):
+
+| File | Address |
+|---|---|
+| `index.md` | `/`: the home page's introduction |
+| `research.md` | `/research/`, in place of the built-in page |
+| `lab.md` | `/lab/` |
+| `talks/2026.md` | `/talks/2026/` |
+| `talks/index.md` | `/talks/` |
+| `404.md` | `/404.html`, in place of the built-in one |
+
+Hidden files and folders (a `.drafts/` folder) are skipped. Two pages at one
+address are an error that names both.
+
+### Front matter
+
+A page may start with YAML between `---` lines:
+
+```markdown
+---
+title: The Lab
+description: The Computing Education Research Lab.
+nav: 3
+layout: layout
+permalink: /lab/
+---
+# The Lab
+```
+
+- `title`: the menu label, and the browser tab's (`Title | Site`; the page
+  at `/` always shows the site's title). A page in place of a built-in one
+  keeps that page's title unless it sets its own.
+- `description`: for search engines and link previews.
+- `nav`: its place in the menu (the built-in pages are 1 to 7, home first;
+  a page with the same number goes after the built-in one). A page in place
+  of a built-in one keeps its place. A page without one is not in the menu.
+  `[site] nav`, when set, is the whole menu instead.
+- `layout`: the template it goes in: `layout` by default, and for the page
+  in place of a built-in one, that page's layout. So the page at `/`
+  (`index.md`) goes in `home`, under your photo; `layout: layout` gives a
+  plain page there instead.
+- `permalink`: where it is served instead (`/about/`, or `/404.html`).
+  Each part is a plain name: letters, digits, `-`, `_` and `.`, never
+  starting with `.`.
+
+### Showing your data
+
+A page is a template before it is Markdown, so it can print anything from
+your data with `{{ … }}` and `{% … %}`. Every value is HTML-escaped.
+
+```markdown
+{% if data.profile.interests %}
+I work on {{ data.profile.interests | join(", ") }}.
+{% endif %}
+
+{% from "partials/lists.html.j2" import publication_list %}
+{{ publication_list(data.publications) }}
+```
+
+The lists in `partials/lists.html.j2` are the ones the built-in pages show:
+
+| Macro | Takes |
+|---|---|
+| `publication_list(pubs, numbered=true)` | `data.publications`, or a slice (`data.publications[:5]`) |
+| `talk_list(talks)` | `data.presentations.talks` |
+| `news_list(items)` | `data.news` |
+| `course_list(courses)` | `data.teaching` |
+| `service_list(groups)` | `data.service` |
+| `project_cards(projects)` | `data.projects`, or a filtered list (`data.projects \| selectattr("highlight") \| list`) |
+
+Each prints one block of HTML with no blank line in it, so a Markdown page
+keeps it whole.
+
+A field that is empty is left out of the data, and printing or looping over
+a missing field is an error that names the page, so test an optional one
+first: `{% if data.profile.headline %}…{% endif %}`.
+
+A Markdown page may hold HTML of its own, since your pages are trusted, and
+that HTML is left as you wrote it. Its Markdown links and images must be web
+or mail addresses, paths on the site or relative addresses: a `javascript:`
+link, which a value printed into the page could otherwise make, keeps its
+text and loses its link.
+
+### What templates see
+
+| Name | What it is |
+|---|---|
+| `data` | The public data, as `vitae export` writes it (`vitae schema export` describes it): `data.profile`, `data.employment`, `data.publications` (each with `citation`, styled text), `data.projects`, `data.news`, and so on |
+| `site` | `title`, `name`, `full_name`, `url`, `description`, `photo`, `photo_url`, `social`, `credit`, `self_names`, `year`, `generator`, `pages` (the built-in pages there are, by name: `site.pages.research`), `doi_url`, `stylesheet`, `custom_css` |
+| `page` | `title`, `description`, `url`, and in a layout `content` (the page's body as HTML) |
+| `nav` | The menu, each item with `label`, `url` and `current` |
+| `pdfs` | The PDFs on the CV page, each with `label` and `url` |
+| `cv` | The long CV as the CV page shows it (`{% with doc = cv %}{% include "cv-sections.html.j2" %}{% endwith %}`) |
+| `jsonld` | On the home page only: the schema.org description of you, ready for a `<script type="application/ld+json">` |
+
+`site.css.j2` sees only `style` (your `[style]`, with its `colors`), and
+`sitemap.xml.j2` sees `site` and `urls` (every page's address but the
+not-found one's).
+
+Filters and functions: `| date` (`2025-07` to `July 2025`), `| year`,
+`span(start, end)` (`2019 – Current`), `| url` (a safe link target or
+nothing), `| rich` (styled text such as a citation, as HTML).
+
+## Static files
+
+Everything in `site/static/` is copied into the site as it is: images, a
+`CNAME`, downloads. `site/static/css/custom.css` is linked on every page
+after the theme's stylesheet, so a few rules there restyle the site without
+touching the theme. Hidden files are skipped except `.well-known/` and
+`.nojekyll`. A static file where the theme writes a page is an error.
+
+## Changing the theme
+
+A file in `site/templates/` replaces the theme's file of the same name; one
+in the data folder's `templates/` does too, after it. The theme's files:
+
+| File | What it is |
+|---|---|
+| `layout.html.j2` | Every page: head, header with the menu, footer |
+| `home.html.j2` | The home page (it extends `layout`) |
+| `site.css.j2` | The stylesheet, in your `[style]` colours |
+| `sitemap.xml.j2` | The sitemap |
+| `pages/research.html.j2` … `pages/cv.html.j2`, `pages/404.html.j2` | Each built-in page's body |
+| `partials/lists.html.j2` | The lists |
+| `partials/project.html.j2` | A project's card |
+| `partials/social.html.j2` | One footer link (replace it to draw icons) |
+| `cv-sections.html.j2`, `macros.html.j2` | The CV page's sections, shared with `vitae render --format html` |
+
+Templates use Jinja's syntax (`{{ value }}`, `{% if %}`, `{# note #}`), which
+reads almost exactly like Nunjucks. Every value prints HTML-escaped, even
+inside `{% autoescape false %}`; `safe` and `tojson` are not there; and a
+template cannot include a file from outside the templates folders.
+
+## Settings
+
+`[site]` in `vitae.toml`:
+
+| Key | Default | What it does |
+|---|---|---|
+| `title` | your name | The header and browser tab |
+| `url` | none | The site's address: canonical links, the sitemap, link previews |
+| `description` | none | A sentence for search engines |
+| `photo` | none | A path on the site (`/images/me.jpg`, from `site/static/`) or a web address |
+| `nav` | the pages there are | The menu: `[[site.nav]]` tables, each a `label` and a `url` |
+| `social` | none | Footer links: `[[site.social]]` tables, each a `name`, a `url` and an optional `icon` (the built-in theme writes the name; replace `partials/social.html.j2` to draw icons) |
+| `out` | `out/site` | Where the site is built, inside the data folder |
+| `pdfs` | `long`, `short`, `resume` | The CVs on the CV page (any template, never with contact details) |
+| `hide` | none | Built-in pages to leave out: `home`, `research`, `teaching`, `service`, `projects`, `news`, `cv` |
+| `credit` | `true` | "Built with vitae" in the footer |
+
+The colours are your `[style]` palette and `[style.colors]`, so the site
+matches your PDFs. `vitae check` checks `[site]` like the rest.
+
+## What stays private
+
+The site is made from what `vitae export` would publish: nothing marked
+`site: false` (courses, service roles, projects, user-defined sections), no
+publication still to review, no service role's notes, and never
+`private.yml`. The PDFs on the site leave out the same. If a page would
+publish a value of `private.yml` that the export does not already hold
+(ignoring case, HTML escapes and typographic quotes), the build fails and
+writes nothing.
+
+## The output folder
+
+The folder is kept by a manifest, `.vitae-site`, listing what the build
+wrote. A build replaces and removes only those files:
+
+- it will not build into a folder holding files it did not write (hidden
+  ones, such as `.git`, aside);
+- it will not write a new page over a file of yours;
+- it never writes or removes through a symbolic link or a hidden name (but
+  `.well-known/` and `.nojekyll`).
+
+A folder vitae has built into before holds its manifest, and later builds
+need nothing more. The first build wants an empty folder (hidden files
+aside), so to build into a clone of the repository your host publishes,
+start from an empty repository, or move its files (a `README`, a `CNAME`)
+into `site/static/` so the build writes them. GitHub Pages also wants
+`site/static/.nojekyll`.
+
+The same data builds the same files, PDFs included: each PDF is dated by
+the newest of your data files, `vitae.toml` and templates. A rebuild with
+nothing new changes nothing and fires no hook. A fresh clone, or an edit to
+`vitae.toml`, re-dates the PDFs.
+
+## Publishing
+
+`vitae site build` fires the `site` hook event when it changed a file, with
+`VITAE_FILE` set to the folder it wrote. Some ways to publish:
+
+**A GitHub Pages repository** checked out as the output folder:
+
+```toml
+[site]
+out = "out/site"      # a clone of github.com/you/you.github.io
+
+[[hooks]]
+on = ["site"]
+run = "cd \"$VITAE_FILE\" && git add -A && git commit -qm 'Update site' && git push -q"
+```
+
+**Any server** you can reach with `rsync`:
+
+```toml
+[[hooks]]
+on = ["site"]
+run = "rsync -a --delete --exclude .vitae-site \"$VITAE_FILE\"/ you@host:/var/www/site/"
+```
+
+**Rebuild and publish after every change** to your data. A build that a
+hook starts fires no hooks of its own (hooks never fire inside a hook), so
+one hook does both:
+
+```toml
+[[hooks]]
+on = ["change"]
+run = "vitae site build && cd out/site && git add -A && (git diff --cached --quiet || git commit -qm 'Update site') && git push -q"
+timeout = 600   # LaTeX builds the PDFs
+```

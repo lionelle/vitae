@@ -152,6 +152,17 @@ fn read_user_config(path: &Path) -> Result<Option<UserConfig>> {
         .map_err(|err| Error::format(path, err))
 }
 
+/// The table `header` (`[site]`) of [`SETTINGS_TEMPLATE`], from its header
+/// to the next table's: the commented settings `vitae site init` adds to a
+/// `vitae.toml` written before that table was.
+#[must_use]
+pub fn settings_block(header: &str) -> Option<&'static str> {
+    let start = SETTINGS_TEMPLATE.find(&format!("\n{header}\n"))? + 1;
+    let rest = SETTINGS_TEMPLATE.get(start..)?;
+    let end = rest.get(1..)?.find("\n[").map_or(rest.len(), |at| at + 2);
+    Some(rest.get(..end)?.trim_end())
+}
+
 /// The first data folder given, in priority order, with `~` expanded. The
 /// user config is only read when neither `--data` nor `$VITAE_DIR` is set,
 /// so a broken config cannot get in the way of an explicit folder.
@@ -503,6 +514,17 @@ mod tests {
         let style = settings.style.resolve();
         assert_eq!(style.look, crate::style::Look::Fancy);
         assert_eq!(style.colors, crate::style::Palette::Harbor.colors());
+    }
+
+    #[test]
+    fn test_settings_block_is_one_table_or_none() {
+        let site = settings_block("[site]").unwrap();
+        assert!(
+            site.starts_with("[site]\n#") && site.ends_with("github.com/ada\""),
+            "{site}"
+        );
+        assert!(!site.contains("[openalex]"));
+        assert_eq!(settings_block("[nothing]"), None);
     }
 
     #[test]

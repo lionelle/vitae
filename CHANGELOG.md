@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `vitae site init` starts a website without replacing anything: a home
+  page introduction in `site/pages/index.md`, `site/static/`,
+  `site/templates/`, and the commented `[site]` block in a `vitae.toml`
+  that has none. `docs/site.md` is the guide; `samples/academic` has a site
+  with an introduction, a page of its own and a photo.
 - `vitae site build`: a static website of the CV, from the same data and in
   the `[style]` colours: home (photo, roles, interests, highlighted
   projects, latest papers and news), research, teaching, service, projects,

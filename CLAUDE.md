@@ -144,7 +144,8 @@ goes through the same validation and fires the same hooks.
   after its time limit.
 - `src/site/` — `vitae site build`: `mod.rs` (`render_site` renders every
   file in memory and checks for private values; `build` writes it),
-  `plan.rs` (which pages, built-in or the user's, and the menu),
+  `plan.rs` (which pages, built-in or the user's, and the menu), `init.rs`
+  (`vitae site init`: start a site, replacing nothing),
   `settings.rs` (`[site]`, its folder names), `pages.rs` (the user's
   `site/pages/`: front matter, addresses), `markdown.rs` (pulldown-cmark,
   links made safe), `theme.rs` (the built-in pages, the theme's file names,

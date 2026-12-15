@@ -66,6 +66,7 @@ vitae --data samples/resume render resume --contact
 | `vitae pubs import [--openalex ID] [--since YEAR] [--select] [--dry-run]` | Import your works from OpenAlex into `publications.bib` |
 | `vitae pubs sync` | The same, asking nothing: every new work |
 | `vitae export [--to PATH]` | The public JSON snapshot for a website (`vitae schema export` describes it) |
+| `vitae site init` | Start a website: a home page introduction, `site/static/`, `site/templates/`, `[site]` |
 | `vitae site build [--out DIR] [--no-pdf]` | A static website of the CV, with your own pages (see Website) |
 | `vitae hooks run [--event change\|render\|export\|site]` | Run the hooks in `vitae.toml` now |
 | `vitae mcp` | Serve the CV to an assistant over MCP (stdio) |
@@ -130,6 +131,9 @@ address.
 
 ## Website
 
+`vitae site init` starts one (a home page introduction in
+`site/pages/index.md`, `site/static/`, `site/templates/`, and `[site]` in
+`vitae.toml`), and
 `vitae site build` makes a static website of your CV in `<data>/out/site/`
 (`[site] out` or `--out` elsewhere): a home page with your photo, current
 roles and interests, highlighted projects and the latest papers and news;
@@ -156,6 +160,10 @@ It stays yours to shape:
   menu, footer links, the PDFs on the CV page, built-in pages to hide, and
   `credit = false` to drop "Built with vitae" from the footer. The colours
   are your `[style]` palette, so the site matches the PDFs.
+
+[docs/site.md](docs/site.md) covers it all: pages and front matter, the
+lists a page can show, what templates see, changing the theme, the
+settings, and ways to publish. `samples/academic/site/` is an example.
 
 With `[site] url` set, pages carry canonical links and the build writes a
 `sitemap.xml`; the home page describes you for search engines (schema.org
