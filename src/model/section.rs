@@ -109,6 +109,22 @@ impl Section {
         names.iter().filter_map(|name| Self::parse(name, cv).ok())
     }
 
+    /// The sections `names` give in `cv` (blank names skipped), each once,
+    /// in the order of [`Section::all`]: for a render that keeps only some.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Usage`] when a name is no section of `cv`.
+    pub fn parse_all(names: &[String], cv: &Cv) -> Result<Vec<Self>> {
+        let asked = names
+            .iter()
+            .filter(|name| !name.trim().is_empty())
+            .map(|name| Self::parse(name, cv))
+            .collect::<Result<Vec<Self>>>()?;
+        let all = Self::all(cv);
+        Ok(all.into_iter().filter(|s| asked.contains(s)).collect())
+    }
+
     /// Whether `name` is taken by a built-in section or alias, the singular
     /// of one, or [`SEMESTER`].
     #[must_use]
@@ -340,5 +356,22 @@ mod tests {
         let cv = Cv::default();
         assert_eq!(cv.views(&Section::Custom("gone".into())), []);
         assert_eq!(cv.views(&Section::Teaching), []);
+    }
+
+    #[test]
+    fn test_parse_all_keeps_the_cv_order_once_and_skips_blank_names() {
+        let cv = cv_with_skills();
+        let names = ["skills", "talks", " ", "publication", "presentations", ""].map(String::from);
+        let found = Section::parse_all(&names, &cv).unwrap();
+        let expected = [
+            Section::Publications,
+            Section::Presentations,
+            Section::Custom("skills".into()),
+        ];
+        assert_eq!(found, expected);
+        assert_eq!(Section::parse_all(&[], &cv).unwrap(), []);
+        let bad = ["talks", "hobbies"].map(String::from);
+        let err = Section::parse_all(&bad, &cv).unwrap_err();
+        assert!(err.to_string().contains("no section `hobbies`"), "{err}");
     }
 }

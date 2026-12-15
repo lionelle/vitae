@@ -6,7 +6,7 @@ use serde::Serialize;
 
 use crate::cite::{self, Length};
 use crate::config::Settings;
-use crate::date::span_label;
+use crate::date::{Period, span_label};
 use crate::link::MAILTO;
 use crate::model::custom::{CustomEntry, CustomSection, Form, Layout};
 use crate::model::profile::Degree;
@@ -32,12 +32,18 @@ pub struct Inputs<'a> {
     pub settings: &'a Settings,
     /// Which form to build.
     pub form: Form,
-    /// The current year, for "recent".
+    /// The year "recent" counts back from: this year, or a period's last
+    /// year when that is earlier.
     pub year: i32,
     /// Contact details, only when asked for.
     pub private: Option<&'a Private>,
     /// The look and colours, settled from `vitae.toml` and the render.
     pub style: &'a Style,
+    /// Only what falls in this period; all time by default.
+    pub period: Period,
+    /// Only these sections, even opt-in or hidden ones; the form's own when
+    /// empty.
+    pub only: &'a [Section],
 }
 
 /// The document a template renders.
@@ -61,7 +67,8 @@ pub struct Person {
     pub name: String,
     /// After the name (`Ph.D.`).
     pub suffix: Option<String>,
-    /// Lines under the name: the headline, or current roles.
+    /// Lines under the name: the headline, or current roles; then the
+    /// period's label, when the render keeps one.
     pub headline: Vec<String>,
     /// A paragraph about the person (résumé).
     pub summary: Option<String>,
@@ -107,9 +114,9 @@ pub enum Block {
     Teaching {
         /// Heading.
         title: String,
-        /// Introductory sentence (long CV).
+        /// Introductory sentence (long CV, all time).
         summary: Option<String>,
-        /// Topics taught (long CV).
+        /// Topics taught (long CV, all time).
         topics: Option<String>,
         /// Schools in first-seen order.
         schools: Vec<SchoolRow>,
@@ -127,7 +134,7 @@ pub enum Block {
         title: String,
         /// One line each.
         talks: Vec<Rich>,
-        /// Closing note (long CV).
+        /// Closing note (long CV, all time).
         note: Option<String>,
     },
     /// Committees and other advising.
@@ -255,13 +262,20 @@ pub struct Row {
     pub url: Option<String>,
 }
 
-/// Builds the document for `inputs.form`.
+/// Builds the document for `inputs.form`: its sections from what the
+/// period keeps ([`crate::query::within`]), its header from the whole CV
+/// (the headline still names current roles, then the period).
 #[must_use]
 pub fn document(inputs: &Inputs<'_>) -> Document {
-    let left_out = inputs.settings.cv.left_out(inputs.cv);
-    let sections = order(inputs, &left_out)
+    let kept = crate::query::within(inputs.cv, inputs.period);
+    let narrowed = Inputs {
+        cv: &kept,
+        ..*inputs
+    };
+    let left_out = left_out(inputs);
+    let sections = order(&narrowed, &left_out)
         .iter()
-        .filter_map(|section| block(inputs, section, &left_out))
+        .filter_map(|section| block(&narrowed, section, &left_out))
         .collect();
     Document {
         form: inputs.form,
@@ -269,6 +283,57 @@ pub fn document(inputs: &Inputs<'_>) -> Document {
         person: person(inputs),
         sections,
     }
+}
+
+/// The sections the document leaves out: every one not named when the
+/// render names some (certifications print under education, so naming
+/// either keeps education, and naming education keeps certifications
+/// unless `[cv]` leaves them out); else what `[cv]` leaves out.
+fn left_out(inputs: &Inputs<'_>) -> Vec<Section> {
+    let configured = inputs.settings.cv.left_out(inputs.cv);
+    if inputs.only.is_empty() {
+        return configured;
+    }
+    let named = |section: &Section| inputs.only.contains(section);
+    let shown = |section: &Section| match section {
+        Section::Education => named(section) || named(&Section::Certifications),
+        Section::Certifications => {
+            named(section) || (named(&Section::Education) && !configured.contains(section))
+        }
+        _ => named(section),
+    };
+    let all = Section::all(inputs.cv);
+    all.into_iter().filter(|section| !shown(section)).collect()
+}
+
+/// The sections the render names that this form never shows, whatever the
+/// data: the résumé keeps only employment, education and its own
+/// user-defined sections; advising and grants are the long CV's; the short
+/// CV has no certifications.
+#[must_use]
+pub fn unshown(inputs: &Inputs<'_>) -> Vec<Section> {
+    let left_out = left_out(inputs);
+    let order = order(inputs, &left_out);
+    let shows = |section: &Section| match section {
+        Section::Certifications => {
+            inputs.form != Form::Short && order.contains(&Section::Education)
+        }
+        _ => order.contains(section) && built(inputs, section, &left_out).is_some(),
+    };
+    inputs.only.iter().filter(|s| !shows(s)).cloned().collect()
+}
+
+/// Whether the form shows user-defined `section`: its `forms` name it, or
+/// the render does.
+fn in_form(inputs: &Inputs<'_>, section: &CustomSection) -> bool {
+    section.forms.contains(&inputs.form) || inputs.only.contains(&section.section())
+}
+
+/// Whether an entry still going counts as current: always in a period's
+/// CV, which keeps only what ran in the period; else only when it has no
+/// end.
+fn current(inputs: &Inputs<'_>, ongoing: bool) -> bool {
+    ongoing || !inputs.period.is_all()
 }
 
 /// Built-in sections in academic CV order: every built-in one but
@@ -295,7 +360,7 @@ fn order(inputs: &Inputs<'_>, left_out: &[Section]) -> Vec<Section> {
         .cv
         .custom
         .iter()
-        .filter(|s| s.forms.contains(&inputs.form) && !sections.contains(&s.section()))
+        .filter(|s| in_form(inputs, s) && !sections.contains(&s.section()))
         .collect();
     place_custom(&mut sections, pending, inputs);
     sections.retain(|section| !left_out.contains(section));
@@ -448,8 +513,16 @@ fn link_line(link: &Link) -> Rich {
     rich
 }
 
-/// The lines under the name: `headline` if set, else current roles.
+/// The lines under the name: [`roles`], then the period when the CV keeps
+/// only one.
 fn headline(inputs: &Inputs<'_>) -> Vec<String> {
+    let mut lines = roles(inputs);
+    lines.extend(inputs.period.label());
+    lines
+}
+
+/// Who the person is: `headline` if set, else current roles.
+fn roles(inputs: &Inputs<'_>) -> Vec<String> {
     if let Some(headline) = &inputs.cv.profile.headline {
         return vec![headline.clone()];
     }
@@ -480,7 +553,13 @@ fn strip_scheme(url: &str) -> String {
 /// The block for `section`, or `None` when this form leaves it out or it
 /// would be empty. Certifications print under education, never alone.
 fn block(inputs: &Inputs<'_>, section: &Section, left_out: &[Section]) -> Option<Block> {
-    let block = match section {
+    built(inputs, section, left_out).filter(|block| !is_empty(block))
+}
+
+/// The block for `section` in this form, empty or not; `None` when the
+/// form never shows it.
+fn built(inputs: &Inputs<'_>, section: &Section, left_out: &[Section]) -> Option<Block> {
+    match section {
         Section::Education => Some(education(inputs, left_out)),
         Section::Certifications => None,
         Section::Employment => Some(employment(inputs)),
@@ -496,8 +575,7 @@ fn block(inputs: &Inputs<'_>, section: &Section, left_out: &[Section]) -> Option
             .cv
             .custom_section(name)
             .and_then(|s| custom_block(inputs, s)),
-    }?;
-    (!is_empty(&block)).then_some(block)
+    }
 }
 
 /// Whether a block has nothing to show.
@@ -539,13 +617,19 @@ fn recent(inputs: &Inputs<'_>, year: i32) -> bool {
 fn education(inputs: &Inputs<'_>, left_out: &[Section]) -> Block {
     let profile = &inputs.cv.profile;
     let long = inputs.form == Form::Long;
-    let degrees = profile.education.iter().map(|d| DegreeRow {
-        degree: d.degree.clone(),
-        field: d.field.clone(),
-        school: d.school.clone(),
-        when: d.date.to_string(),
-        details: if long { degree_details(d) } else { Vec::new() },
-    });
+    // Certifications named alone print under education, without degrees.
+    let wanted = inputs.only.is_empty() || inputs.only.contains(&Section::Education);
+    let degrees = profile
+        .education
+        .iter()
+        .filter(|_| wanted)
+        .map(|d| DegreeRow {
+            degree: d.degree.clone(),
+            field: d.field.clone(),
+            school: d.school.clone(),
+            when: d.date.to_string(),
+            details: if long { degree_details(d) } else { Vec::new() },
+        });
     let hidden = left_out.contains(&Section::Certifications);
     let certifications = profile
         .certifications
@@ -586,7 +670,7 @@ fn employment(inputs: &Inputs<'_>) -> Block {
         .cv
         .employment
         .iter()
-        .filter(|p| keep(form, p.short, p.is_current()));
+        .filter(|p| keep(form, p.short, current(inputs, p.is_current())));
     let rows = positions.map(|p| {
         let place = [Some(&p.org), p.unit.as_ref(), p.location.as_ref()];
         let place: Vec<&str> = place.into_iter().flatten().map(String::as_str).collect();
@@ -597,14 +681,20 @@ fn employment(inputs: &Inputs<'_>) -> Block {
             bullets: p.bullets.iter().take(limit).cloned().collect(),
         }
     });
-    let title = match form {
-        Form::Long => "Employment History",
-        Form::Short => "Current Positions",
-        Form::Resume => "Experience",
-    };
     Block::Employment {
-        title: title.to_owned(),
+        title: employment_title(inputs).to_owned(),
         positions: rows.collect(),
+    }
+}
+
+/// The employment section's heading: the short CV's are its current
+/// positions, or a period's.
+fn employment_title(inputs: &Inputs<'_>) -> &'static str {
+    match inputs.form {
+        Form::Long => "Employment History",
+        Form::Short if inputs.period.is_all() => "Current Positions",
+        Form::Short => "Positions",
+        Form::Resume => "Experience",
     }
 }
 
@@ -615,11 +705,13 @@ fn teaching(inputs: &Inputs<'_>) -> Option<Block> {
         return None;
     }
     let long = inputs.form == Form::Long;
+    // The introduction speaks of a whole career, so a period's CV has none.
+    let intro = long && inputs.period.is_all();
     let profile = &inputs.cv.profile;
     Some(Block::Teaching {
         title: "Teaching Experience".to_owned(),
-        summary: profile.teaching_summary.clone().filter(|_| long),
-        topics: profile.teaching_topics.clone().filter(|_| long),
+        summary: profile.teaching_summary.clone().filter(|_| intro),
+        topics: profile.teaching_topics.clone().filter(|_| intro),
         schools: schools(&inputs.cv.teaching, long),
     })
 }
@@ -723,7 +815,11 @@ fn presentations(inputs: &Inputs<'_>) -> Option<Block> {
     Some(Block::Presentations {
         title: "Invited Lectures and Presentations".to_owned(),
         talks: talks.map(cite::talk).collect(),
-        note: file.note.clone().filter(|_| inputs.form == Form::Long),
+        // The closing note sums up a whole career, so a period's CV has none.
+        note: file
+            .note
+            .clone()
+            .filter(|_| inputs.form == Form::Long && inputs.period.is_all()),
     })
 }
 
@@ -772,7 +868,7 @@ fn projects(inputs: &Inputs<'_>) -> Option<Block> {
     if inputs.form == Form::Resume {
         return None;
     }
-    let kept = |project: &&Project| keep(inputs.form, None, project.is_current());
+    let kept = |project: &&Project| keep(inputs.form, None, current(inputs, project.is_current()));
     let items = inputs.cv.projects.iter().filter(kept).map(|project| Row {
         title: project.title.clone(),
         label: project.role.clone(),
@@ -822,7 +918,7 @@ fn service(inputs: &Inputs<'_>) -> Option<Block> {
         let roles: Vec<Row> = group
             .roles
             .iter()
-            .filter(|r| keep(inputs.form, r.short, r.is_current()))
+            .filter(|r| keep(inputs.form, r.short, current(inputs, r.is_current())))
             .map(|r| Row {
                 title: r.summary(),
                 label: None,
@@ -844,7 +940,7 @@ fn service(inputs: &Inputs<'_>) -> Option<Block> {
 
 /// A user-defined section, when this form shows it.
 fn custom_block(inputs: &Inputs<'_>, section: &CustomSection) -> Option<Block> {
-    if !section.forms.contains(&inputs.form) {
+    if !in_form(inputs, section) {
         return None;
     }
     let entries = section

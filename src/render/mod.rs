@@ -10,7 +10,9 @@
 //! the layout in `cv.tex.j2`, and all three the page in `cv.html.j2`. A file
 //! with the same name in `<data>/templates/` overrides a built-in one, and
 //! any other `NAME.tex.j2` or `NAME.html.j2` there is a template of its own,
-//! given the long CV's data unless the render names another form.
+//! given the long CV's data unless the render names another form. A render
+//! may keep only a period (`--year 2006`) or some sections (`--section
+//! talks`): the document then holds only those ([`view::document`]).
 //! [`catalog`] lists every choice.
 
 pub mod catalog;
@@ -27,10 +29,12 @@ use minijinja::value::{Serde, Value};
 
 pub use format::{Format, Language};
 
+use crate::date::Period;
 use crate::error::{Error, Result};
 use crate::fsutil::write_atomic;
 use crate::id;
 use crate::model::custom::Form;
+use crate::model::{Cv, Section};
 use crate::store::{Loaded, Store};
 use crate::style::{StyleOverride, StyleSettings};
 
@@ -63,6 +67,11 @@ pub struct Options {
     pub out_dir: Option<PathBuf>,
     /// The current year, for the short CV's recent-years rule.
     pub year: i32,
+    /// Only what falls in this period; all time by default.
+    pub period: Period,
+    /// Only these sections (names, aliases or singulars), in the CV's
+    /// order; the form's own when empty.
+    pub sections: Vec<String>,
 }
 
 impl Options {
@@ -78,6 +87,8 @@ impl Options {
             contact,
             out_dir: None,
             year: crate::date::this_year(),
+            period: Period::default(),
+            sections: Vec::new(),
         }
     }
 
@@ -87,11 +98,30 @@ impl Options {
         self.form.unwrap_or_else(|| form_of(&self.template))
     }
 
-    /// Whether it is a trial: a form other than the template's own, or a
-    /// style of its own.
+    /// Whether it is a trial: a form other than the template's own, a
+    /// style of its own, a period or some sections.
     #[must_use]
     pub fn is_trial(&self) -> bool {
-        !self.style.is_empty() || self.form.is_some_and(|f| f != form_of(&self.template))
+        !self.style.is_empty()
+            || self.form.is_some_and(|f| f != form_of(&self.template))
+            || !self.period.is_all()
+            || !self.sections.is_empty()
+    }
+
+    /// These options with their sections settled for `cv`: each by its own
+    /// name, once, in the order of [`Section::all`] (the built-in ones, then
+    /// the user-defined ones by file name), so the same sections always make
+    /// the same file name.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Usage`] when a name is no section of `cv`.
+    pub fn settled(&self, cv: &Cv) -> Result<Self> {
+        let sections = Section::parse_all(&self.sections, cv)?;
+        Ok(Self {
+            sections: sections.iter().map(|s| s.name().to_owned()).collect(),
+            ..self.clone()
+        })
     }
 
     /// Whether the render hooks fire for it: not with contact details (a
@@ -103,15 +133,20 @@ impl Options {
     }
 
     /// The written file's name, without its extension: `<person>-<template>`,
-    /// then the form when it is not the template's own, the style when this
-    /// render overrides `[style]` ([`StyleSettings::label`]), and `contact`.
-    /// So a render never replaces one made with other choices.
+    /// then the form when it is not the template's own, the period
+    /// ([`Period::slug`]), the sections (as [`Options::settled`] names
+    /// them), the style when this render overrides `[style]`
+    /// ([`StyleSettings::label`]), and `contact`. So a render never replaces
+    /// one made with other choices. The sections are named as given, so
+    /// [`settle`](Options::settled) the options first.
     #[must_use]
     pub fn stem(&self, person: &str, settings: &StyleSettings) -> String {
         let mut parts = vec![id::words(person).join("-"), self.template.clone()];
         if let Some(form) = self.form.filter(|form| *form != form_of(&self.template)) {
             parts.push(form.name().to_owned());
         }
+        parts.extend(self.period.slug());
+        parts.extend(self.sections.iter().map(|name| id::words(name).join("-")));
         parts.extend(settings.label(&self.style));
         let stem = parts.join("-");
         if self.contact {
@@ -134,8 +169,9 @@ pub fn form_of(template: &str) -> Form {
 /// # Errors
 ///
 /// [`Error::Usage`] when the template name is not a plain name, there is no
-/// such template, or `contact` is asked for without a `private.yml`;
-/// [`Error::Format`] when the template fails.
+/// such template, a section is unknown or one the form never shows, or
+/// `contact` is asked for without a `private.yml`; [`Error::Format`] when
+/// the template fails.
 pub fn to_source(store: &Store, loaded: &Loaded, options: &Options) -> Result<String> {
     check_template_name(&options.template)?;
     let document = document(store, loaded, options)?;
@@ -194,22 +230,50 @@ fn unknown_template(store: &Store, options: &Options) -> Error {
     ))
 }
 
-/// The document the template gets.
+/// The document the template gets. A period's short CV counts its recent
+/// years back from the period's last year, or this year if that is earlier.
+///
+/// # Errors
+///
+/// [`Error::Usage`] when a section is unknown or one this form never shows,
+/// or contact details have no `private.yml`.
 fn document(store: &Store, loaded: &Loaded, options: &Options) -> Result<view::Document> {
-    let private = if options.contact {
-        Some(private(store)?)
-    } else {
-        None
-    };
+    let only = Section::parse_all(&options.sections, &loaded.cv)?;
+    let private = options.contact.then(|| private(store)).transpose()?;
     let style = loaded.settings.style.resolve_with(&options.style);
-    Ok(view::document(&view::Inputs {
+    let last = options.period.last_year();
+    let inputs = view::Inputs {
         cv: &loaded.cv,
         settings: &loaded.settings,
         form: options.form(),
-        year: options.year,
+        year: last.map_or(options.year, |last| last.min(options.year)),
         private: private.as_ref(),
         style: &style,
-    }))
+        period: options.period,
+        only: &only,
+    };
+    refuse_unshown(&inputs)?;
+    Ok(view::document(&inputs))
+}
+
+/// Fails when the render names a section its form never shows, which would
+/// otherwise leave a CV with nothing in it but its header.
+///
+/// # Errors
+///
+/// [`Error::Usage`], naming them.
+fn refuse_unshown(inputs: &view::Inputs<'_>) -> Result<()> {
+    let unshown = view::unshown(inputs);
+    if unshown.is_empty() {
+        return Ok(());
+    }
+    let names: Vec<&str> = unshown.iter().map(Section::name).collect();
+    Err(Error::Usage(format!(
+        "the {} CV never shows {}: render another form (`--form long`), or leave {} out",
+        inputs.form.name(),
+        names.join(", "),
+        if names.len() == 1 { "it" } else { "them" }
+    )))
 }
 
 /// `private.yml`, which `--contact` needs.
@@ -253,13 +317,14 @@ pub fn render(store: &Store, loaded: &Loaded, options: &Options) -> Result<PathB
 
 /// [`render`], before its errors are redacted.
 fn render_file(store: &Store, loaded: &Loaded, options: &Options) -> Result<PathBuf> {
+    let options = &options.settled(&loaded.cv)?;
+    let stem = public_stem(options, loaded)?;
     let source = to_source(store, loaded, options)?;
     let out_dir = options
         .out_dir
         .clone()
         .unwrap_or_else(|| store.path(OUT_DIR));
     std::fs::create_dir_all(&out_dir).map_err(|err| Error::io(&out_dir, err))?;
-    let stem = options.stem(&loaded.cv.profile.name, &loaded.settings.style);
     let named = |extension: &str| out_dir.join(format!("{stem}.{extension}"));
     // Whatever holds contact details is owner-only, like `private.yml`.
     let private = options.contact;
@@ -271,6 +336,24 @@ fn render_file(store: &Store, loaded: &Loaded, options: &Options) -> Result<Path
     let path = named(options.format.extension());
     write_atomic(&path, file, private)?;
     Ok(path)
+}
+
+/// The file name for `options` ([`Options::stem`]), which only a render
+/// with contact details may end with [`CONTACT_SUFFIX`].
+///
+/// # Errors
+///
+/// [`Error::Usage`] when a public file would be named like a contact one
+/// (a user-defined section called `contact`, say), and replace it.
+fn public_stem(options: &Options, loaded: &Loaded) -> Result<String> {
+    let stem = options.stem(&loaded.cv.profile.name, &loaded.settings.style);
+    if !options.contact && stem.ends_with(CONTACT_SUFFIX) {
+        return Err(Error::Usage(format!(
+            "`{stem}` would end like a file with contact details (`{CONTACT_SUFFIX}`): \
+             name another section after it, or rename the section"
+        )));
+    }
+    Ok(stem)
 }
 
 /// `err`, after writing `source` to `path` (owner-only when `private`) and

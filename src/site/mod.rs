@@ -472,6 +472,8 @@ fn cv_document(loaded: &Loaded, year: i32) -> view::Document {
         year,
         private: None,
         style: &style,
+        period: crate::date::Period::default(),
+        only: &[],
     })
 }
 

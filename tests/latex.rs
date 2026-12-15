@@ -125,6 +125,37 @@ fn test_samples_render() {
 
 #[test]
 #[ignore = "needs latexmk and xelatex"]
+fn test_a_period_and_some_sections_render() {
+    let out = tempfile::tempdir().unwrap();
+    let out_dir = out.path().to_str().unwrap();
+    let academic = project("samples/academic");
+    vitae(
+        &academic,
+        &["render", "long", "--year", "2019", "--out", out_dir],
+    );
+    let academic_year = [
+        "render",
+        "short",
+        "--from",
+        "2025-07",
+        "--to",
+        "2026-06",
+        "--section",
+        "talks,service",
+        "--out",
+        out_dir,
+    ];
+    vitae(&academic, &academic_year);
+    for name in [
+        "maya-okafor-long-2019",
+        "maya-okafor-short-2025-07-to-2026-06-presentations-service",
+    ] {
+        assert_pdf(&out.path().join(format!("{name}.pdf")));
+    }
+}
+
+#[test]
+#[ignore = "needs latexmk and xelatex"]
 fn test_pdf_built_twice_from_the_same_data_is_the_same_file() {
     let out = tempfile::tempdir().unwrap();
     let academic = project("samples/academic");

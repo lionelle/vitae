@@ -1,6 +1,7 @@
 //! Tests for turning a data folder into TeX or HTML, and for privacy.
 
 use super::*;
+use crate::date::Date;
 use crate::model::Private;
 use crate::style::{ColorChoices, Look, Palette, StyleOverride};
 
@@ -615,6 +616,79 @@ fn test_stem_names_every_choice_that_differs_from_the_usual() {
 }
 
 #[test]
+fn test_stem_names_the_period_and_sections_before_the_style() {
+    let settings = crate::style::StyleSettings::default();
+    let fancy = Some(Look::Fancy);
+    let narrowed = Options {
+        form: Some(Form::Short),
+        style: StyleOverride {
+            look: fancy,
+            ..StyleOverride::default()
+        },
+        period: Period::year(2006),
+        sections: vec!["publications".into(), "presentations".into()],
+        ..Options::new("long", Format::Pdf, true)
+    };
+    let stem = narrowed.stem("Ada Example", &settings);
+    let want = "ada-example-long-short-2006-publications-presentations-fancy-ink-contact";
+    assert_eq!(stem, want);
+}
+
+#[test]
+fn test_settled_names_sections_once_in_the_cv_order() {
+    let (_dir, _store, loaded) = crate::testing::loaded();
+    let asked = Options {
+        sections: ["talks", "Publication", "service", "presentations"]
+            .map(str::to_owned)
+            .to_vec(),
+        ..options("long", false)
+    };
+    let settled = asked.settled(&loaded.cv).unwrap();
+    assert_eq!(
+        settled.sections,
+        ["publications", "presentations", "service"]
+    );
+    assert_eq!(settled.settled(&loaded.cv).unwrap(), settled);
+    let unknown = Options {
+        sections: vec!["hobbies".into()],
+        ..options("long", false)
+    };
+    let err = unknown.settled(&loaded.cv).unwrap_err();
+    assert!(err.to_string().contains("no section `hobbies`"), "{err}");
+}
+
+#[test]
+fn test_render_a_period_and_sections_name_the_file_and_keep_only_them() {
+    let (_dir, store, loaded) = crate::testing::loaded();
+    let options = Options {
+        period: Period::year(2025),
+        sections: vec!["papers".into(), "talks".into()],
+        ..options("long", false)
+    };
+    let written = render(&store, &loaded, &options).unwrap();
+    let want = store.path("out/ada-example-long-2025-publications-presentations.tex");
+    assert_eq!(written, want);
+    let tex = std::fs::read_to_string(&written).unwrap();
+    assert!(tex.contains("Does Spacing Help"), "the 2025 paper");
+    assert!(!tex.contains("Spacing in Practice"), "a 2026 talk");
+    assert!(!tex.contains("Employment"), "a section not named");
+}
+
+#[test]
+fn test_to_source_a_period_s_short_cv_counts_recent_years_back_from_it() {
+    let (_dir, store, loaded) = crate::testing::loaded();
+    let short = |period| Options {
+        period,
+        year: 2040,
+        ..options("short", false)
+    };
+    let now = to_source(&store, &loaded, &short(Period::default())).unwrap();
+    assert!(!now.contains("A Journal Article"), "not recent in 2040");
+    let then = to_source(&store, &loaded, &short(Period::year(2018))).unwrap();
+    assert!(then.contains("A Journal Article"), "recent in 2018");
+}
+
+#[test]
 fn test_render_takes_its_own_style_and_names_the_file_for_it() {
     let (_dir, store, loaded) = crate::testing::loaded();
     let accent = [("accent".to_owned(), "123456".to_owned())];
@@ -696,7 +770,78 @@ fn test_fires_hooks_not_for_contact_or_a_trial() {
         },
         ..options("long", false)
     };
-    for trial in [other_form, styled] {
+    let period = Options {
+        period: Period::year(2006),
+        ..options("long", false)
+    };
+    let sections = Options {
+        sections: vec!["talks".into()],
+        ..options("long", false)
+    };
+    for trial in [other_form, styled, period, sections] {
         assert!(trial.is_trial() && !trial.fires_hooks(), "{trial:?}");
     }
+}
+
+#[test]
+fn test_to_source_a_period_ending_later_counts_back_from_this_year() {
+    let (_dir, store, loaded) = crate::testing::loaded();
+    let decades = Period::new(Some(Date::Year(2010)), Some(Date::Year(2040))).unwrap();
+    let short = Options {
+        year: 2018,
+        period: decades,
+        ..options("short", false)
+    };
+    let tex = to_source(&store, &loaded, &short).unwrap();
+    assert!(tex.contains("A Journal Article"), "recent in 2018");
+}
+
+#[test]
+fn test_render_refuses_a_public_file_named_like_a_contact_one() {
+    let (dir, store) = crate::testing::imported();
+    crate::testing::put(
+        &store,
+        "sections/contact.yml",
+        "title: Contact\nlayout: list\n",
+    );
+    let loaded = store.load().unwrap();
+    let named = Options {
+        sections: vec!["contact".into()],
+        ..options("long", false)
+    };
+    let err = render(&store, &loaded, &named).unwrap_err();
+    assert!(matches!(err, Error::Usage(_)), "{err}");
+    assert!(err.to_string().contains("contact details"), "{err}");
+    assert!(!dir.path().join("out/ada-example-long-contact.tex").exists());
+}
+
+#[test]
+fn test_to_source_refuses_sections_the_form_never_shows() {
+    let (_dir, store, loaded) = crate::testing::loaded();
+    for (template, section, form) in [
+        ("resume", "talks", "resume"),
+        ("short", "advising", "short"),
+        ("short", "grants", "short"),
+        ("short", "certifications", "short"),
+    ] {
+        let named = Options {
+            sections: vec![section.into()],
+            ..options(template, false)
+        };
+        let err = to_source(&store, &loaded, &named).unwrap_err();
+        let message = err.to_string();
+        assert!(
+            matches!(err, Error::Usage(_)),
+            "{template} {section}: {err}"
+        );
+        assert!(
+            message.starts_with(&format!("the {form} CV never shows")),
+            "{message}"
+        );
+    }
+    let long = Options {
+        sections: vec!["certifications".into(), "grants".into()],
+        ..options("long", false)
+    };
+    assert!(to_source(&store, &loaded, &long).is_ok());
 }

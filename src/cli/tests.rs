@@ -890,9 +890,32 @@ fn test_render_hooks_skip_trials() {
     let dir = hooked(r#"["render"]"#);
     ok(dir.path(), "render;long;--format;tex;--look;fancy");
     ok(dir.path(), "render;long;--format;tex;--form;short");
+    ok(dir.path(), "render;long;--format;tex;--year;2025");
+    ok(dir.path(), "render;long;--format;tex;--section;talks");
     assert_eq!(hook_log(dir.path()), Vec::<String>::new());
     ok(dir.path(), "render;long;--format;tex");
     assert_eq!(hook_log(dir.path()).len(), 1);
+}
+
+#[test]
+fn test_render_a_period_and_sections_write_their_own_file() {
+    let dir = imported();
+    let out = ok(
+        dir.path(),
+        "render;long;--format;tex;--from;2025-01;--to;Fall 2025;--section;papers,service",
+    );
+    let file = "ada-example-long-2025-01-to-fall-2025-publications-service.tex";
+    assert!(out.trim_end().ends_with(file), "{out}");
+    let tex = std::fs::read_to_string(dir.path().join("out").join(file)).unwrap();
+    assert!(tex.contains("Does Spacing Help"), "{tex}");
+    let err = vitae_err(dir.path(), &["render", "long", "--section", "hobbies"]);
+    assert!(err.contains("no section `hobbies`"), "{err}");
+    let err = vitae_err(
+        dir.path(),
+        &["render", "long", "--from", "2026", "--to", "2025"],
+    );
+    assert!(err.contains("after it ends"), "{err}");
+    assert!(Cli::try_parse_from(["vitae", "render", "--list", "--year", "2025"]).is_err());
 }
 
 #[test]

@@ -12,6 +12,7 @@ use serde::Serialize;
 pub use args::*;
 
 use crate::config::{self, DIR_VAR};
+use crate::date::Period;
 
 use crate::edit::fields::{Fields, Op};
 use crate::edit::{self, Changed, NewSection};
@@ -520,6 +521,15 @@ fn run_render(store: &Store, args: &RenderArgs, out: &mut dyn Write) -> Fired {
     Ok(options.fires_hooks().then_some(event))
 }
 
+/// The period `args` name.
+///
+/// # Errors
+///
+/// [`Error::Usage`] when it is not one ([`query::period`]).
+fn period_of(args: &PeriodArgs) -> crate::error::Result<Period> {
+    query::period(args.year, args.from, args.to)
+}
+
 /// The render options `args` asks for.
 fn options_from(args: &RenderArgs) -> Result<render::Options, Error> {
     let template = args.template.as_deref().unwrap_or_default();
@@ -539,6 +549,8 @@ fn options_from(args: &RenderArgs) -> Result<render::Options, Error> {
         form: args.form,
         style,
         out_dir: args.out.clone(),
+        period: period_of(&args.period)?,
+        sections: args.sections.clone(),
         ..render::Options::new(template, format, args.contact)
     })
 }
@@ -606,7 +618,7 @@ fn run_fmt(store: &Store, out: &mut dyn Write) -> Fired {
 /// `vitae list` / `vitae query`.
 fn run_list(store: &Store, args: &ListArgs, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
     let filter = Filter {
-        period: query::period(args.period.year, args.period.from, args.period.to)?,
+        period: period_of(&args.period)?,
         text: args.text.clone(),
     };
     let loaded = store.load()?;

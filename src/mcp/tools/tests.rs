@@ -492,9 +492,8 @@ fn test_render_writes_tex_and_keeps_contact_apart() {
     let tex = |contact| RenderRequest {
         template: "short".into(),
         format: Format::Tex,
-        form: None,
-        style: StyleOverride::default(),
         contact,
+        ..RenderRequest::default()
     };
     let rendered = call(&store, |ctx| render(ctx, &tex(false))).unwrap();
     assert!(
@@ -630,6 +629,47 @@ fn test_render_takes_a_form_and_a_style() {
 }
 
 #[test]
+fn test_render_takes_a_period_and_sections_and_fires_no_hooks() {
+    let (_dir, store) = folder();
+    let hook = "[[hooks]]\non = [\"render\"]\nrun = \"echo rendered\"\n";
+    crate::testing::put(&store, "vitae.toml", hook);
+    let request: RenderRequest = serde_json::from_value(json!({
+        "template": "long",
+        "format": "tex",
+        "year": 2025,
+        "sections": ["papers", "talks"],
+    }))
+    .unwrap();
+    let rendered = call(&store, |ctx| render(ctx, &request)).unwrap();
+    let file = rendered["file"].as_str().unwrap();
+    assert!(
+        file.ends_with("-long-2025-publications-presentations.tex"),
+        "{file}"
+    );
+    assert_eq!(rendered["hooks"], json!([]), "{rendered}");
+    let usual = RenderRequest {
+        template: "long".into(),
+        format: Format::Tex,
+        ..RenderRequest::default()
+    };
+    let rendered = call(&store, |ctx| render(ctx, &usual)).unwrap();
+    assert_eq!(rendered["hooks"][0]["stdout"], "rendered\n", "{rendered}");
+}
+
+#[test]
+fn test_render_refuses_a_period_that_is_not_one() {
+    let (_dir, store) = folder();
+    let bad = RenderRequest {
+        template: "long".into(),
+        year: Some(2019),
+        to: Some(Date::Year(2020)),
+        ..RenderRequest::default()
+    };
+    let err = call(&store, |ctx| render(ctx, &bad)).unwrap_err();
+    assert!(matches!(err, Error::Usage(_)), "{err}");
+}
+
+#[test]
 fn test_render_request_rejects_unknown_fields_and_defaults_the_rest() {
     for bad in [
         json!({"template": "long", "tex_only": true}),
@@ -637,6 +677,7 @@ fn test_render_request_rejects_unknown_fields_and_defaults_the_rest() {
         json!({"template": "long", "style": {"colors": {"background": "FFFFFF"}}}),
         json!({"template": "long", "format": "docx"}),
         json!({"template": "long", "form": "medium"}),
+        json!({"template": "long", "since": 2024}),
     ] {
         assert!(
             serde_json::from_value::<RenderRequest>(bad.clone()).is_err(),
@@ -646,6 +687,8 @@ fn test_render_request_rejects_unknown_fields_and_defaults_the_rest() {
     let request: RenderRequest = serde_json::from_value(json!({"template": "long"})).unwrap();
     assert_eq!((request.format, request.form), (Format::Pdf, None));
     assert!(request.style.is_empty() && !request.contact);
+    assert_eq!(request.sections.len(), 0);
+    assert_eq!((request.year, request.from, request.to), (None, None, None));
 }
 
 #[test]

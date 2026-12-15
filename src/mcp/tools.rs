@@ -420,7 +420,7 @@ pub fn pubs_import(ctx: &Context<'_>, request: &ImportRequest) -> Result<Value> 
 }
 
 /// What to render, and how.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RenderRequest {
     /// `long`, `short`, `resume`, or a template in the data folder's
@@ -445,6 +445,24 @@ pub struct RenderRequest {
     /// own (`…-contact.pdf`), and no hooks fire for it.
     #[serde(default)]
     pub contact: bool,
+    /// Only these sections (names, aliases or singulars), in the CV's
+    /// order, even ones the CV leaves out (but not one the form never shows:
+    /// the résumé keeps employment, education and its own sections). The
+    /// choice goes into the file name, and the render fires no hooks.
+    #[serde(default)]
+    pub sections: Vec<String>,
+    /// Only what falls in this year (2006, say): talks and papers dated in
+    /// it, positions and roles that ran during it, courses with their terms
+    /// in it. Undated entries are left out; the period heads the CV, goes
+    /// into the file name, and the render fires no hooks.
+    #[serde(default)]
+    pub year: Option<i32>,
+    /// Only what falls on or after this date (`2025-07`, `Fall 2025`).
+    #[serde(default)]
+    pub from: Option<Date>,
+    /// Only what falls on or before this date, to its last day.
+    #[serde(default)]
+    pub to: Option<Date>,
 }
 
 /// Every choice `render` takes: templates, formats, forms, looks, palettes
@@ -459,20 +477,23 @@ pub fn render_options(ctx: &Context<'_>) -> Result<Value> {
 }
 
 /// Renders a CV to `<data>/out/` and returns the file written; fires the
-/// render hooks unless it has contact details or is a trial (its own form
-/// or style: see [`render::Options::fires_hooks`]).
+/// render hooks unless it has contact details or is a trial (its own form,
+/// style, period or sections: see [`render::Options::fires_hooks`]).
 ///
 /// # Errors
 ///
-/// When the folder has errors, the template is unknown, contact details are
-/// asked for with no `private.yml`, or LaTeX fails.
+/// When the folder has errors, the template is unknown, the period is not
+/// one, a section is unknown or one the form never shows, contact details
+/// are asked for with no `private.yml`, or LaTeX fails.
 pub fn render(ctx: &Context<'_>, request: &RenderRequest) -> Result<Value> {
-    let loaded = ctx.store.load()?;
     let options = render::Options {
         form: request.form,
         style: request.style.clone(),
+        period: query::period(request.year, request.from, request.to)?,
+        sections: request.sections.clone(),
         ..render::Options::new(&request.template, request.format, request.contact)
     };
+    let loaded = ctx.store.load()?;
     let written = render::render(ctx.store, &loaded, &options)?;
     let event = Event::wrote(HookEvent::Render, &written);
     let fired = options.fires_hooks().then_some(&event);

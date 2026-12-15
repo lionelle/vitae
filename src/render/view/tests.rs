@@ -22,14 +22,50 @@ fn doc(cv: &Cv, form: Form) -> Document {
 
 /// The document for `form` with these settings and contact details.
 fn doc_with(cv: &Cv, settings: &Settings, form: Form, private: Option<&Private>) -> Document {
-    document(&Inputs {
+    document(&inputs(
+        cv,
+        settings,
+        form,
+        private,
+        Period::default(),
+        &[],
+        &settings.style.resolve(),
+    ))
+}
+
+/// The document for `form` of `cv`, keeping only `period` and `only`.
+fn doc_in(cv: &Cv, settings: &Settings, form: Form, period: Period, only: &[Section]) -> Document {
+    document(&inputs(
+        cv,
+        settings,
+        form,
+        None,
+        period,
+        only,
+        &settings.style.resolve(),
+    ))
+}
+
+/// What a render of `form` gives the view, in the fixture's year.
+fn inputs<'a>(
+    cv: &'a Cv,
+    settings: &'a Settings,
+    form: Form,
+    private: Option<&'a Private>,
+    period: Period,
+    only: &'a [Section],
+    style: &'a crate::style::Style,
+) -> Inputs<'a> {
+    Inputs {
         cv,
         settings,
         form,
         year: YEAR,
         private,
-        style: &settings.style.resolve(),
-    })
+        style,
+        period,
+        only,
+    }
 }
 
 /// The kinds of the document's sections, in order (custom ones by title).
@@ -445,6 +481,8 @@ fn test_resume_never_builds_academic_only_sections() {
         year: YEAR,
         private: None,
         style: &style,
+        period: Period::default(),
+        only: &[],
     };
     for section in Section::built_ins().filter(|s| !RESUME_ORDER.contains(s)) {
         assert_eq!(super::block(&inputs, &section, &[]), None, "{section}");
@@ -771,4 +809,200 @@ fn test_schools_keep_code_as_label() {
         (first.label.as_deref(), first.title.as_str()),
         (Some("CS 5001/5003"), "Intensive Foundations of CS")
     );
+}
+
+#[test]
+fn test_document_a_period_keeps_what_fell_in_it_and_names_it() {
+    let settings = Settings::default();
+    let doc = doc_in(&cv(), &settings, Form::Long, Period::year(2025), &[]);
+    assert_eq!(kinds(&doc), ["employment", "publications", "service"]);
+    assert_eq!(doc.person.headline.last().map(String::as_str), Some("2025"));
+    let Block::Publications { items, .. } = block(&doc, "publications") else {
+        panic!()
+    };
+    let numbers: Vec<usize> = items.iter().map(|n| n.number).collect();
+    assert_eq!(numbers, [1], "numbered within the period");
+    let all_time = doc_in(&cv(), &settings, Form::Long, Period::default(), &[]);
+    assert!(!all_time.person.headline.contains(&"2025".to_owned()));
+}
+
+#[test]
+fn test_document_a_period_drops_the_teaching_introduction() {
+    let mut cv = cv();
+    cv.teaching[0].offerings[0].term = crate::date::Date::Year(2025);
+    let settings = Settings::default();
+    let period = doc_in(&cv, &settings, Form::Long, Period::year(2025), &[]);
+    let Block::Teaching {
+        summary,
+        topics,
+        schools,
+        ..
+    } = block(&period, "teaching")
+    else {
+        panic!()
+    };
+    assert_eq!((summary, topics), (&None, &None));
+    assert_eq!(schools.len(), 1);
+    let whole = doc(&cv, Form::Long);
+    let Block::Teaching { summary, .. } = block(&whole, "teaching") else {
+        panic!()
+    };
+    assert!(summary.is_some());
+}
+
+#[test]
+fn test_document_named_sections_show_in_cv_order_even_opt_in_ones() {
+    let mut cv = cv();
+    let story = "- title: Award\n  url: https://news.example.com/a\n  source: Example News\n";
+    cv.news = serde_norway::from_str(story).unwrap();
+    let settings = Settings::default();
+    let only = [Section::News, Section::Presentations, Section::Publications];
+    let doc = doc_in(&cv, &settings, Form::Long, Period::default(), &only);
+    assert_eq!(kinds(&doc), ["publications", "presentations", "news"]);
+}
+
+#[test]
+fn test_document_certifications_follow_a_named_education() {
+    let settings = Settings::default();
+    let only = [Section::Education];
+    let doc = doc_in(&cv(), &settings, Form::Long, Period::default(), &only);
+    let Block::Education { certifications, .. } = block(&doc, "education") else {
+        panic!()
+    };
+    assert_eq!(certifications.len(), 1);
+    let mut hidden = Settings::default();
+    hidden.cv.hide = vec!["certifications".into()];
+    let doc = doc_in(&cv(), &hidden, Form::Long, Period::default(), &only);
+    let Block::Education { certifications, .. } = block(&doc, "education") else {
+        panic!()
+    };
+    assert_eq!(certifications.len(), 0);
+    assert_eq!(kinds(&doc), ["education"]);
+}
+
+#[test]
+fn test_document_named_sections_show_hidden_ones_in_the_configured_order() {
+    let mut settings = Settings::default();
+    settings.cv.hide = vec!["talks".into()];
+    settings.cv.order = vec!["service".into(), "publications".into()];
+    let only = [
+        Section::Publications,
+        Section::Presentations,
+        Section::Service,
+    ];
+    let doc = doc_in(&cv(), &settings, Form::Long, Period::default(), &only);
+    assert_eq!(kinds(&doc), ["service", "publications", "presentations"]);
+}
+
+#[test]
+fn test_document_a_period_follows_a_set_headline_in_every_form() {
+    let mut cv = cv();
+    cv.profile.headline = Some("Learning scientist".into());
+    for form in Form::ALL {
+        let doc = doc_in(&cv, &Settings::default(), form, Period::year(2025), &[]);
+        assert_eq!(
+            doc.person.headline,
+            ["Learning scientist", "2025"],
+            "{form:?}"
+        );
+    }
+}
+
+#[test]
+fn test_document_certifications_named_alone_print_without_degrees() {
+    let only = [Section::Certifications];
+    let doc = doc_in(
+        &cv(),
+        &Settings::default(),
+        Form::Long,
+        Period::default(),
+        &only,
+    );
+    let Block::Education {
+        degrees,
+        certifications,
+        ..
+    } = block(&doc, "education")
+    else {
+        panic!()
+    };
+    assert_eq!((degrees.len(), certifications.len()), (0, 1));
+}
+
+#[test]
+fn test_document_a_period_s_short_cv_keeps_the_positions_of_then() {
+    let mut cv = cv();
+    cv.employment[1].short = None;
+    let settings = Settings::default();
+    let doc = doc_in(&cv, &settings, Form::Short, Period::year(2018), &[]);
+    let Block::Employment { title, positions } = block(&doc, "employment") else {
+        panic!()
+    };
+    assert_eq!(title, "Positions");
+    let titles: Vec<&str> = positions.iter().map(|p| p.title.as_str()).collect();
+    assert_eq!(titles, ["Instructor"], "ended since, current then");
+    let now = doc_in(&cv, &settings, Form::Short, Period::default(), &[]);
+    let Block::Employment { title, positions } = block(&now, "employment") else {
+        panic!()
+    };
+    assert_eq!(title, "Current Positions");
+    assert_eq!(positions.len(), 1);
+}
+
+#[test]
+fn test_unshown_names_what_a_form_never_shows() {
+    let mut cv = cv();
+    cv.custom = vec![custom("memberships", vec![Form::Long], None)];
+    let settings = Settings::default();
+    let style = settings.style.resolve();
+    let named = [
+        Section::Presentations,
+        Section::Advising,
+        Section::Grants,
+        Section::Certifications,
+        Section::Custom("memberships".into()),
+        Section::Employment,
+    ];
+    let unshown = |form| {
+        let inputs = inputs(
+            &cv,
+            &settings,
+            form,
+            None,
+            Period::default(),
+            &named,
+            &style,
+        );
+        unshown(&inputs)
+    };
+    assert_eq!(unshown(Form::Long), []);
+    let short = [Section::Advising, Section::Grants, Section::Certifications];
+    assert_eq!(unshown(Form::Short), short);
+    let resume = [Section::Presentations, Section::Advising, Section::Grants];
+    assert_eq!(unshown(Form::Resume), resume);
+}
+
+#[test]
+fn test_document_a_named_user_defined_section_shows_in_any_form() {
+    let mut cv = cv();
+    cv.custom = vec![custom("memberships", vec![Form::Long], None)];
+    let only = [Section::Custom("memberships".into())];
+    let doc = doc_in(
+        &cv,
+        &Settings::default(),
+        Form::Short,
+        Period::default(),
+        &only,
+    );
+    assert_eq!(kinds(&doc), ["MEMBERSHIPS"]);
+    let usual = super::document(&inputs(
+        &cv,
+        &Settings::default(),
+        Form::Short,
+        None,
+        Period::default(),
+        &[],
+        &Settings::default().style.resolve(),
+    ));
+    assert!(!kinds(&usual).contains(&"MEMBERSHIPS".to_owned()));
 }

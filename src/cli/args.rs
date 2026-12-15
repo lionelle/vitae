@@ -63,9 +63,13 @@ pub enum Command {
     /// Render a CV with a template (long, short, resume, or your own), as PDF, TeX or a web page, in any style.
     ///
     /// Choices that differ from the usual (a form other than the template's
-    /// own, a style over vitae.toml's) go into the file name, so a render
-    /// never replaces one made with other choices; such a trial fires no
-    /// render hooks.
+    /// own, a period, some sections, a style over vitae.toml's) go into the
+    /// file name, so a render never replaces one made with other choices;
+    /// such a trial fires no render hooks.
+    ///
+    /// A period keeps what falls in it: a talk or a paper by its date, a
+    /// position or a role while it ran, a course with only the terms taught
+    /// in it; undated entries are left out, and the period heads the CV.
     Render(RenderArgs),
     /// Import publications from OpenAlex.
     #[command(subcommand)]
@@ -239,6 +243,7 @@ pub struct RenderArgs {
     /// List the templates, formats, forms, looks and palettes, and stop.
     #[arg(long, conflicts_with_all = [
         "template", "format", "tex_only", "form", "look", "palette", "colors", "contact", "out",
+        "sections", "year", "from", "to",
     ])]
     pub list: bool,
     /// What to write: `pdf` (the default), `tex` or `html`.
@@ -269,6 +274,15 @@ pub struct RenderArgs {
     /// Where to write the file (default `<data>/out/`).
     #[arg(long, value_name = "DIR")]
     pub out: Option<PathBuf>,
+    /// Only these sections, in the CV's order, even ones the CV leaves out
+    /// (but none the form never shows: the résumé keeps employment,
+    /// education and its own sections): `--section talks,service`. Repeat
+    /// it, or separate names with commas.
+    #[arg(long = "section", value_name = "SECTION", value_delimiter = ',')]
+    pub sections: Vec<String>,
+    /// Which time to keep (last, as its own heading in the help).
+    #[command(flatten, next_help_heading = "Period")]
+    pub period: PeriodArgs,
 }
 
 /// `vitae init`.
