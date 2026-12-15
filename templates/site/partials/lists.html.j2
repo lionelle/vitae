@@ -57,7 +57,15 @@
 <ul class="service-roles">
 {% for role in group.roles %}
   <li><h3>{{ role.name }}</h3>
-    <p class="meta">{{ role.level }}{% if role.role %} · {{ role.role }}{% endif %} · {{ span(role.start, role.end) }}</p></li>
+    <p class="meta">{{ role.level }}{% if role.role %} · {{ role.role }}{% endif %} · {{ span(role.start, role.end) }}</p>
+{% if role.notes %}
+    <ul class="notes">
+{% for note in role.notes %}
+      <li>{{ note }}</li>
+{% endfor %}
+    </ul>
+{% endif %}
+  </li>
 {% endfor %}
 </ul>
 {% endfor %}

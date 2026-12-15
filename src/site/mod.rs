@@ -132,7 +132,7 @@ pub fn list_pages(store: &Store, loaded: &Loaded) -> Result<Vec<PageInfo>> {
 /// export: the data every page is made from.
 fn public(loaded: &Loaded) -> (Loaded, Export) {
     let public = Loaded {
-        cv: export::public(&loaded.cv),
+        cv: export::public(&loaded.cv, &loaded.settings),
         settings: loaded.settings.clone(),
         problems: Vec::new(),
     };

@@ -86,10 +86,12 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 # photo = "/images/me.jpg"            # from site/static/images/
 # out = "out/site"                    # where it is built, in this folder
 # show = ["cv"]                       # the CV page, with its PDFs (off by default)
+# service_notes = true                # service roles' notes on the site and export
 # pdfs = ["long", "short", "resume"]  # the CVs on the CV page
 # hide = ["service"]                  # built-in pages to leave out
 # credit = false                      # drop "Built with vitae" from the footer
-# [[site.nav]]                        # the menu (by default, the pages there are)
+# [[site.nav]]                        # the menu (by default, the pages there are,
+#                                     # less those nav_hide = ["projects"] names)
 # label = "About"
 # url = "/"
 # [[site.social]]                     # footer links

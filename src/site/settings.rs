@@ -79,6 +79,14 @@ pub struct SiteSettings {
     /// with the PDFs `pdfs` names).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub show: Vec<String>,
+    /// Built-in pages built as usual but left out of the menu (`projects`);
+    /// `nav`, when set, is the menu instead.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nav_hide: Vec<String>,
+    /// Publish service roles' notes, which the long CV lists under each
+    /// role: on the service page, and so in `vitae export` too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub service_notes: bool,
 }
 
 /// A link in the footer.
@@ -111,6 +119,8 @@ impl Default for SiteSettings {
             credit: true,
             hide: Vec::new(),
             show: Vec::new(),
+            nav_hide: Vec::new(),
+            service_notes: false,
         }
     }
 }
@@ -154,16 +164,30 @@ impl SiteSettings {
         }
     }
 
-    /// Records, in `check`, a `hide` or `show` that names no built-in page,
-    /// and a `show` that does nothing (the page is there anyway, or `hide`
-    /// drops it).
+    /// Records, in `check`, a `hide`, `show` or `nav_hide` that names no
+    /// built-in page, and one that does nothing ([`Self::check_idle`]).
     fn check_pages(&self, check: &mut Checker<'_>) {
         let pages: Vec<&str> = theme::PAGES.iter().map(|page| page.name).collect();
-        for (field, names) in [("site.hide", &self.hide), ("site.show", &self.show)] {
+        let named = [
+            ("site.hide", &self.hide),
+            ("site.show", &self.show),
+            ("site.nav_hide", &self.nav_hide),
+        ];
+        for (field, names) in named {
             for name in names.iter().filter(|name| !pages.contains(&name.as_str())) {
                 let message = format!("no page `{name}`; pages are: {}", pages.join(", "));
                 check.error("", field, message);
             }
+        }
+        self.check_idle(check, &pages);
+    }
+
+    /// Records, in `check`, a `show` or `nav_hide` that does nothing: the
+    /// page is there anyway, `hide` drops it, or `nav` sets the menu.
+    fn check_idle(&self, check: &mut Checker<'_>, pages: &[&str]) {
+        if !self.nav.is_empty() && !self.nav_hide.is_empty() {
+            let message = "`nav` sets the menu, so `nav_hide` changes nothing";
+            check.field_warning("", "site.nav_hide", message);
         }
         for name in self
             .show
@@ -182,6 +206,12 @@ impl SiteSettings {
             };
             check.field_warning("", "site.show", message);
         }
+    }
+
+    /// Whether the built-in page `name` stays out of the default menu.
+    #[must_use]
+    pub fn unlisted(&self, name: &str) -> bool {
+        self.nav_hide.iter().any(|item| item == name)
     }
 
     /// Whether the built-in page `name` is wanted: `hide` does not name it,
@@ -264,7 +294,7 @@ mod tests {
     #[test]
     fn test_site_settings_check_flags_bad_links_pdfs_and_pages() {
         let text = "url = \"example.org\"\nphoto = \"javascript:x\"\npdfs = [\"../long\"]\n\
-                    hide = [\"blog\"]\nshow = [\"wiki\"]\n\
+                    hide = [\"blog\"]\nshow = [\"wiki\"]\nnav_hide = [\"forum\"]\n\
                     [[nav]]\nlabel = \"\"\nurl = \"//evil.example/\"\n\
                     [[social]]\nname = \"X\"\nurl = \"/me/\"\nicon = \"myspace\"\n";
         let settings: SiteSettings = toml::from_str(text).unwrap();
@@ -282,9 +312,11 @@ mod tests {
             "pdfs",
             "hide",
             "show",
+            "nav_hide",
         ]
         .map(|field| format!("vitae.toml site.{field}"));
-        assert_eq!(fields, want);
+        assert_eq!(fields[..want.len()], want);
+        assert_eq!(fields[want.len()..], ["warning"], "`nav` with `nav_hide`");
     }
 
     #[test]
@@ -301,6 +333,18 @@ mod tests {
             "{found:?}"
         );
         assert!(!settings.shows("cv") && settings.shows("news"));
+    }
+
+    #[test]
+    fn test_site_settings_nav_hide_warns_beside_a_menu_of_your_own() {
+        let text = "nav_hide = [\"projects\"]\n[[nav]]\nlabel = \"Home\"\nurl = \"/\"\n";
+        let settings: SiteSettings = toml::from_str(text).unwrap();
+        let found = problems(&settings);
+        assert!(
+            found.len() == 1 && found[0].contains("`nav` sets the menu"),
+            "{found:?}"
+        );
+        assert!(settings.unlisted("projects") && !settings.unlisted("news"));
     }
 
     #[test]

@@ -82,6 +82,42 @@ fn test_build_makes_the_cv_page_only_when_shown_and_no_pdfs_without_it() {
 }
 
 #[test]
+fn test_build_nav_hide_keeps_the_page_but_not_its_menu_item() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    loaded.settings.site.nav_hide = vec!["research".into()];
+    let out = tempfile::tempdir().unwrap();
+    let built = build(&store, &loaded, &OPTIONS, out.path()).unwrap();
+    assert!(
+        built.pages.contains(&"/research/".to_owned()),
+        "still built"
+    );
+    let home = read(out.path(), "index.html");
+    assert!(
+        !home.contains(">Research</a>") && home.contains(">Teaching</a>"),
+        "{home}"
+    );
+    let listed = list_pages(&store, &loaded).unwrap();
+    let research = listed.iter().find(|page| page.url == "/research/").unwrap();
+    assert_eq!(research.menu, None);
+}
+
+#[test]
+fn test_build_shows_service_notes_only_when_published() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    loaded.cv.service[0].roles[0].notes = vec!["Chaired the <review>".into()];
+    let out = tempfile::tempdir().unwrap();
+    build(&store, &loaded, &OPTIONS, out.path()).unwrap();
+    assert!(!read(out.path(), "service/index.html").contains("Chaired"));
+    loaded.settings.site.service_notes = true;
+    build(&store, &loaded, &OPTIONS, out.path()).unwrap();
+    let service = read(out.path(), "service/index.html");
+    assert!(
+        service.contains("<ul class=\"notes\">\n      <li>Chaired the &lt;review&gt;</li>"),
+        "{service}"
+    );
+}
+
+#[test]
 fn test_build_footer_draws_icons_and_links_the_credit() {
     let (_dir, store, mut loaded) = crate::testing::loaded();
     let link = |name: &str, icon: Option<&str>| settings::Social {

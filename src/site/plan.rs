@@ -77,7 +77,18 @@ pub(super) fn plan(store: &Store, site: &SiteSettings, data: &Export) -> Result<
     if !planned.iter().any(|page| page.url == theme::NOT_FOUND.url) {
         planned.push(theme_page(&theme::NOT_FOUND, None));
     }
+    unlist(&mut planned, site);
     Ok(planned)
+}
+
+/// Takes the pages `[site] nav_hide` names (or a page of the user's in
+/// their place) out of the default menu; they are built as usual.
+fn unlist(planned: &mut [Planned], site: &SiteSettings) {
+    for page in planned {
+        if page.name.is_some_and(|name| site.unlisted(name)) {
+            page.nav = None;
+        }
+    }
 }
 
 /// A built-in page, in the menu at `position` when it has one.

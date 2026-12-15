@@ -2,7 +2,7 @@
 //! everything but `private.yml` (which it never reads) and what is marked
 //! to stay off the website: `site: false` courses, roles, projects and
 //! user-defined sections, publications still to review, and service roles'
-//! private notes. Citations and talks come preformatted, both as styled
+//! notes (unless `[site] service_notes` publishes them). Citations and talks come preformatted, both as styled
 //! spans and as plain text, so the website formats them the way the CVs do.
 
 use std::path::Path;
@@ -55,7 +55,8 @@ pub struct Export {
     pub publications: Vec<Cited<Publication>>,
     /// Talks, and the note after them.
     pub presentations: Talks,
-    /// Service, without roles marked `site: false` or their notes.
+    /// Service, without roles marked `site: false`, and without their notes
+    /// unless `[site] service_notes`.
     pub service: Vec<ServiceGroup>,
     /// Advising.
     pub advising: Advising,
@@ -118,13 +119,14 @@ pub struct Named {
 
 /// `cv` as a website may show it: without what is marked `site: false`
 /// (courses, service roles, projects, user-defined sections), publications
-/// still to review, and service roles' notes. The export and every page of
-/// a site, PDFs included, are made from it.
+/// still to review, and service roles' notes (unless `settings` publishes
+/// them: `[site] service_notes`). The export and every page of a site,
+/// PDFs included, are made from it.
 #[must_use]
-pub fn public(cv: &Cv) -> Cv {
+pub fn public(cv: &Cv, settings: &Settings) -> Cv {
     let mut public = cv.clone();
     public.teaching.retain(Course::on_site);
-    public.service = service(&cv.service);
+    public.service = service(&cv.service, settings.site.service_notes);
     public.projects.retain(Project::on_site);
     public.custom.retain(|section| section.site);
     public
@@ -137,7 +139,7 @@ pub fn public(cv: &Cv) -> Cv {
 /// `settings`.
 #[must_use]
 pub fn export(cv: &Cv, settings: &Settings) -> Export {
-    let cv = &public(cv);
+    let cv = &public(cv, settings);
     // Every field, so a new section left out of the export does not compile.
     let Cv {
         profile,
@@ -198,9 +200,9 @@ fn publications(cv: &Cv, settings: &Settings) -> Vec<Cited<Publication>> {
         .collect()
 }
 
-/// Service groups with the roles the website shows, without their notes;
-/// a group left with no roles is dropped.
-fn service(groups: &[ServiceGroup]) -> Vec<ServiceGroup> {
+/// Service groups with the roles the website shows, with their notes only
+/// when `notes`; a group left with no roles is dropped.
+fn service(groups: &[ServiceGroup], notes: bool) -> Vec<ServiceGroup> {
     let group = |g: &ServiceGroup| ServiceGroup {
         group: g.group.clone(),
         roles: g
@@ -208,7 +210,11 @@ fn service(groups: &[ServiceGroup]) -> Vec<ServiceGroup> {
             .iter()
             .filter(|role| role.on_site())
             .map(|role| crate::model::service::Role {
-                notes: Vec::new(),
+                notes: if notes {
+                    role.notes.clone()
+                } else {
+                    Vec::new()
+                },
                 ..role.clone()
             })
             .collect(),

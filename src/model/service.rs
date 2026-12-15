@@ -47,7 +47,8 @@ pub struct Role {
     /// `true` forces it into the short CV, `false` out; otherwise current roles are in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub short: Option<bool>,
-    /// Details; long CV only, never on the website.
+    /// Details; on the long CV, and on the website only with `[site]
+    /// service_notes`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<String>,
 }

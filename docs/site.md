@@ -29,7 +29,7 @@ something in it:
 | home | `/` | Your photo, current roles (positions with `site_role`), interests, your `index.md` as an introduction, highlighted projects, the three latest papers and news stories |
 | research | `/research/` | Publications, newest first, then talks |
 | teaching | `/teaching/` | Every course on the website, as the catalogue lists it, with the terms you taught it (not their notes) |
-| service | `/service/` | Roles by where they are held |
+| service | `/service/` | Roles by where they are held, with their notes when `[site] service_notes = true` |
 | projects | `/projects/` | Every project on the website, as cards |
 | news | `/news/` | Every story |
 | cv | `/cv/` | The PDFs `[site] pdfs` names, and the long CV as a web page: only with `[site] show = ["cv"]` |
@@ -193,6 +193,8 @@ template cannot include a file from outside the templates folders.
 | `social` | none | Footer links: `[[site.social]]` tables, each a `name`, a `url` and an optional `icon`: one the theme draws (`github`, `linkedin`, `scholar`, `email`, `university`) or an image of yours (`/images/orcid.svg` from `site/static/`, or a web address). A link without one shows its name |
 | `out` | `out/site` | Where the site is built, inside the data folder: not `out/` itself, where renders (a CV with contact details among them) go, nor the preview's `out/site-preview/` |
 | `show` | none | Built-in pages that are off unless named: `cv` (the CV page, with its PDFs) |
+| `nav_hide` | none | Built-in pages built as usual but left out of the menu (`["projects"]`); a page of yours in their place too. Without effect when `nav` sets the menu |
+| `service_notes` | `false` | Publish service roles' notes (the long CV's details under each role) on the service page, and so in `vitae export` |
 | `pdfs` | `long`, `short`, `resume` | The CVs on the CV page (any template, never with contact details) |
 | `hide` | none | Built-in pages to leave out: `home`, `research`, `teaching`, `service`, `projects`, `news` |
 | `credit` | `true` | "Built with vitae" in the footer, linking to vitae's repository |
@@ -204,8 +206,9 @@ matches your PDFs. `vitae check` checks `[site]` like the rest.
 
 The site is made from what `vitae export` would publish: nothing marked
 `site: false` (courses, service roles, projects, user-defined sections), no
-publication still to review, no service role's notes, and never
-`private.yml`. The PDFs on the site leave out the same. If a page would
+publication still to review, no service role's notes (unless
+`[site] service_notes = true` publishes them, on the service page and in
+`vitae export`), and never `private.yml`. The PDFs on the site leave out the same. If a page would
 publish a value of `private.yml` that the export does not already hold
 (ignoring case, HTML escapes and typographic quotes), the build fails and
 writes nothing. The check reads the text files of the site (pages, the

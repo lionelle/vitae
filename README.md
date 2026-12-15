@@ -160,12 +160,14 @@ It stays yours to shape:
   for hidden files: only `.well-known/` and `.nojekyll` come along.
 - `site/templates/` replaces any file of the theme (`layout.html.j2`,
   `home.html.j2`, `site.css.j2`, `pages/*.html.j2`, `partials/*.html.j2`).
-- `[site]` in `vitae.toml` sets the title, address, description, photo,
-  menu, footer links with their icons (`github`, `linkedin`, `scholar`,
-  `email`, `university`, or an image of yours), the CV page and its PDFs
-  (`show = ["cv"]`), built-in pages to hide, and `credit = false` to drop
-  "Built with vitae" (a link to vitae's repository) from the footer. The colours
-  are your `[style]` palette, so the site matches the PDFs.
+- `[site]` in `vitae.toml` sets the title, address, description, photo, menu
+  (`nav_hide = ["projects"]` keeps a page but drops its menu item), service
+  roles' notes (`service_notes = true`), footer links with their icons
+  (`github`, `linkedin`, `scholar`, `email`, `university`, or an image of
+  yours), the CV page and its PDFs (`show = ["cv"]`), built-in pages to
+  hide, and `credit = false` to drop "Built with vitae" (a link to vitae's
+  repository) from the footer. The colours are your `[style]` palette, so
+  the site matches the PDFs.
 
 [docs/site.md](docs/site.md) covers it all: pages and front matter, the
 lists a page can show, what templates see, changing the theme, the
@@ -178,8 +180,9 @@ With `[site] url` set, pages carry canonical links and the build writes a
 
 Everything on the site comes from what `vitae export` would publish:
 nothing marked `site: false`, no publication still to review, no service
-role's notes, and never `private.yml`; a build that would publish one of its
-values fails and writes nothing. The PDFs on the site leave out the same.
+role's notes (unless `[site] service_notes = true`), and never
+`private.yml`; a build that would publish one of its values fails and
+writes nothing. The PDFs on the site leave out the same.
 A Markdown page's links must be web or mail addresses, site paths or
 relative addresses: a `javascript:` link (which a CV value printed into a
 page could otherwise make) keeps its text and loses its link.

@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `[site] nav_hide` keeps a built-in page but leaves it out of the menu
+  (`["projects"]`), and `[site] service_notes = true` publishes service
+  roles' notes on the service page (and in `vitae export`, which follows
+  the website); both are off by default.
 - MCP tools for the website: `site_pages` lists the pages a build would make
   (address, title, the built-in page it is or replaces, its file, its menu
   place), and `site_build` builds the site into `[site] out` (never a folder
