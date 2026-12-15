@@ -280,3 +280,79 @@ on = ["change"]
 run = "vitae site build && cd out/site && git add -A && (git diff --cached --quiet || git commit -qm 'Update site') && git push -q"
 timeout = 600   # LaTeX builds the PDFs
 ```
+
+**GitHub Actions**, when your data folder is a repository of its own on
+GitHub: each push builds the site and publishes it with GitHub Pages
+(Settings → Pages → Source: GitHub Actions). Pages from a private
+repository needs a paid plan. In a public repository every file is
+public: keep `private.yml` out of it (list it in `.gitignore`; the build
+does not need it), and know that entries kept off the website
+(`site: false`, `cvreview`) are public there too. The build runs with
+`--no-hooks`, so a hook that publishes from your machine does not run in
+CI.
+
+```yaml
+# .github/workflows/site.yml
+name: Website
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: TeX, for the PDFs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends texlive-xetex \
+            texlive-latex-recommended texlive-latex-extra latexmk lmodern \
+            fonts-lmodern texlive-fonts-recommended fonts-libertinus
+      - name: vitae
+        run: |
+          rustup update stable --no-self-update
+          cargo install --locked --no-default-features --git https://github.com/you/vitae vitae
+      - run: vitae --data . --no-hooks site build --out _site
+      - run: rm -f _site/.vitae-site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+          include-hidden-files: true   # .well-known/
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
+```
+
+Point `cargo install` at wherever you install vitae from (without the
+default features it leaves out the MCP server, which CI does not need).
+Without TeX, build with `--no-pdf`, and the CV page links no PDFs. The
+Pages upload leaves out hidden files unless told otherwise, hence
+`include-hidden-files` for a `.well-known/` folder, and the build's
+manifest, `.vitae-site`, is removed first.
+
+## From an assistant
+
+`vitae mcp` has two tools for the site. `site_pages` lists the pages a
+build would make (each address and title, the built-in page it is or
+replaces, the file in `site/pages/` it comes from, its place in the menu),
+and `site_build` builds the site into `[site] out`, the only place it
+writes, and fires the `site` hooks like the command. Its `no_pdf` leaves
+the PDFs out, and so removes those an earlier build put there. An output
+folder that is, or goes through, a symbolic link is left to
+`vitae site build`.

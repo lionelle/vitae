@@ -26,6 +26,7 @@ use serde::Serialize;
 
 use crate::error::{Error, Result};
 use crate::export::{self, Export};
+use crate::hooks::{Event, HookEvent};
 use crate::model::employment::SiteRole;
 use crate::render::{self, Format, Language, TEMPLATE_DIR, view};
 use crate::store::{Loaded, Store};
@@ -43,6 +44,17 @@ pub struct Options {
     pub pdfs: bool,
     /// The current year, for the CVs and the footer.
     pub year: i32,
+}
+
+impl Options {
+    /// A build this year, with or without the PDFs.
+    #[must_use]
+    pub fn now(pdfs: bool) -> Self {
+        Self {
+            pdfs,
+            year: crate::date::this_year(),
+        }
+    }
 }
 
 /// A site rendered in memory, checked, and not yet written.
@@ -63,6 +75,68 @@ pub struct Built {
     pub pages: Vec<String>,
     /// What changed in the folder.
     pub written: Written,
+}
+
+impl Built {
+    /// The `site` hook event, when the build changed the folder.
+    #[must_use]
+    pub fn event(&self) -> Option<Event> {
+        self.written
+            .any()
+            .then(|| Event::wrote(HookEvent::Site, &self.out))
+    }
+}
+
+/// A page a build makes, as `site_pages` lists it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PageInfo {
+    /// Where it is served.
+    pub url: String,
+    /// Its title.
+    pub title: Option<String>,
+    /// The built-in page it is, or takes the place of, by name.
+    pub built_in: Option<&'static str>,
+    /// The user's file it comes from (`site/pages/lab.md`), or none for a
+    /// page of the theme.
+    pub source: Option<String>,
+    /// Its place in the default menu (which `[site] nav` replaces).
+    pub menu: Option<u32>,
+}
+
+/// The pages a build of `store`'s site would make, in the order it makes
+/// them: the built-in ones there is data for (or the user's in their
+/// place), the user's others, and the not-found page.
+///
+/// # Errors
+///
+/// When a page in `site/pages/` cannot be read, or two are served at one
+/// address.
+pub fn list_pages(store: &Store, loaded: &Loaded) -> Result<Vec<PageInfo>> {
+    let (public, data) = public(loaded);
+    let planned = plan::plan(store, &public.settings.site, &data)?;
+    let info = |page: &Planned| PageInfo {
+        url: page.url.clone(),
+        title: page.title.clone(),
+        built_in: page.name,
+        source: match &page.body {
+            Body::Own(source, _, _) => Some(pages::source_path(source)),
+            Body::Theme(_) | Body::Empty => None,
+        },
+        menu: page.nav.as_ref().map(|(place, _)| *place),
+    };
+    Ok(planned.iter().map(info).collect())
+}
+
+/// What the website may show of `loaded` ([`export::public`]), and its
+/// export: the data every page is made from.
+fn public(loaded: &Loaded) -> (Loaded, Export) {
+    let public = Loaded {
+        cv: export::public(&loaded.cv),
+        settings: loaded.settings.clone(),
+        problems: Vec::new(),
+    };
+    let data = export::export(&public.cv, &public.settings);
+    (public, data)
 }
 
 /// Builds the site of `store`'s data folder into `out` (its `[site] out` is
@@ -91,12 +165,7 @@ pub fn build(store: &Store, loaded: &Loaded, options: &Options, out: &Path) -> R
 /// When a page, its front matter or a template fails, a PDF cannot be
 /// made, or a page would publish a value from `private.yml`.
 pub fn render_site(store: &Store, loaded: &Loaded, options: &Options) -> Result<Site> {
-    let public = Loaded {
-        cv: export::public(&loaded.cv),
-        settings: loaded.settings.clone(),
-        problems: Vec::new(),
-    };
-    let data = export::export(&public.cv, &public.settings);
+    let (public, data) = public(loaded);
     let site = render_files(store, &public, options, &data)?;
     let private = store.load_private()?;
     let secrets = private

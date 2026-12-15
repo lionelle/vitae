@@ -597,3 +597,139 @@ fn test_render_options_lists_palettes_and_the_style() {
     assert_eq!(options["palette"], "ink");
     assert_eq!(options["templates"][0]["name"], "long");
 }
+
+/// [`folder`] with one page of its own and a hook that says when a site
+/// build changed something.
+fn site_folder() -> (tempfile::TempDir, Store) {
+    let (dir, store) = folder();
+    crate::testing::put(
+        &store,
+        "site/pages/lab.md",
+        "---\ntitle: The Lab\nnav: 9\n---\nHi\n",
+    );
+    let hook = "[[hooks]]\non = [\"site\"]\nrun = \"echo built\"\n";
+    std::fs::write(store.path("vitae.toml"), hook).unwrap();
+    (dir, store)
+}
+
+#[test]
+fn test_site_pages_lists_built_in_and_own_pages() {
+    let (_dir, store) = site_folder();
+    let listed = call(&store, site_pages).unwrap();
+    let pages = listed["pages"].as_array().unwrap();
+    assert_eq!(
+        pages[0],
+        json!({"url": "/", "title": "About", "built_in": "home", "source": null, "menu": 1})
+    );
+    let lab = pages.iter().find(|page| page["url"] == "/lab/").unwrap();
+    assert_eq!(
+        (&lab["source"], &lab["built_in"], &lab["menu"]),
+        (&json!("site/pages/lab.md"), &json!(null), &json!(9))
+    );
+    assert_eq!(pages.last().unwrap()["url"], "/404.html");
+}
+
+#[test]
+fn test_site_build_writes_the_configured_folder_and_fires_once() {
+    let (dir, store) = site_folder();
+    let request = SiteBuildRequest { no_pdf: true };
+    let built = call(&store, |ctx| site_build(ctx, &request)).unwrap();
+    assert_eq!(built["out"], json!(dir.path().join("out/site")));
+    assert!(built["pages"].as_array().unwrap().contains(&json!("/lab/")));
+    assert!(built["written"]["changed"].as_u64() > Some(0), "{built}");
+    assert_eq!(built["hooks"][0]["stdout"], "built\n");
+    assert!(dir.path().join("out/site/lab/index.html").is_file());
+    let again = call(&store, |ctx| site_build(ctx, &request)).unwrap();
+    assert_eq!(
+        (&again["written"]["changed"], &again["hooks"]),
+        (&json!(0), &json!([]))
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn test_site_build_refuses_an_output_folder_linked_out() {
+    let (_dir, store) = site_folder();
+    let elsewhere = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(store.path("out")).unwrap();
+    std::os::unix::fs::symlink(elsewhere.path(), store.path("out/site")).unwrap();
+    let request = SiteBuildRequest { no_pdf: true };
+    let err = call(&store, |ctx| site_build(ctx, &request)).unwrap_err();
+    assert!(err.to_string().contains("symbolic link"), "{err}");
+    assert!(
+        std::fs::read_dir(elsewhere.path())
+            .unwrap()
+            .next()
+            .is_none()
+    );
+}
+
+#[test]
+fn test_site_build_request_takes_no_other_fields() {
+    let parsed: SiteBuildRequest = serde_json::from_value(json!({})).unwrap();
+    assert!(!parsed.no_pdf);
+    assert!(serde_json::from_value::<SiteBuildRequest>(json!({"out": "/tmp/x"})).is_err());
+}
+
+#[test]
+fn test_site_build_refuses_a_private_value_without_showing_it() {
+    let (dir, store) = site_folder();
+    crate::testing::put(&store, "private.yml", "phone: 555-0199\n");
+    crate::testing::put(&store, "site/pages/call.md", "Call 555-0199\n");
+    let request = SiteBuildRequest { no_pdf: true };
+    let err = call(&store, |ctx| site_build(ctx, &request))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("call/index.html") && !err.contains("555-0199"),
+        "{err}"
+    );
+    assert!(!dir.path().join("out/site").exists(), "nothing written");
+}
+
+#[cfg(unix)]
+#[test]
+fn test_site_build_refuses_a_parent_folder_linked_out() {
+    let (_dir, store) = site_folder();
+    let elsewhere = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(elsewhere.path(), store.path("out")).unwrap();
+    let request = SiteBuildRequest { no_pdf: true };
+    let err = call(&store, |ctx| site_build(ctx, &request)).unwrap_err();
+    assert!(err.to_string().contains("symbolic link"), "{err}");
+    assert!(
+        std::fs::read_dir(elsewhere.path())
+            .unwrap()
+            .next()
+            .is_none()
+    );
+}
+
+#[test]
+fn test_site_build_refuses_an_output_folder_outside_the_data_folder() {
+    let (dir, store) = site_folder();
+    std::fs::write(store.path("vitae.toml"), "[site]\nout = \"../escaped\"\n").unwrap();
+    let request = SiteBuildRequest { no_pdf: true };
+    let err = call(&store, |ctx| site_build(ctx, &request)).unwrap_err();
+    assert!(err.to_string().contains("site.out"), "{err}");
+    assert!(!dir.path().parent().unwrap().join("escaped").exists());
+}
+
+#[test]
+fn test_site_pages_shows_a_replaced_built_in_page_and_leaves_hidden_ones_out() {
+    let (_dir, store) = site_folder();
+    crate::testing::put(&store, "site/pages/cv.md", "# Mine\n");
+    std::fs::write(store.path("vitae.toml"), "[site]\nhide = [\"teaching\"]\n").unwrap();
+    let listed = call(&store, site_pages).unwrap();
+    let pages = listed["pages"].as_array().unwrap();
+    let cv = pages.iter().find(|page| page["url"] == "/cv/").unwrap();
+    assert_eq!(
+        (&cv["built_in"], &cv["source"], &cv["title"], &cv["menu"]),
+        (
+            &json!("cv"),
+            &json!("site/pages/cv.md"),
+            &json!("CV"),
+            &json!(7)
+        )
+    );
+    assert!(pages.iter().all(|page| page["url"] != "/teaching/"));
+}

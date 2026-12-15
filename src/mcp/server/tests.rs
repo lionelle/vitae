@@ -160,3 +160,13 @@ fn test_render_and_export_write_files() {
     };
     assert_eq!(ok(&block(server.export(Parameters(to))))["changed"], true);
 }
+
+#[test]
+fn test_site_tools_list_and_build() {
+    let (_dir, server) = server();
+    let pages = ok(&block(server.site_pages()));
+    assert_eq!(pages["pages"][0]["url"], "/");
+    let request = SiteBuildRequest { no_pdf: true };
+    let built = ok(&block(server.site_build(Parameters(request))));
+    assert!(built["written"]["changed"].as_u64() > Some(0), "{built}");
+}

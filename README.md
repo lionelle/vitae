@@ -234,14 +234,17 @@ claude mcp add vitae -- vitae mcp            # or: vitae --data ~/cv mcp
 Its tools: `check`, `list_sections`, `describe_section` (an entry's fields),
 `query`, `get_entry`, `add_entry`, `update_entry`, `end_entry`,
 `create_section`, `add_paper_from_doi`, `pubs_import` (with `dry_run` to list
-new OpenAlex works first), `pubs_sync`, `render`, `render_options` and
-`export`. `render` (always into `<data>/out/`) takes the same choices as the
-command, with the style as one object (`look`, `palette`, and any of the seven `colors`), and
-`render_options` lists every choice with each palette's colours. Changes go
+new OpenAlex works first), `pubs_sync`, `render`, `render_options`,
+`export`, `site_pages` (the website's pages) and `site_build` (the website,
+into `[site] out`). `render` (always into `<data>/out/`) takes the same
+choices as the command, with the style as one object (`look`, `palette`,
+and any of the seven `colors`), and `render_options` lists every choice
+with each palette's colours. Changes go
 through the same validation as the CLI and fire the same hooks; a hook's
 output comes back in the tool's result, since stdout carries the protocol.
-Nothing but `render` with `contact` reads `private.yml`, and `export` writes
-only a `.json` file inside the data folder.
+Nothing but `render` with `contact` reads `private.yml` (and `site_build`,
+only to check no page publishes it), `export` writes only a `.json` file
+inside the data folder, and `site_build` only `[site] out`.
 
 ## Rendering
 

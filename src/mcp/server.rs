@@ -11,7 +11,8 @@ use serde_json::Value;
 
 use super::tools::{
     self, AddPaperRequest, AddRequest, Context, CreateSectionRequest, EndRequest, EntryRequest,
-    ExportRequest, ImportRequest, QueryRequest, RenderRequest, SectionRequest, UpdateRequest,
+    ExportRequest, ImportRequest, QueryRequest, RenderRequest, SectionRequest, SiteBuildRequest,
+    UpdateRequest,
 };
 use crate::error::{Error, Result};
 use crate::fetch::Web;
@@ -228,6 +229,27 @@ impl Server {
     async fn export(&self, Parameters(request): Parameters<ExportRequest>) -> CallToolResult {
         self.run(move |ctx| tools::export(ctx, &request)).await
     }
+
+    /// `site_build`.
+    #[tool(
+        description = "Build the website (vitae site build) from the public data only, never private.yml, into the folder vitae.toml's [site] out names, and return its pages and how many files changed or went. Only files an earlier build wrote are replaced or removed. The site hooks fire when a file changed, often to publish the site. no_pdf=true leaves out the PDFs, which also removes the ones an earlier build put on the site (and the hooks publish that): use it only when the user asks.",
+        annotations(read_only_hint = false, destructive_hint = true)
+    )]
+    async fn site_build(
+        &self,
+        Parameters(request): Parameters<SiteBuildRequest>,
+    ) -> CallToolResult {
+        self.run(move |ctx| tools::site_build(ctx, &request)).await
+    }
+
+    /// `site_pages`.
+    #[tool(
+        description = "The pages a website build would make: each address and title, the built-in page it is or takes the place of (home, research, teaching, service, projects, news, cv, 404), the file in site/pages/ it comes from (none for a page of the theme), and its place in the default menu.",
+        annotations(read_only_hint = true)
+    )]
+    async fn site_pages(&self) -> CallToolResult {
+        self.run(tools::site_pages).await
+    }
 }
 
 #[expect(
@@ -247,8 +269,9 @@ author's new works from OpenAlex, marked `cvreview` and kept off the CVs and the
 the user has checked one, clear it with update_entry (section publications, set \
 {\"cvreview\": null}). export returns the public JSON snapshot; render builds a CV, as PDF \
 or TeX, in vitae.toml's style or one of its own; render_options lists the templates, looks, \
-palettes and colours it takes. Nothing here reads private.yml except render with \
-contact=true."
+palettes and colours it takes. site_pages lists the website's pages and site_build builds it \
+into vitae.toml's [site] out. Nothing here reads private.yml except render with contact=true \
+(and site_build, only to make sure no page publishes it)."
 )]
 impl ServerHandler for Server {}
 

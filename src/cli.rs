@@ -224,10 +224,7 @@ fn run_site_serve(
     args: &SiteServeArgs,
     out: &mut dyn Write,
 ) -> anyhow::Result<ExitCode> {
-    let options = site::Options {
-        pdfs: args.pdf,
-        year: crate::date::this_year(),
-    };
+    let options = site::Options::now(args.pdf);
     let mut preview = site::serve::Preview::start(store, options, args.port)?;
     report_preview(&preview.rebuild(), out)?;
     writeln!(
@@ -289,10 +286,7 @@ fn run_site_init(store: &Store, out: &mut dyn Write) -> Fired {
 /// `vitae site build`.
 fn run_site_build(store: &Store, args: &SiteBuildArgs, out: &mut dyn Write) -> Fired {
     let loaded = store.load()?;
-    let options = site::Options {
-        pdfs: !args.no_pdf,
-        year: crate::date::this_year(),
-    };
+    let options = site::Options::now(!args.no_pdf);
     let folder = args
         .out
         .clone()
@@ -305,10 +299,7 @@ fn run_site_build(store: &Store, args: &SiteBuildArgs, out: &mut dyn Write) -> F
         built.out.display(),
         counts(&built.written)
     )?;
-    Ok(built
-        .written
-        .any()
-        .then(|| Event::wrote(HookEvent::Site, &built.out)))
+    Ok(built.event())
 }
 
 /// What a site build changed: `(3 files changed, 1 removed)`.

@@ -112,6 +112,8 @@ fn test_mcp_lists_its_tools() {
         "export",
         "render",
         "render_options",
+        "site_build",
+        "site_pages",
     ] {
         assert!(names.contains(&tool), "{tool} missing from {names:?}");
     }
@@ -185,15 +187,10 @@ fn test_mcp_no_hooks_flag_runs_none_and_unknown_arguments_fail() {
     server.stop();
 }
 
-#[test]
-fn test_mcp_read_tools_never_show_private_details() {
-    let dir = folder();
-    let sentinel = "PRIVATE-SENTINEL-77";
-    let private =
-        format!("phone: {sentinel}\nemail: {sentinel}@x.invalid\naddress: [{sentinel}]\n");
-    std::fs::write(dir.path().join("private.yml"), private).unwrap();
-    let mut server = ready(dir.path(), &[]);
-    let calls = [
+/// Tool calls that must never show `private.yml`'s values, with their
+/// arguments.
+fn private_free_calls() -> [(&'static str, Value); 9] {
+    [
         ("check", json!({})),
         ("list_sections", json!({})),
         ("query", json!({"section": "education"})),
@@ -204,7 +201,20 @@ fn test_mcp_read_tools_never_show_private_details() {
             "render",
             json!({"template": "resume", "format": "tex", "style": {"look": "fancy"}}),
         ),
-    ];
+        ("site_pages", json!({})),
+        ("site_build", json!({"no_pdf": true})),
+    ]
+}
+
+#[test]
+fn test_mcp_tools_never_show_private_details() {
+    let dir = folder();
+    let sentinel = "PRIVATE-SENTINEL-77";
+    let private =
+        format!("phone: {sentinel}\nemail: {sentinel}@x.invalid\naddress: [{sentinel}]\n");
+    std::fs::write(dir.path().join("private.yml"), private).unwrap();
+    let mut server = ready(dir.path(), &[]);
+    let calls = private_free_calls();
     for (id, (tool, arguments)) in (2..).zip(calls) {
         let params = json!({"name": tool, "arguments": arguments});
         let response = server.call(id, "tools/call", &params);

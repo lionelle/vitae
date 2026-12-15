@@ -24,7 +24,7 @@ use crate::query::{self, Filter};
 use crate::render::Format;
 use crate::store::Store;
 use crate::style::StyleOverride;
-use crate::{check, export, render};
+use crate::{check, export, render, site};
 
 /// The most of a hook's stdout or stderr a result carries.
 const MAX_OUTPUT: usize = 8 * 1024;
@@ -491,6 +491,58 @@ fn export_target(store: &Store, to: &Path) -> Result<PathBuf> {
         return refuse("holds something other than a vitae export");
     }
     Ok(std::path::absolute(&path).unwrap_or(path))
+}
+
+/// What a site build takes.
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SiteBuildRequest {
+    /// Leave out the PDFs (LaTeX makes them, and is slow). This also
+    /// removes the PDFs an earlier build put on the site, and the hooks
+    /// publish that: use it only when the user asks.
+    #[serde(default)]
+    pub no_pdf: bool,
+}
+
+/// `vitae site build`: the website, into `[site] out` (never anywhere a
+/// client names); fires the site hooks when a file changed.
+///
+/// # Errors
+///
+/// When the folder has errors, the output folder is or goes through a
+/// symbolic link (the CLI may build there; a client may not), a page or
+/// template fails, a page would publish a value of `private.yml`, or the
+/// folder holds files vitae did not write.
+pub fn site_build(ctx: &Context<'_>, request: &SiteBuildRequest) -> Result<Value> {
+    let loaded = ctx.store.load()?;
+    let out = loaded.settings.site.out_dir(ctx.store);
+    if !stays_inside(ctx.store.dir(), &out) {
+        return Err(Error::Usage(format!(
+            "site_build: {} is or goes through a symbolic link; \
+             run `vitae site build` to build there",
+            out.display()
+        )));
+    }
+    let out = std::path::absolute(&out).unwrap_or(out);
+    let built = site::build(
+        ctx.store,
+        &loaded,
+        &site::Options::now(!request.no_pdf),
+        &out,
+    )?;
+    Ok(ctx.with_hooks(to_value(&built)?, built.event().as_ref()))
+}
+
+/// The pages a site build would make: each address and title, the
+/// built-in page it is or replaces, the user's file it comes from, and its
+/// place in the default menu.
+///
+/// # Errors
+///
+/// When the folder has errors, or a page in `site/pages/` cannot be read.
+pub fn site_pages(ctx: &Context<'_>) -> Result<Value> {
+    let loaded = ctx.store.load()?;
+    Ok(json!({"pages": site::list_pages(ctx.store, &loaded)?}))
 }
 
 #[cfg(test)]

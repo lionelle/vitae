@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- MCP tools for the website: `site_pages` lists the pages a build would make
+  (address, title, the built-in page it is or replaces, its file, its menu
+  place), and `site_build` builds the site into `[site] out` (never a folder
+  the client names, nor one that is or goes through a symbolic link) and
+  fires the `site` hooks. `docs/site.md` shows how to publish with GitHub Actions and
+  Pages.
 - `vitae site serve [--port 8080] [--pdf]` previews the website while you
   edit: it builds into `out/site-preview/`, serves it on 127.0.0.1 only,
   builds again when a data file changes, and the open page reloads itself;
