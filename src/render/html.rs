@@ -23,7 +23,7 @@ use crate::rich::{Rich, Style};
 /// in `cv-sections.html.j2`; `macros.html.j2` holds its macros, and
 /// `cv.css.j2` its style. The rest is the website's theme (`vitae site
 /// build`): its layouts, style, built-in pages and list partials.
-pub const BUILT_IN: [(&str, &str); 20] = [
+pub const BUILT_IN: [(&str, &str); 21] = [
     (
         "macros.html.j2",
         include_str!("../../templates/macros.html.j2"),
@@ -54,6 +54,10 @@ pub const BUILT_IN: [(&str, &str); 20] = [
     (
         "site.css.j2",
         include_str!("../../templates/site/site.css.j2"),
+    ),
+    (
+        "sitemap.xml.j2",
+        include_str!("../../templates/site/sitemap.xml.j2"),
     ),
     (
         "partials/lists.html.j2",

@@ -218,3 +218,50 @@ fn test_build_escapes_hostile_data_and_names_a_bad_page() {
         .to_string();
     assert!(err.contains("site/pages/broken.md"), "{err}");
 }
+
+#[test]
+fn test_build_writes_a_sitemap_only_with_an_address() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    let out = tempfile::tempdir().unwrap();
+    build(&store, &loaded, &into(out.path())).unwrap();
+    assert!(!out.path().join("sitemap.xml").exists());
+    loaded.settings.site.url = Some("https://ada.example.org/".into());
+    build(&store, &loaded, &into(out.path())).unwrap();
+    let sitemap = read(out.path(), "sitemap.xml");
+    let research = "<url><loc>https://ada.example.org/research/</loc></url>";
+    assert!(
+        sitemap.starts_with("<?xml") && sitemap.contains(research),
+        "{sitemap}"
+    );
+    assert!(!sitemap.contains("404"), "{sitemap}");
+    let home = read(out.path(), "index.html");
+    assert!(
+        home.contains(r#"<link rel="canonical" href="https://ada.example.org/">"#),
+        "{home}"
+    );
+}
+
+#[test]
+fn test_build_describes_the_person_on_the_home_page_only() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    loaded.cv.profile.interests = vec!["</script><script>alert(1)</script>".into()];
+    let out = tempfile::tempdir().unwrap();
+    build(&store, &loaded, &into(out.path())).unwrap();
+    let home = read(out.path(), "index.html");
+    let script = home
+        .split(r#"<script type="application/ld+json">"#)
+        .nth(1)
+        .unwrap();
+    let json = script.split("</script>").next().unwrap();
+    let person: serde_json::Value = serde_json::from_str(json).unwrap();
+    assert_eq!(
+        (person["@type"].as_str(), person["name"].as_str()),
+        (Some("Person"), Some("Ada Example"))
+    );
+    assert_eq!(
+        person["knowsAbout"][0],
+        "</script><script>alert(1)</script>"
+    );
+    assert!(!json.contains('<'), "{json}");
+    assert!(!read(out.path(), "research/index.html").contains("application/ld+json"));
+}

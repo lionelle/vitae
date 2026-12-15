@@ -157,6 +157,11 @@ It stays yours to shape:
   `credit = false` to drop "Built with vitae" from the footer. The colours
   are your `[style]` palette, so the site matches the PDFs.
 
+With `[site] url` set, pages carry canonical links and the build writes a
+`sitemap.xml`; the home page describes you for search engines (schema.org
+`Person`: name, roles, schools, interests, your profiles elsewhere). Add a
+`robots.txt` to `site/static/` if you want one.
+
 Everything on the site comes from what `vitae export` would publish:
 nothing marked `site: false`, no publication still to review, no service
 role's notes, and never `private.yml`; a build that would publish one of its

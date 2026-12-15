@@ -105,9 +105,11 @@ fn render(
     let planned = plan::plan(store, &loaded.settings.site, data)?;
     let env = environment(store)?;
     let custom_css = files.contains_key("css/custom.css");
+    let site = site_view(loaded, data, options.year, custom_css);
     let shared = Shared {
         env: &env,
-        site: site_view(loaded, data, options.year, custom_css),
+        jsonld: person_jsonld(&site, data),
+        site,
         data: Value::from(Serde(data)),
         cv: Value::from(Serde(cv_document(loaded, options.year))),
         pdfs,
@@ -118,6 +120,9 @@ fn render(
     }
     let css = stylesheet(&env, loaded)?;
     insert(&mut files, "css/site.css".to_owned(), css.into_bytes())?;
+    if let Some(sitemap) = sitemap(&env, &shared.site, &planned)? {
+        insert(&mut files, "sitemap.xml".to_owned(), sitemap.into_bytes())?;
+    }
     Ok((files, planned.into_iter().map(|page| page.url).collect()))
 }
 
@@ -148,6 +153,8 @@ struct Shared<'a> {
     cv: Value,
     /// The PDFs on the CV page.
     pdfs: Vec<PdfLink>,
+    /// Who the site is about, in JSON-LD, for the home page.
+    jsonld: String,
 }
 
 /// The site as templates see it (`site`).
@@ -212,6 +219,7 @@ fn render_page(
         cv => shared.cv.clone(),
         pdfs => Value::from(Serde(&shared.pdfs)),
         page => view.clone(),
+        jsonld => (page.url == "/").then(|| Value::from_safe_string(shared.jsonld.clone())),
     };
     let content = body(shared.env, &page.body, &base)?;
     let with_content = context! { page => context! { content => Value::from_safe_string(content), ..view }, ..base };
@@ -249,6 +257,61 @@ fn body(env: &Environment<'static>, body: &Body, ctx: &Value) -> Result<String> 
             })
         }
     }
+}
+
+/// The sitemap, when the site has an address (`[site] url`): every page but
+/// the not-found one.
+fn sitemap(
+    env: &Environment<'static>,
+    site: &SiteView,
+    planned: &[Planned],
+) -> Result<Option<String>> {
+    if site.url.is_none() {
+        return Ok(None);
+    }
+    let urls: Vec<String> = planned
+        .iter()
+        .filter(|page| page.url != theme::NOT_FOUND.url)
+        .map(|page| page.url.clone())
+        .collect();
+    let ctx = context! { site => Value::from(Serde(site)), urls };
+    fill(env, "sitemap.xml.j2", ctx).map(Some)
+}
+
+/// Who the site is about, as schema.org's `Person` in JSON-LD for the home
+/// page: the name, address, photo, description, current roles and where,
+/// degrees' schools, interests, and the profiles elsewhere. `<`, `>` and `&`
+/// are written as `\u` escapes, so no value can close the script tag.
+fn person_jsonld(site: &SiteView, data: &Export) -> String {
+    let current = data.employment.iter().filter(|p| p.end.is_none());
+    let roles: Vec<_> = current.filter_map(|p| p.site_role.as_ref()).collect();
+    let organization = |name: &str, kind: &str| serde_json::json!({"@type": kind, "name": name});
+    let mut same_as: Vec<String> = site.social.iter().map(|s| s.url.clone()).collect();
+    same_as.extend(
+        data.profile
+            .orcid
+            .iter()
+            .map(|id| format!("https://orcid.org/{id}")),
+    );
+    let person = serde_json::json!({
+        "@context": "https://schema.org",
+        "@type": "Person",
+        "name": site.name,
+        "honorificSuffix": data.profile.suffix,
+        "url": site.url,
+        "image": site.photo_url,
+        "description": site.description,
+        "jobTitle": roles.iter().map(|r| &r.title).collect::<Vec<_>>(),
+        "worksFor": roles.iter().map(|r| organization(&r.org, "Organization")).collect::<Vec<_>>(),
+        "alumniOf": data.profile.education.iter().map(|d| organization(&d.school, "CollegeOrUniversity")).collect::<Vec<_>>(),
+        "knowsAbout": data.profile.interests,
+        "sameAs": same_as,
+    });
+    person
+        .to_string()
+        .replace('<', "\\u003c")
+        .replace('>', "\\u003e")
+        .replace('&', "\\u0026")
 }
 
 /// The site's stylesheet, in `[style]`'s colours.

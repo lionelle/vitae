@@ -1,7 +1,8 @@
 {# The page every site page goes in: a header with the photo, the title
    and the menu; the page; a footer with the links and the credit. A page
    chooses another layout with `layout:` in its front matter; `home`
-   extends this one. #}
+   extends this one. On the home page, `jsonld` describes the person for
+   search engines (schema.org), already made safe for a script tag. #}
 {% set full_title = (page.title ~ " | " ~ site.title) if (page.title and page.url != "/") else site.title %}
 {% set description = page.description or site.description %}
 <!doctype html>
@@ -25,6 +26,9 @@
 {% endif %}
 <meta name="author" content="{{ site.name }}">
 <meta name="generator" content="{{ site.generator }}">
+{% if jsonld %}
+<script type="application/ld+json">{{ jsonld }}</script>
+{% endif %}
 <link rel="stylesheet" href="/css/site.css">
 {% if site.custom_css %}
 <link rel="stylesheet" href="/css/custom.css">

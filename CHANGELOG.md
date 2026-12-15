@@ -20,7 +20,8 @@ All notable changes to this project are documented here. The format follows
   public data only (`export::public`), a build that would publish a value of
   `private.yml` fails, and the output folder is kept by a manifest, so a
   build touches only its own files. A `site` hook event fires when a build
-  changed something.
+  changed something. With `[site] url` the build writes a `sitemap.xml`,
+  and the home page carries schema.org `Person` data for search engines.
 - PDFs carry the date of the data's last change (`SOURCE_DATE_EPOCH`), so
   the same data builds the same file.
 - HTML: `vitae render long --format html` (and `short`, `resume`, the MCP
