@@ -140,8 +140,8 @@ address.
 (`[site] out` or `--out` elsewhere): a home page with your photo, current
 roles and interests, highlighted projects and the latest papers and news;
 pages for research (publications and talks), teaching, service, projects
-and news; and a CV page with the long CV and its PDFs (`--no-pdf` skips
-LaTeX). Upload the folder anywhere that serves files, or let a `site` hook
+and news; and, with `[site] show = ["cv"]`, a CV page with the long CV and
+its PDFs (`--no-pdf` skips LaTeX). Upload the folder anywhere that serves files, or let a `site` hook
 publish it. `vitae site serve` previews it at `http://127.0.0.1:8080/`
 while you edit: it builds into `out/site-preview/`, builds again when a
 file changes, and the open page reloads.
@@ -161,8 +161,10 @@ It stays yours to shape:
 - `site/templates/` replaces any file of the theme (`layout.html.j2`,
   `home.html.j2`, `site.css.j2`, `pages/*.html.j2`, `partials/*.html.j2`).
 - `[site]` in `vitae.toml` sets the title, address, description, photo,
-  menu, footer links, the PDFs on the CV page, built-in pages to hide, and
-  `credit = false` to drop "Built with vitae" from the footer. The colours
+  menu, footer links with their icons (`github`, `linkedin`, `scholar`,
+  `email`, `university`, or an image of yours), the CV page and its PDFs
+  (`show = ["cv"]`), built-in pages to hide, and `credit = false` to drop
+  "Built with vitae" (a link to vitae's repository) from the footer. The colours
   are your `[style]` palette, so the site matches the PDFs.
 
 [docs/site.md](docs/site.md) covers it all: pages and front matter, the

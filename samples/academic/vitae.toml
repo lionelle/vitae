@@ -14,6 +14,8 @@ title = "Maya Okafor"
 url = "https://maya-okafor.example.org"
 description = "Maya Okafor studies how novice programmers learn, and builds the tools that help them."
 photo = "/images/maya.svg"
+# The CV page, with the PDFs, is off unless shown.
+show = ["cv"]
 
 [[site.social]]
 name = "Code"
@@ -22,3 +24,4 @@ url = "https://code.example.com/maya-okafor"
 [[site.social]]
 name = "Scholar"
 url = "https://scholar.example.org/maya-okafor"
+icon = "scholar"

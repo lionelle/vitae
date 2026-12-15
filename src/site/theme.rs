@@ -52,6 +52,13 @@ pub const SITEMAP: &str = "sitemap.xml";
 /// The template of the sitemap.
 pub const SITEMAP_TEMPLATE: &str = "sitemap.xml.j2";
 
+/// The name of the CV page: the long CV as a web page, and its PDFs.
+pub const CV: &str = "cv";
+
+/// The built-in pages a site has only when `[site] show` names them: the
+/// CV page (and so its PDFs), since a whole site is a CV already.
+pub const OPT_IN: [&str; 1] = [CV];
+
 /// The built-in pages, in menu order.
 pub const PAGES: [BuiltInPage; 7] = [
     page(HOME, "/", "About", None, HOME),
@@ -84,7 +91,7 @@ pub const PAGES: [BuiltInPage; 7] = [
         LAYOUT,
     ),
     page("news", "/news/", "News", Some("pages/news"), LAYOUT),
-    page("cv", "/cv/", "CV", Some("pages/cv"), LAYOUT),
+    page(CV, "/cv/", "CV", Some("pages/cv"), LAYOUT),
 ];
 
 /// The page a host serves for an address the site does not have; never in
@@ -143,6 +150,9 @@ pub fn environment(overrides: Vec<PathBuf>) -> Result<Environment<'static>, mini
         Value::from(Serde(cite::authors(&names, &own)))
     });
     env.add_function("publication_link", publication_link);
+    env.add_function("icon", |name: String| {
+        super::icons::svg(&name).map(Value::from_safe_string)
+    });
     Ok(env)
 }
 

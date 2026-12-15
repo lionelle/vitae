@@ -1,3 +1,6 @@
-{# One footer link (`link`: name, url, icon). The built-in theme writes the
-   name; replace this file in `site/templates/partials/` to draw icons. #}
-<a href="{{ link.url | url }}" rel="me">{{ link.name }}</a>
+{# One footer link (`link`: name, url, icon): its icon when it has one,
+   drawn by the theme or an image of the user's, else its name. #}
+{% set drawn = icon(link.icon) if link.icon else none %}
+<a href="{{ link.url | url }}" rel="me" title="{{ link.name }}" aria-label="{{ link.name }}">
+{%- if drawn %}{{ drawn }}{% elif link.icon %}<img class="icon" src="{{ link.icon | url }}" alt="">{% else %}{{ link.name }}{% endif -%}
+</a>

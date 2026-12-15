@@ -35,20 +35,13 @@ fn has_all(text: &str, parts: &[&str]) -> bool {
 #[test]
 fn test_build_makes_the_built_in_pages_the_data_fills() {
     let (out, built) = built_with(&[]);
-    let want = [
-        "/",
-        "/research/",
-        "/teaching/",
-        "/service/",
-        "/cv/",
-        "/404.html",
-    ];
-    assert_eq!(built.pages, want);
+    let want = ["/", "/research/", "/teaching/", "/service/", "/404.html"];
+    assert_eq!(built.pages, want, "no CV page unless `show` names it");
     let home = read(out.path(), "index.html");
     let menu = r#"<li><a href="/research/">Research</a></li>"#;
     assert!(home.starts_with("<!doctype html>"), "{home}");
     assert!(
-        has_all(&home, &["<h1>Ada Example", menu, "Built with vitae"]),
+        has_all(&home, &["<h1>Ada Example", menu, "Built with <a"]),
         "{home}"
     );
     let research = read(out.path(), "research/index.html");
@@ -58,8 +51,55 @@ fn test_build_makes_the_built_in_pages_the_data_fills() {
         "{research}"
     );
     assert!(read(out.path(), "css/site.css").contains("--accent: #"));
-    assert!(read(out.path(), "cv/index.html").contains(r#"<section class="cv-employment">"#));
     assert!(built.written.changed > 0 && out.path().join(write::MANIFEST).exists());
+}
+
+#[test]
+fn test_build_makes_the_cv_page_only_when_shown_and_no_pdfs_without_it() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    let with_pdfs = Options {
+        pdfs: true,
+        year: 2026,
+    };
+    let out = tempfile::tempdir().unwrap();
+    let built = build(&store, &loaded, &with_pdfs, out.path()).unwrap();
+    assert!(!built.pages.contains(&"/cv/".to_owned()));
+    assert!(
+        !out.path().join("cv").exists(),
+        "no CV page, so no PDFs (and no LaTeX)"
+    );
+    loaded.settings.site.show = vec!["cv".into()];
+    let built = build(&store, &loaded, &OPTIONS, out.path()).unwrap();
+    assert!(built.pages.contains(&"/cv/".to_owned()));
+    assert!(read(out.path(), "cv/index.html").contains(r#"<section class="cv-employment">"#));
+    assert!(read(out.path(), "index.html").contains(r#"<li><a href="/cv/">CV</a></li>"#));
+}
+
+#[test]
+fn test_build_footer_draws_icons_and_links_the_credit() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    let link = |name: &str, icon: Option<&str>| settings::Social {
+        name: name.into(),
+        url: "https://example.org/ada".into(),
+        icon: icon.map(str::to_owned),
+    };
+    loaded.settings.site.social = vec![
+        link("GitHub", Some("github")),
+        link("ORCID", Some("/images/orcid.svg")),
+        link("Blog", None),
+    ];
+    let out = tempfile::tempdir().unwrap();
+    build(&store, &loaded, &OPTIONS, out.path()).unwrap();
+    let home = read(out.path(), "index.html");
+    let parts = [
+        r#"aria-label="GitHub"><svg class="icon""#,
+        r#"aria-label="ORCID"><img class="icon" src="/images/orcid.svg" alt=""></a>"#,
+        r#"aria-label="Blog">Blog</a>"#,
+        r#"Built with <a href="https://github.com/lionelle/vitae">vitae</a>"#,
+    ];
+    for part in parts {
+        assert!(home.contains(part), "{part} missing from {home}");
+    }
 }
 
 #[test]
@@ -180,7 +220,7 @@ fn test_build_settings_hide_pages_set_the_menu_and_drop_the_credit() {
         home.contains(r#"<a href="/" aria-current="page">Start</a>"#)
             && !home.contains(">Research</a>")
     );
-    assert!(!home.contains("Built with vitae"));
+    assert!(!home.contains("Built with"));
 }
 
 #[test]

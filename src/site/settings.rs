@@ -7,12 +7,13 @@ use std::path::Path;
 
 use crate::fsutil::is_inside;
 use crate::id::is_slug;
+use crate::link;
 use crate::model::custom;
 use crate::model::{Link, is_true, yes};
 use crate::problem::Checker;
 use crate::render::TEMPLATE_DIR;
 use crate::site::serve::PREVIEW;
-use crate::site::theme;
+use crate::site::{icons, theme};
 
 /// The folder, inside the data folder, that holds a site's own files:
 /// `pages/`, `templates/` and `static/`.
@@ -71,9 +72,13 @@ pub struct SiteSettings {
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub credit: bool,
     /// Built-in pages to leave out: `home`, `research`, `teaching`,
-    /// `service`, `projects`, `news` or `cv`.
+    /// `service`, `projects` or `news`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hide: Vec<String>,
+    /// Built-in pages a site has only when named here: `cv` (the CV page,
+    /// with the PDFs `pdfs` names).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub show: Vec<String>,
 }
 
 /// A link in the footer.
@@ -84,9 +89,10 @@ pub struct Social {
     pub name: String,
     /// Where it goes: a web address.
     pub url: String,
-    /// An icon's name (`github`), for a theme that draws icons; the built-in
-    /// theme writes the link's name (replace its `partials/social.html.j2`
-    /// to draw them).
+    /// Its icon: one the theme draws (`github`, `linkedin`, `scholar`,
+    /// `email`, `university`), or an image of your own (`/images/orcid.svg`,
+    /// from `site/static/`, or a web address). Without one the link shows
+    /// its name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
 }
@@ -104,6 +110,7 @@ impl Default for SiteSettings {
             pdfs: default_pdfs(),
             credit: true,
             hide: Vec::new(),
+            show: Vec::new(),
         }
     }
 }
@@ -136,28 +143,68 @@ impl SiteSettings {
         for (i, social) in self.social.iter().enumerate() {
             check.non_empty("", &format!("site.social[{i}].name"), &social.name);
             check.web_address("", &format!("site.social[{i}].url"), Some(&social.url));
+            check_icon(check, i, social.icon.as_deref());
         }
         for name in self.pdfs.iter().filter(|name| !is_slug(name)) {
             check.error("", "site.pdfs", format!("`{name}` is not a template name"));
         }
-        let pages: Vec<&str> = theme::PAGES.iter().map(|page| page.name).collect();
-        for name in self
-            .hide
-            .iter()
-            .filter(|name| !pages.contains(&name.as_str()))
-        {
-            let message = format!("no page `{name}`; pages are: {}", pages.join(", "));
-            check.error("", "site.hide", message);
-        }
+        self.check_pages(check);
         if let Err(why) = check_out(&self.out) {
             check.error("", "site.out", why);
         }
     }
 
-    /// Whether the built-in page `name` is wanted (`hide` does not name it).
+    /// Records, in `check`, a `hide` or `show` that names no built-in page,
+    /// and a `show` that does nothing (the page is there anyway, or `hide`
+    /// drops it).
+    fn check_pages(&self, check: &mut Checker<'_>) {
+        let pages: Vec<&str> = theme::PAGES.iter().map(|page| page.name).collect();
+        for (field, names) in [("site.hide", &self.hide), ("site.show", &self.show)] {
+            for name in names.iter().filter(|name| !pages.contains(&name.as_str())) {
+                let message = format!("no page `{name}`; pages are: {}", pages.join(", "));
+                check.error("", field, message);
+            }
+        }
+        for name in self
+            .show
+            .iter()
+            .filter(|name| pages.contains(&name.as_str()))
+        {
+            let message = if !theme::OPT_IN.contains(&name.as_str()) {
+                format!(
+                    "`{name}` is there anyway; `show` is for {}",
+                    theme::OPT_IN.join(", ")
+                )
+            } else if self.hide.contains(name) {
+                format!("`{name}` is in `hide` too, which wins")
+            } else {
+                continue;
+            };
+            check.field_warning("", "site.show", message);
+        }
+    }
+
+    /// Whether the built-in page `name` is wanted: `hide` does not name it,
+    /// and `show` does if it is a page only `show` adds ([`theme::OPT_IN`]).
     #[must_use]
     pub fn shows(&self, name: &str) -> bool {
-        !self.hide.iter().any(|hidden| hidden == name)
+        let named = |names: &[String]| names.iter().any(|item| item == name);
+        !named(&self.hide) && (!theme::OPT_IN.contains(&name) || named(&self.show))
+    }
+}
+
+/// Records, in `check`, an `icon` of footer link `i` that is neither one
+/// the theme draws nor an image's address.
+fn check_icon(check: &mut Checker<'_>, i: usize, icon: Option<&str>) {
+    let Some(icon) = icon else {
+        return;
+    };
+    if icons::svg(icon).is_none() && !link::is_web_address(icon) && !link::is_site_path(icon) {
+        let message = format!(
+            "`{icon}` is neither an icon vitae draws ({}) nor an image's address",
+            icons::names().join(", ")
+        );
+        check.error("", &format!("site.social[{i}].icon"), message);
     }
 }
 
@@ -209,7 +256,7 @@ mod tests {
                     [[nav]]\nlabel = \"About\"\nurl = \"/\"\n\
                     [[social]]\nname = \"GitHub\"\nurl = \"https://example.org/me\"\nicon = \"github\"\n";
         let settings: SiteSettings = toml::from_str(text).unwrap();
-        assert!(!settings.credit && !settings.shows("news") && settings.shows("cv"));
+        assert!(!settings.credit && !settings.shows("news") && !settings.shows("cv"));
         assert_eq!(settings.nav[0].url, "/");
         assert_eq!(problems(&settings), Vec::<String>::new());
     }
@@ -217,8 +264,9 @@ mod tests {
     #[test]
     fn test_site_settings_check_flags_bad_links_pdfs_and_pages() {
         let text = "url = \"example.org\"\nphoto = \"javascript:x\"\npdfs = [\"../long\"]\n\
-                    hide = [\"blog\"]\n[[nav]]\nlabel = \"\"\nurl = \"//evil.example/\"\n\
-                    [[social]]\nname = \"X\"\nurl = \"/me/\"\n";
+                    hide = [\"blog\"]\nshow = [\"wiki\"]\n\
+                    [[nav]]\nlabel = \"\"\nurl = \"//evil.example/\"\n\
+                    [[social]]\nname = \"X\"\nurl = \"/me/\"\nicon = \"myspace\"\n";
         let settings: SiteSettings = toml::from_str(text).unwrap();
         let fields: Vec<String> = problems(&settings)
             .iter()
@@ -230,11 +278,29 @@ mod tests {
             "nav[0].label",
             "nav[0].url",
             "social[0].url",
+            "social[0].icon",
             "pdfs",
             "hide",
+            "show",
         ]
         .map(|field| format!("vitae.toml site.{field}"));
         assert_eq!(fields, want);
+    }
+
+    #[test]
+    fn test_site_settings_show_warns_when_it_does_nothing() {
+        let text = "show = [\"cv\", \"news\"]\nhide = [\"cv\"]\n\
+                    [[social]]\nname = \"A\"\nurl = \"https://example.org/a\"\nicon = \"github\"\n\
+                    [[social]]\nname = \"B\"\nurl = \"https://example.org/b\"\nicon = \"/images/b.svg\"\n";
+        let settings: SiteSettings = toml::from_str(text).unwrap();
+        let found = problems(&settings);
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert!(found[0].contains("`cv` is in `hide` too"), "{found:?}");
+        assert!(
+            found[1].contains("`news` is there anyway; `show` is for cv"),
+            "{found:?}"
+        );
+        assert!(!settings.shows("cv") && settings.shows("news"));
     }
 
     #[test]

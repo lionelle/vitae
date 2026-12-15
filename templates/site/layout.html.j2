@@ -69,7 +69,7 @@
 {% endfor %}
     </ul>
 {% endif %}
-    <p>&copy; {{ site.year }} {{ site.name }}{% if site.credit %} · Built with vitae{% endif %}</p>
+    <p>&copy; {{ site.year }} {{ site.name }}{% if site.credit %} · Built with <a href="{{ site.repository | url }}">vitae</a>{% endif %}</p>
   </div>
 </footer>
 </body>

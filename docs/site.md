@@ -32,9 +32,10 @@ something in it:
 | service | `/service/` | Roles by where they are held |
 | projects | `/projects/` | Every project on the website, as cards |
 | news | `/news/` | Every story |
-| cv | `/cv/` | The PDFs `[site] pdfs` names, and the long CV as a web page |
+| cv | `/cv/` | The PDFs `[site] pdfs` names, and the long CV as a web page: only with `[site] show = ["cv"]` |
 
-A not-found page (`/404.html`, where GitHub Pages and most hosts look) is
+The CV page is off unless you turn it on, since the whole site is your CV
+already; without it no PDFs are built or published. A not-found page (`/404.html`, where GitHub Pages and most hosts look) is
 written too. The home page describes you for search engines (schema.org
 `Person`), and with `[site] url` set, pages carry canonical links and the
 build writes `sitemap.xml`. Add `robots.txt` to `site/static/` if you want one.
@@ -130,7 +131,7 @@ text and loses its link.
 | Name | What it is |
 |---|---|
 | `data` | The public data, as `vitae export` writes it (`vitae schema export` describes it): `data.profile`, `data.employment`, `data.publications` (each with `citation`, styled text), `data.projects`, `data.news`, and so on |
-| `site` | `title`, `name`, `full_name`, `url`, `description`, `photo`, `photo_url`, `social`, `credit`, `self_names`, `roles` (the current positions' `site_role`s), `year`, `generator`, `pages` (the built-in pages there are, by name: `site.pages.research`), `stylesheet`, `custom_css` |
+| `site` | `title`, `name`, `full_name`, `url`, `description`, `photo`, `photo_url`, `social`, `credit`, `repository` (where vitae lives, for the credit), `self_names`, `roles` (the current positions' `site_role`s), `year`, `generator`, `pages` (the built-in pages there are, by name: `site.pages.research`), `stylesheet`, `custom_css` |
 | `page` | `title`, `description`, `url`, and in a layout `content` (the page's body as HTML) |
 | `nav` | The menu, each item with `label`, `url` and `current` |
 | `pdfs` | The PDFs on the CV page, each with `label` and `url` |
@@ -145,7 +146,8 @@ Filters and functions: `| date` (`2025-07` to `July 2025`), `| year`,
 `span(start, end)` (`2019 – Current`), `| url` (a safe link target or
 nothing), `| rich` (styled text such as a citation, as HTML),
 `authors(pub.authors, site.self_names) | rich` (`A, B, and C`, as the CVs
-list them) and `publication_link(pub)` (its DOI, else its `url`).
+list them), `publication_link(pub)` (its DOI, else its `url`) and
+`icon(name)` (one of the theme's icons as inline SVG, or nothing).
 
 ## Static files
 
@@ -169,7 +171,7 @@ in the data folder's `templates/` does too, after it. The theme's files:
 | `pages/research.html.j2` … `pages/cv.html.j2`, `pages/404.html.j2` | Each built-in page's body |
 | `partials/lists.html.j2` | The lists |
 | `partials/project.html.j2` | A project's card |
-| `partials/social.html.j2` | One footer link (replace it to draw icons) |
+| `partials/social.html.j2` | One footer link: its icon, or its name |
 | `cv-sections.html.j2`, `macros.html.j2` | The CV page's sections, shared with `vitae render --format html` |
 
 Templates use Jinja's syntax (`{{ value }}`, `{% if %}`, `{# note #}`), which
@@ -188,11 +190,12 @@ template cannot include a file from outside the templates folders.
 | `description` | none | A sentence for search engines |
 | `photo` | none | A path on the site (`/images/me.jpg`, from `site/static/`) or a web address |
 | `nav` | the pages there are | The menu: `[[site.nav]]` tables, each a `label` and a `url` |
-| `social` | none | Footer links: `[[site.social]]` tables, each a `name`, a `url` and an optional `icon` (the built-in theme writes the name; replace `partials/social.html.j2` to draw icons) |
+| `social` | none | Footer links: `[[site.social]]` tables, each a `name`, a `url` and an optional `icon`: one the theme draws (`github`, `linkedin`, `scholar`, `email`, `university`) or an image of yours (`/images/orcid.svg` from `site/static/`, or a web address). A link without one shows its name |
 | `out` | `out/site` | Where the site is built, inside the data folder: not `out/` itself, where renders (a CV with contact details among them) go, nor the preview's `out/site-preview/` |
+| `show` | none | Built-in pages that are off unless named: `cv` (the CV page, with its PDFs) |
 | `pdfs` | `long`, `short`, `resume` | The CVs on the CV page (any template, never with contact details) |
-| `hide` | none | Built-in pages to leave out: `home`, `research`, `teaching`, `service`, `projects`, `news`, `cv` |
-| `credit` | `true` | "Built with vitae" in the footer |
+| `hide` | none | Built-in pages to leave out: `home`, `research`, `teaching`, `service`, `projects`, `news` |
+| `credit` | `true` | "Built with vitae" in the footer, linking to vitae's repository |
 
 The colours are your `[style]` palette and `[style.colors]`, so the site
 matches your PDFs. `vitae check` checks `[site]` like the rest.
@@ -344,7 +347,8 @@ jobs:
 
 Point `cargo install` at wherever you install vitae from (without the
 default features it leaves out the MCP server, which CI does not need).
-Without TeX, build with `--no-pdf`, and the CV page links no PDFs. The
+Without TeX, build with `--no-pdf` (or leave the CV page off), and no PDFs
+are published. The
 Pages upload leaves out hidden files unless told otherwise, hence
 `include-hidden-files` for a `.well-known/` folder, and the build's
 manifest, `.vitae-site`, is removed first.

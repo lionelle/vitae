@@ -8,6 +8,7 @@
 //! would publish one of its values fails ([`write`](mod@write)).
 //! [`init`] starts a site, and [`serve`] previews one while you edit.
 
+pub mod icons;
 pub mod init;
 pub mod markdown;
 pub mod pages;
@@ -185,12 +186,13 @@ pub fn render_site(store: &Store, loaded: &Loaded, options: &Options) -> Result<
 fn render_files(store: &Store, loaded: &Loaded, options: &Options, data: &Export) -> Result<Site> {
     let mut files = Files::new();
     write::add_static(&store.path(&site_path(STATIC_DIR)), &mut files)?;
-    let pdfs = if options.pdfs {
+    let planned = plan::plan(store, &loaded.settings.site, data)?;
+    let has_cv = planned.iter().any(|page| page.name == Some(theme::CV));
+    let pdfs = if options.pdfs && has_cv {
         pdf_files(store, loaded, options.year, &mut files)?
     } else {
         Vec::new()
     };
-    let planned = plan::plan(store, &loaded.settings.site, data)?;
     let env = environment(store)?;
     let mut site = site_view(loaded, data, options.year, files.contains_key(CUSTOM_CSS));
     site.pages = plan::addresses(&planned);
@@ -288,6 +290,8 @@ struct SiteView {
     custom_css: Option<String>,
     /// The current positions' website roles (`site_role`).
     roles: Vec<SiteRole>,
+    /// Where vitae lives, for the footer's credit.
+    repository: &'static str,
     /// The built-in pages the site has, by name, and their addresses, so a
     /// page can link to one (`site.pages.research`).
     pages: BTreeMap<&'static str, String>,
@@ -490,6 +494,7 @@ fn site_view(loaded: &Loaded, data: &Export, year: i32, custom_css: bool) -> Sit
         stylesheet: format!("/{STYLESHEET}"),
         custom_css: custom_css.then(|| format!("/{CUSTOM_CSS}")),
         roles: current_roles(data),
+        repository: env!("CARGO_PKG_REPOSITORY"),
         pages: BTreeMap::new(),
     }
 }

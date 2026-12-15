@@ -85,6 +85,7 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 # description = "Ada Example teaches computing at Example University."
 # photo = "/images/me.jpg"            # from site/static/images/
 # out = "out/site"                    # where it is built, in this folder
+# show = ["cv"]                       # the CV page, with its PDFs (off by default)
 # pdfs = ["long", "short", "resume"]  # the CVs on the CV page
 # hide = ["service"]                  # built-in pages to leave out
 # credit = false                      # drop "Built with vitae" from the footer
@@ -94,6 +95,8 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 # [[site.social]]                     # footer links
 # name = "GitHub"
 # url = "https://github.com/ada"
+# icon = "github"                     # or linkedin, scholar, email, university,
+#                                     # or an image (/images/orcid.svg)
 
 [openalex]
 # Sent with OpenAlex requests (`vitae pubs import`). Without an API key,
@@ -521,7 +524,7 @@ mod tests {
     fn test_settings_block_is_one_table_or_none() {
         let site = settings_block("[site]").unwrap();
         assert!(
-            site.starts_with("[site]\n#") && site.ends_with("github.com/ada\""),
+            site.starts_with("[site]\n#") && site.ends_with("(/images/orcid.svg)"),
             "{site}"
         );
         assert!(!site.contains("[openalex]"));

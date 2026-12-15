@@ -151,7 +151,8 @@ goes through the same validation and fires the same hooks.
   `site/pages/`: front matter, addresses), `markdown.rs` (pulldown-cmark,
   links made safe), `theme.rs` (the built-in pages, the theme's file names,
   and the site's template environment; the theme's files are HTML
-  templates in `templates/site/`, listed in `render/html.rs`), `write.rs`
+  templates in `templates/site/`, listed in `render/html.rs`), `icons.rs`
+  (the footer's built-in SVG icons), `write.rs`
   (static files, the private-value check, the manifest-kept output
   folder), `serve.rs` (`vitae site serve`: builds into
   `out/site-preview`, serves it on 127.0.0.1 with `tiny_http` to this
@@ -174,7 +175,8 @@ goes through the same validation and fires the same hooks.
 
 In templates every printed value is escaped for the language, TeX or HTML,
 by one formatter (`render/markup.rs`) that ignores `{% autoescape false %}`;
-only macro output and `| rich` print as TeX or HTML, and `| url` lets only a
+only macro output, `| rich` and the site's `icon()` (built-in SVG constants)
+print as TeX or HTML, and `| url` lets only a
 safe link target through (in TeX already escaped, in HTML escaped as it
 prints). Keep it that way: a template must never mark CV data `| safe`
 (both environments remove it, and `tojson`).

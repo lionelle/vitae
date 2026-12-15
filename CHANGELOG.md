@@ -27,12 +27,15 @@ All notable changes to this project are documented here. The format follows
 - `vitae site build`: a static website of the CV, from the same data and in
   the `[style]` colours: home (photo, roles, interests, highlighted
   projects, latest papers and news), research, teaching, service, projects,
-  news, and a CV page with the long CV and its PDFs. Pages of your own go in
+  news, and (with `[site] show = ["cv"]`, as a whole site is a CV already)
+  a CV page with the long CV and its PDFs. Pages of your own go in
   `site/pages/` (Markdown or HTML with front matter, each a template that
   can show your data), files in `site/static/` are copied, and
   `site/templates/` replaces any file of the theme. `[site]` in
-  `vitae.toml` sets the title, address, photo, menu, footer links, PDFs,
-  hidden pages and the "Built with vitae" credit. The site comes from the
+  `vitae.toml` sets the title, address, photo, menu, footer links (drawn as
+  icons: GitHub, LinkedIn, Google Scholar, email, university, or an image
+  of yours), PDFs, hidden pages and the "Built with vitae" credit, which
+  links to vitae's repository. The site comes from the
   public data only (`export::public`), a build that would publish a value of
   `private.yml` fails (CV values are escaped so that, printed into a
   Markdown page, they cannot form a link, an image or a block), `[site]
