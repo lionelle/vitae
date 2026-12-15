@@ -219,6 +219,30 @@ impl Store {
             .collect()
     }
 
+    /// When the CV last changed, in seconds since 1970: the newest of its
+    /// files, `vitae.toml`, and the files in `sections/` and `templates/`
+    /// (never `private.yml`); `None` when none can be read. A PDF carries
+    /// this date, so one built twice from the same data is the same file.
+    #[must_use]
+    pub fn data_time(&self) -> Option<u64> {
+        let top = CV_FILES
+            .iter()
+            .chain([&bib::FILE, &SETTINGS_FILE])
+            .map(|file| self.path(file));
+        let folders = [custom::DIR, crate::render::TEMPLATE_DIR]
+            .iter()
+            .flat_map(|dir| read_dir_optional(&self.path(dir)).unwrap_or_default());
+        top.chain(folders)
+            .filter_map(|path| {
+                std::fs::metadata(path)
+                    .and_then(|meta| meta.modified())
+                    .ok()
+            })
+            .filter_map(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|since| since.as_secs())
+            .max()
+    }
+
     /// Every part of the CV, read from its file.
     fn read_cv(&self, found: &mut Vec<Problem>) -> Cv {
         Cv {

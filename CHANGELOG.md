@@ -8,6 +8,21 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `vitae site build`: a static website of the CV, from the same data and in
+  the `[style]` colours: home (photo, roles, interests, highlighted
+  projects, latest papers and news), research, teaching, service, projects,
+  news, and a CV page with the long CV and its PDFs. Pages of your own go in
+  `site/pages/` (Markdown or HTML with front matter, each a template that
+  can show your data), files in `site/static/` are copied, and
+  `site/templates/` replaces any file of the theme. `[site]` in
+  `vitae.toml` sets the title, address, photo, menu, footer links, PDFs,
+  hidden pages and the "Built with vitae" credit. The site comes from the
+  public data only (`export::public`), a build that would publish a value of
+  `private.yml` fails, and the output folder is kept by a manifest, so a
+  build touches only its own files. A `site` hook event fires when a build
+  changed something.
+- PDFs carry the date of the data's last change (`SOURCE_DATE_EPOCH`), so
+  the same data builds the same file.
 - HTML: `vitae render long --format html` (and `short`, `resume`, the MCP
   `render` tool's `format: "html"`) writes the CV as one web page, its
   style inside it, in the same look and colours as the PDF. Templates are
@@ -167,6 +182,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- `vitae site build` publishes only the public data (`export::public`, PDFs
+  included), and fails before writing anything when a page would hold a
+  value of `private.yml` the export does not (case, HTML escapes and
+  typographic quotes ignored). A Markdown page's links and images must be
+  web or mail addresses, site paths or relative addresses, and its headings
+  take no attributes, so a CV value printed into one cannot make a
+  `javascript:` link or an event handler. The output folder is written by a
+  manifest: never through a symbolic link or a hidden name, never over a
+  file vitae did not write, and a page address may not start with `.`.
 - Templates, TeX and HTML alike, print every value escaped through one
   formatter, even inside `autoescape false`, and may not load a file from
   outside the templates folder (`{% include "../private.yml" %}` is an

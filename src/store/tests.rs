@@ -24,6 +24,39 @@ fn problems(store: &Store) -> Vec<String> {
         .collect()
 }
 
+/// Writes `text` to `rel` in `store`, last modified `secs` after 1970.
+fn written_at(store: &Store, rel: &str, text: &str, secs: u64) {
+    let path = store.path(rel);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, text).unwrap();
+    let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs);
+    std::fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(time)
+        .unwrap();
+}
+
+#[test]
+fn test_data_time_is_the_newest_data_file_never_private_yml() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path().to_path_buf());
+    written_at(&store, "private.yml", "phone: 1\n", 3_000);
+    assert_eq!(store.data_time(), None, "private.yml is not the CV");
+    written_at(&store, "profile.yml", "name: A\n", 1_000);
+    assert_eq!(
+        store.data_time(),
+        Some(1_000),
+        "a newer private.yml does not count"
+    );
+    written_at(&store, "templates/long.tex.j2", "x", 2_000);
+    assert_eq!(store.data_time(), Some(2_000));
+    written_at(&store, "sections/skills.yml", "x", 2_500);
+    written_at(&store, "out/old.pdf", "x", 9_000);
+    assert_eq!(store.data_time(), Some(2_500), "out/ is not data");
+}
+
 #[test]
 fn test_diagnose_missing_folder() {
     let dir = tempfile::tempdir().unwrap();

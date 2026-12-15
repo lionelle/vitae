@@ -119,6 +119,41 @@ fn test_export_leaves_out_everything_marked_off_the_website() {
     }
 }
 
+/// Every text file under `dir`, each with its path.
+fn texts(dir: &Path) -> Vec<(PathBuf, String)> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            found.extend(texts(&path));
+        } else if let Ok(text) = std::fs::read_to_string(&path) {
+            found.push((path, text));
+        }
+    }
+    found
+}
+
+#[test]
+fn test_site_holds_no_private_detail_and_nothing_marked_off_the_website() {
+    let dir = folder();
+    hide_things(dir.path());
+    let site = dir.path().join("out-site");
+    let out = site.to_str().unwrap();
+    vitae(dir.path(), &["site", "build", "--no-pdf", "--out", out]);
+    let pages = texts(&site);
+    assert!(pages.len() > 5, "{pages:?}");
+    for (path, text) in &pages {
+        assert_private(text, &path.display().to_string());
+        for hidden in HIDDEN {
+            assert!(
+                !text.contains(hidden),
+                "{hidden} reached {}",
+                path.display()
+            );
+        }
+    }
+}
+
 #[test]
 fn test_export_and_list_never_hold_private_details() {
     let dir = folder();

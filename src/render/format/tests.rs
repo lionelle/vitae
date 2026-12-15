@@ -31,7 +31,7 @@ fn test_finish_tex_and_html_are_the_source_itself() {
         (Format::Tex, "\\documentclass{article}"),
         (Format::Html, "<p>x</p>"),
     ] {
-        assert_eq!(format.finish(source).unwrap(), source.as_bytes());
+        assert_eq!(format.finish(source, None).unwrap(), source.as_bytes());
     }
 }
 

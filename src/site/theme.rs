@@ -1,0 +1,195 @@
+//! The built-in theme: its pages, and the template environment every page
+//! of a site is filled in with. The theme's files are HTML templates among
+//! [`crate::render::html::BUILT_IN`] (`layout`, `home`, `site.css`,
+//! `pages/…`, `partials/…`); a file of the same name in `site/templates/`
+//! (or the data folder's `templates/`) replaces one.
+
+use std::path::PathBuf;
+
+use minijinja::{Environment, Value};
+
+use crate::date::Date;
+use crate::export::Export;
+use crate::render::html;
+
+/// A page the theme builds without a file of the user's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BuiltInPage {
+    /// Its name, as `[site] hide` takes it.
+    pub name: &'static str,
+    /// Where it is served.
+    pub url: &'static str,
+    /// Its title, and its label in the menu.
+    pub title: &'static str,
+    /// The template of its body, or `None` for a page that is only its
+    /// layout (the home page).
+    pub body: Option<&'static str>,
+    /// The layout it goes in.
+    pub layout: &'static str,
+}
+
+/// The built-in pages, in menu order.
+pub const PAGES: [BuiltInPage; 7] = [
+    page("home", "/", "About", None, "home"),
+    page(
+        "research",
+        "/research/",
+        "Research",
+        Some("pages/research"),
+        "layout",
+    ),
+    page(
+        "teaching",
+        "/teaching/",
+        "Teaching",
+        Some("pages/teaching"),
+        "layout",
+    ),
+    page(
+        "service",
+        "/service/",
+        "Service",
+        Some("pages/service"),
+        "layout",
+    ),
+    page(
+        "projects",
+        "/projects/",
+        "Projects",
+        Some("pages/projects"),
+        "layout",
+    ),
+    page("news", "/news/", "News", Some("pages/news"), "layout"),
+    page("cv", "/cv/", "CV", Some("pages/cv"), "layout"),
+];
+
+/// The page a host serves for an address the site does not have; never in
+/// the menu.
+pub const NOT_FOUND: BuiltInPage =
+    page("404", "/404.html", "Not Found", Some("pages/404"), "layout");
+
+/// A built-in page.
+const fn page(
+    name: &'static str,
+    url: &'static str,
+    title: &'static str,
+    body: Option<&'static str>,
+    layout: &'static str,
+) -> BuiltInPage {
+    BuiltInPage {
+        name,
+        url,
+        title,
+        body,
+        layout,
+    }
+}
+
+impl BuiltInPage {
+    /// Whether `data` has anything for the page to show.
+    #[must_use]
+    pub fn has_content(&self, data: &Export) -> bool {
+        match self.name {
+            "research" => !data.publications.is_empty() || !data.presentations.talks.is_empty(),
+            "teaching" => !data.teaching.is_empty(),
+            "service" => data.service.iter().any(|group| !group.roles.is_empty()),
+            "projects" => !data.projects.is_empty(),
+            "news" => !data.news.is_empty(),
+            _ => true,
+        }
+    }
+}
+
+/// The file of a layout or body template `name` (`layout` →
+/// `layout.html.j2`).
+#[must_use]
+pub fn template_file(name: &str) -> String {
+    format!("{name}.html.j2")
+}
+
+/// The template environment of a site: HTML, with `overrides` (the site's
+/// `templates/`, then the data folder's) over the built-in theme, and the
+/// filters a page needs for dates.
+///
+/// # Errors
+///
+/// When the environment cannot be set up (it always can).
+pub fn environment(overrides: Vec<PathBuf>) -> Result<Environment<'static>, minijinja::Error> {
+    let mut env = html::layered(overrides)?;
+    env.add_filter("date", |value: Value| {
+        read_date(&value).map_or_else(|| value.to_string(), Date::long)
+    });
+    env.add_filter("year", |value: Value| {
+        read_date(&value).map_or_else(|| value.to_string(), |date| date.year().to_string())
+    });
+    Ok(env)
+}
+
+/// `value` as a date, when it is one (`2025-07`, `2025`, `Fall 2024`).
+fn read_date(value: &Value) -> Option<Date> {
+    Date::parse(&value.to_string()).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_pages_are_served_where_a_page_may_be() {
+        for page in PAGES.iter().chain([&NOT_FOUND]) {
+            assert_eq!(
+                crate::site::pages::permalink(page.url).as_deref(),
+                Ok(page.url)
+            );
+        }
+    }
+
+    #[test]
+    fn test_has_content_follows_the_data() {
+        let empty = crate::export::export(
+            &crate::model::Cv::default(),
+            &crate::config::Settings::default(),
+        );
+        let shown: Vec<&str> = PAGES
+            .iter()
+            .filter(|p| p.has_content(&empty))
+            .map(|p| p.name)
+            .collect();
+        assert_eq!(shown, ["home", "cv"]);
+    }
+
+    #[test]
+    fn test_environment_date_filters_read_any_date_and_pass_the_rest() {
+        let env = environment(Vec::new()).unwrap();
+        let render = |source: &str, value: Value| {
+            env.render_str(source, minijinja::context! { d => value })
+                .unwrap()
+        };
+        assert_eq!(
+            render("{{ d | date }}", Value::from("2025-07")),
+            "July 2025"
+        );
+        assert_eq!(render("{{ d | date }}", Value::from(2024)), "2024");
+        assert_eq!(render("{{ d | year }}", Value::from("2026-11-04")), "2026");
+        assert_eq!(render("{{ d | date }}", Value::from("soon")), "soon");
+        assert_eq!(render("{{ d | date }}", Value::from("<b>")), "&lt;b&gt;");
+    }
+
+    #[test]
+    fn test_environment_has_every_theme_file() {
+        let env = environment(Vec::new()).unwrap();
+        let layouts = ["layout", "home"].map(template_file);
+        let bodies = PAGES
+            .iter()
+            .chain([&NOT_FOUND])
+            .filter_map(|p| p.body)
+            .map(template_file);
+        for file in layouts
+            .into_iter()
+            .chain(bodies)
+            .chain(["site.css.j2".to_owned()])
+        {
+            assert!(env.get_template(&file).is_ok(), "{file}");
+        }
+    }
+}

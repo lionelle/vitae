@@ -1,0 +1,4 @@
+{# The news page: every story, newest first. #}
+{% from "partials/lists.html.j2" import news_list %}
+<h1>In the News</h1>
+{{ news_list(data.news) }}

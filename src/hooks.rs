@@ -1,8 +1,8 @@
 //! Hooks: shell commands from `vitae.toml` that run after a change, a
-//! render or an export, so that, say, a website rebuilds itself. Each runs
-//! in the data folder with the event in its environment (`VITAE_EVENT`,
-//! `VITAE_SECTION`, `VITAE_ID`, `VITAE_DIR`, and `VITAE_FILE` for a render
-//! or an export), within its time limit, its output captured. A hook that
+//! render, an export or a site build, so that, say, a website rebuilds or
+//! publishes itself. Each runs in the data folder with the event in its
+//! environment (`VITAE_EVENT`, `VITAE_SECTION`, `VITAE_ID`, `VITAE_DIR`, and
+//! `VITAE_FILE` for a render, an export or a site build), within its time limit, its output captured. A hook that
 //! fails is reported and the change it followed stays. Hooks never fire
 //! inside a hook, so a hook that runs `vitae` cannot loop.
 
@@ -32,7 +32,8 @@ pub const SECTION_VAR: &str = "VITAE_SECTION";
 /// The entries changed, by id, comma-separated.
 pub const ID_VAR: &str = "VITAE_ID";
 
-/// The file a render or an export wrote. (`VITAE_DIR`, the data folder, is
+/// The file a render or an export wrote, or the folder a site build wrote.
+/// (`VITAE_DIR`, the data folder, is
 /// [`DIR_VAR`]: the variable vitae itself reads, so a `vitae` command in a
 /// hook works on the same folder.)
 pub const FILE_VAR: &str = "VITAE_FILE";
@@ -46,7 +47,8 @@ pub struct Event {
     pub section: String,
     /// The entries changed, by id.
     pub ids: Vec<String>,
-    /// The file a render or an export wrote.
+    /// The file a render or an export wrote, or the folder a site build
+    /// wrote.
     pub file: Option<PathBuf>,
 }
 

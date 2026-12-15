@@ -1,0 +1,7 @@
+{# The teaching page: every course on the website. #}
+{% from "partials/lists.html.j2" import course_list %}
+<h1>Teaching</h1>
+{% if data.profile.teaching_summary %}
+<p>{{ data.profile.teaching_summary }}</p>
+{% endif %}
+{{ course_list(data.teaching) }}

@@ -28,7 +28,8 @@
 //!    latexmk ([`render::pdf`]), or the TeX or web page itself.
 //!    [`render::catalog`] lists every choice a render takes: templates,
 //!    formats, forms, looks and palettes.
-//! 5. [`export`] makes the public JSON snapshot instead.
+//! 5. [`export`] makes the public JSON snapshot instead, and [`site`] a
+//!    whole website from the same public data ([`export::public`]).
 //!
 //! # Changing the data
 //!
@@ -91,6 +92,7 @@ pub mod query;
 pub mod render;
 pub mod rich;
 pub mod schema;
+pub mod site;
 pub mod store;
 pub mod style;
 #[cfg(test)]

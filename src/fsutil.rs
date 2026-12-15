@@ -36,6 +36,50 @@ pub(crate) fn read_dir_optional(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
+/// Every file under `dir`, depth first in name order: its path, and its
+/// path inside `dir` with the parts joined by `/`. None when there is no
+/// such folder. Symbolic links are skipped, so nothing outside the folder
+/// comes in, and so is every file or folder whose name starts with `.`
+/// unless `keep_hidden` keeps it.
+///
+/// # Errors
+///
+/// When a folder cannot be read.
+pub(crate) fn walk(dir: &Path, keep_hidden: fn(&str) -> bool) -> Result<Vec<(PathBuf, String)>> {
+    let mut found = Vec::new();
+    walk_into(dir, "", keep_hidden, &mut found)?;
+    Ok(found)
+}
+
+/// [`walk`], for the folder `dir`, whose path inside the walk is `prefix`.
+fn walk_into(
+    dir: &Path,
+    prefix: &str,
+    keep_hidden: fn(&str) -> bool,
+    found: &mut Vec<(PathBuf, String)>,
+) -> Result<()> {
+    for path in read_dir_optional(dir)? {
+        let name = file_name(&path);
+        if name.starts_with('.') && !keep_hidden(&name) {
+            continue;
+        }
+        let rel = if prefix.is_empty() {
+            name
+        } else {
+            format!("{prefix}/{name}")
+        };
+        let Ok(meta) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.is_dir() {
+            walk_into(&path, &rel, keep_hidden, found)?;
+        } else if meta.is_file() {
+            found.push((path, rel));
+        }
+    }
+    Ok(())
+}
+
 /// The file name of `path` as text (lossy), or empty.
 pub(crate) fn file_name(path: &Path) -> String {
     path.file_name()
@@ -187,5 +231,33 @@ mod tests {
     fn test_file_name() {
         assert_eq!(file_name(Path::new("/x/y.yml")), "y.yml");
         assert_eq!(file_name(Path::new("/")), "");
+    }
+
+    #[test]
+    fn test_walk_finds_files_but_not_links_or_hidden_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("a/b")).unwrap();
+        std::fs::create_dir_all(dir.path().join(".hidden")).unwrap();
+        for file in ["z.txt", "a/b/c.txt", ".dot", ".hidden/x.txt", ".keep"] {
+            std::fs::write(dir.path().join(file), "x").unwrap();
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("/etc", dir.path().join("etc")).unwrap();
+        let rels = |keep: fn(&str) -> bool| -> Vec<String> {
+            walk(dir.path(), keep)
+                .unwrap()
+                .into_iter()
+                .map(|(_, rel)| rel)
+                .collect()
+        };
+        assert_eq!(rels(|_| false), ["a/b/c.txt", "z.txt"]);
+        assert_eq!(
+            rels(|name| name == ".keep"),
+            [".keep", "a/b/c.txt", "z.txt"]
+        );
+        assert_eq!(
+            walk(&dir.path().join("none"), |_| false).unwrap(),
+            Vec::new()
+        );
     }
 }

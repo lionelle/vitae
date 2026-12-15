@@ -19,15 +19,21 @@ use crate::link;
 use crate::rich::{Rich, Style};
 
 /// The built-in templates, by file name. `cv.html.j2` is the page every
-/// form shares (the document holds only what its form shows);
-/// `macros.html.j2` holds its macros, and `cv.css.j2` its style.
-pub const BUILT_IN: [(&str, &str); 6] = [
+/// form shares (the document holds only what its form shows), its sections
+/// in `cv-sections.html.j2`; `macros.html.j2` holds its macros, and
+/// `cv.css.j2` its style. The rest is the website's theme (`vitae site
+/// build`): its layouts, style, built-in pages and list partials.
+pub const BUILT_IN: [(&str, &str); 20] = [
     (
         "macros.html.j2",
         include_str!("../../templates/macros.html.j2"),
     ),
     ("cv.css.j2", include_str!("../../templates/cv.css.j2")),
     ("cv.html.j2", include_str!("../../templates/cv.html.j2")),
+    (
+        "cv-sections.html.j2",
+        include_str!("../../templates/cv-sections.html.j2"),
+    ),
     ("long.html.j2", include_str!("../../templates/long.html.j2")),
     (
         "short.html.j2",
@@ -36,6 +42,58 @@ pub const BUILT_IN: [(&str, &str); 6] = [
     (
         "resume.html.j2",
         include_str!("../../templates/resume.html.j2"),
+    ),
+    (
+        "layout.html.j2",
+        include_str!("../../templates/site/layout.html.j2"),
+    ),
+    (
+        "home.html.j2",
+        include_str!("../../templates/site/home.html.j2"),
+    ),
+    (
+        "site.css.j2",
+        include_str!("../../templates/site/site.css.j2"),
+    ),
+    (
+        "partials/lists.html.j2",
+        include_str!("../../templates/site/partials/lists.html.j2"),
+    ),
+    (
+        "partials/project.html.j2",
+        include_str!("../../templates/site/partials/project.html.j2"),
+    ),
+    (
+        "partials/social.html.j2",
+        include_str!("../../templates/site/partials/social.html.j2"),
+    ),
+    (
+        "pages/research.html.j2",
+        include_str!("../../templates/site/pages/research.html.j2"),
+    ),
+    (
+        "pages/teaching.html.j2",
+        include_str!("../../templates/site/pages/teaching.html.j2"),
+    ),
+    (
+        "pages/service.html.j2",
+        include_str!("../../templates/site/pages/service.html.j2"),
+    ),
+    (
+        "pages/projects.html.j2",
+        include_str!("../../templates/site/pages/projects.html.j2"),
+    ),
+    (
+        "pages/news.html.j2",
+        include_str!("../../templates/site/pages/news.html.j2"),
+    ),
+    (
+        "pages/cv.html.j2",
+        include_str!("../../templates/site/pages/cv.html.j2"),
+    ),
+    (
+        "pages/404.html.j2",
+        include_str!("../../templates/site/pages/404.html.j2"),
     ),
 ];
 
@@ -67,18 +125,12 @@ fn span(text: &str, style: Style, url: Option<&str>) -> String {
         Style::Emph => format!("<em>{shown}</em>"),
         Style::Award => format!(r#"<span class="award">{shown}</span>"#),
     };
-    match url.filter(|url| is_href(url)) {
+    match url.filter(|url| link::is_web_link(url)) {
         Some(url) => format!(r#"<a href="{}">{styled}</a>"#, escape(url)),
         // `vitae check` refuses other links; should one get here, it shows
         // as text rather than a link a reader might follow.
         None => styled,
     }
-}
-
-/// Whether `url` may be a link's target on a web page: a web or mail
-/// address, or a path on the website itself.
-fn is_href(url: &str) -> bool {
-    link::is_linkable(url) || link::is_site_path(url)
 }
 
 /// `rich` as HTML.
@@ -92,7 +144,7 @@ pub fn rich(rich: &Rich) -> String {
 /// mail address or a site path, which `vitae check` refuses before a
 /// render could get one.
 fn url_filter(value: &str) -> Value {
-    Value::from(if is_href(value) { value } else { "" })
+    Value::from(if link::is_web_link(value) { value } else { "" })
 }
 
 /// The template environment. Templates are looked up in `overrides` first,
@@ -102,6 +154,17 @@ fn url_filter(value: &str) -> Value {
 ///
 /// Returns an error when the syntax configuration is invalid (it is not).
 pub fn environment(overrides: Option<PathBuf>) -> Result<Environment<'static>, minijinja::Error> {
+    layered(overrides.into_iter().collect())
+}
+
+/// The template environment, with templates looked up in each folder of
+/// `overrides` in turn (a website's `site/templates/`, then the data
+/// folder's `templates/`), then among the built-in ones.
+///
+/// # Errors
+///
+/// Returns an error when the syntax configuration is invalid (it is not).
+pub fn layered(overrides: Vec<PathBuf>) -> Result<Environment<'static>, minijinja::Error> {
     let markup = Markup {
         delimiters: None,
         auto_escape: AutoEscape::Html,

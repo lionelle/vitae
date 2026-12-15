@@ -44,8 +44,8 @@ pub(super) struct Markup {
     pub files: &'static BuiltIn,
 }
 
-/// The template environment for `markup`. Templates are looked up in
-/// `overrides` first, then among the built-in ones. Every value prints
+/// The template environment for `markup`. Templates are looked up in each
+/// folder of `overrides` in turn, then among the built-in ones. Every value prints
 /// escaped unless it is the language already (macro output, `rich`, `url`),
 /// whatever a template says (`{% autoescape false %}` included), and `safe`
 /// and `tojson`, which would print a value unescaped, are gone: no CV text
@@ -57,7 +57,7 @@ pub(super) struct Markup {
 /// When the delimiters cannot make a syntax (the built-in ones always do).
 pub(super) fn environment(
     markup: Markup,
-    overrides: Option<PathBuf>,
+    overrides: Vec<PathBuf>,
 ) -> Result<Environment<'static>, minijinja::Error> {
     let mut env = Environment::new();
     env.set_syntax(syntax(markup.delimiters)?);
@@ -74,7 +74,7 @@ pub(super) fn environment(
     env.remove_filter("safe");
     env.remove_filter("tojson");
     let files = markup.files;
-    env.set_loader(move |name| load(overrides.as_ref(), name, files));
+    env.set_loader(move |name| load(&overrides, name, files));
     Ok(env)
 }
 
@@ -131,13 +131,13 @@ pub(super) fn find(files: &'static BuiltIn, name: &str) -> Option<&'static str> 
         .map(|(_, text)| *text)
 }
 
-/// The template `name`: the override in `overrides` if there is one, else
-/// the built-in one among `files`. An override that exists but cannot be
-/// read is an error, never a silent fall-back; so is a name that leaves the
-/// templates folder (`../private.yml`, an absolute path), which an include
-/// in a template from elsewhere might try.
+/// The template `name`: the first override among the folders `overrides`
+/// has, else the built-in one among `files`. An override that exists but
+/// cannot be read is an error, never a silent fall-back; so is a name that
+/// leaves the templates folder (`../private.yml`, an absolute path), which
+/// an include in a template from elsewhere might try.
 fn load(
-    overrides: Option<&PathBuf>,
+    overrides: &[PathBuf],
     name: &str,
     files: &'static BuiltIn,
 ) -> Result<Option<String>, minijinja::Error> {
@@ -149,7 +149,7 @@ fn load(
         let message = format!("`{name}` is not a template name: it leaves the templates folder");
         return Err(minijinja::Error::new(ErrorKind::InvalidOperation, message));
     }
-    if let Some(dir) = overrides {
+    for dir in overrides {
         let found = read_optional(&dir.join(name))
             .map_err(|err| minijinja::Error::new(ErrorKind::InvalidOperation, err.to_string()))?;
         if found.is_some() {

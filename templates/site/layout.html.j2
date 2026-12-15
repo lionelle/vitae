@@ -1,0 +1,72 @@
+{# The page every site page goes in: a header with the photo, the title
+   and the menu; the page; a footer with the links and the credit. A page
+   chooses another layout with `layout:` in its front matter; `home`
+   extends this one. #}
+{% set full_title = (page.title ~ " | " ~ site.title) if (page.title and page.url != "/") else site.title %}
+{% set description = page.description or site.description %}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ full_title }}</title>
+{% if description %}
+<meta name="description" content="{{ description }}">
+<meta property="og:description" content="{{ description }}">
+{% endif %}
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{ full_title }}">
+{% if site.url %}
+<link rel="canonical" href="{{ (site.url ~ page.url) | url }}">
+<meta property="og:url" content="{{ (site.url ~ page.url) | url }}">
+{% if site.photo %}
+<meta property="og:image" content="{{ site.photo_url | url }}">
+{% endif %}
+{% endif %}
+<meta name="author" content="{{ site.name }}">
+<meta name="generator" content="{{ site.generator }}">
+<link rel="stylesheet" href="/css/site.css">
+{% if site.custom_css %}
+<link rel="stylesheet" href="/css/custom.css">
+{% endif %}
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+{% if site.photo %}
+      <img src="{{ site.photo | url }}" alt="" width="40" height="40">
+{% endif %}
+      <span>{{ site.title }}</span>
+    </a>
+{% if nav %}
+    <nav aria-label="Main">
+      <ul>
+{% for item in nav %}
+        <li><a href="{{ item.url | url }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a></li>
+{% endfor %}
+      </ul>
+    </nav>
+{% endif %}
+  </div>
+</header>
+<main id="main" class="wrap">
+{% block main %}
+{{ page.content }}
+{% endblock %}
+</main>
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+{% if site.social %}
+    <ul class="social">
+{% for link in site.social %}
+      <li>{% include "partials/social.html.j2" %}</li>
+{% endfor %}
+    </ul>
+{% endif %}
+    <p>&copy; {{ site.year }} {{ site.name }}{% if site.credit %} · Built with vitae{% endif %}</p>
+  </div>
+</footer>
+</body>
+</html>

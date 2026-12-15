@@ -131,13 +131,24 @@ goes through the same validation and fires the same hooks.
   they share), `catalog.rs` (every choice a render takes, for
   `render --list` and `render_options`); templates `macros`, `cv` (the
   long/short layout), `long`, `short`, `resume`, each as `.tex.j2` and
-  `.html.j2` (plus `cv.css.j2`, the web page's style).
+  `.html.j2` (plus `cv-sections.html.j2`, the HTML CV's body the site's CV
+  page shares, and `cv.css.j2`, its style); the website's theme is in
+  `templates/site/`.
 - `src/tools.rs` — external programs on `PATH`.
 - `src/link.rs` — what a link may be (web addresses, site paths, `mailto:`),
   for the checks, the TeX writer and the `url` filter.
 - `src/process.rs` — running a program (a hook, latexmk) in its own process
   group, output in unnamed temporary files, stopped with what it started
   after its time limit.
+- `src/site/` — `vitae site build`: `mod.rs` (the build: plan the pages,
+  fill each in its layout, add the stylesheet, PDFs and static files, check
+  for private values, write), `settings.rs` (`[site]`), `pages.rs` (the
+  user's `site/pages/`: front matter, addresses), `markdown.rs`
+  (pulldown-cmark), `theme.rs` (the built-in pages and the site's template
+  environment; the theme's files are HTML templates in `templates/site/`,
+  listed in `render/html.rs`), `write.rs` (static files, the private-value
+  check, the manifest-kept output folder). Every page comes from
+  `export::public`, never from `private.yml`.
 - `src/export.rs` — the public JSON snapshot (`schema_version`, cited
   entries, what `site: false` and `cvreview` leave out); never reads
   `private.yml`. `tests/privacy.rs` guards that with sentinel values.

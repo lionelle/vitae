@@ -58,15 +58,16 @@ impl Format {
         }
     }
 
-    /// The file, from the filled-in template.
+    /// The file, from the filled-in template; a PDF dated `epoch` (seconds
+    /// since 1970) when given, so the same source makes the same file.
     ///
     /// # Errors
     ///
     /// For a PDF, [`Error::External`](crate::error::Error::External): latexmk
     /// is missing, or LaTeX fails (with the lines of its log that say why).
-    pub fn finish(self, source: &str) -> Result<Vec<u8>> {
+    pub fn finish(self, source: &str, epoch: Option<u64>) -> Result<Vec<u8>> {
         match self {
-            Self::Pdf => pdf::build(LATEXMK, source),
+            Self::Pdf => pdf::build(LATEXMK, source, epoch),
             Self::Tex | Self::Html => Ok(source.as_bytes().to_vec()),
         }
     }

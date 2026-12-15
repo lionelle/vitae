@@ -1,0 +1,220 @@
+//! Tests for building a site from a data folder.
+
+use super::*;
+
+/// Options for a build into `out`, without PDFs (no LaTeX in unit tests).
+fn into(out: &Path) -> Options {
+    Options {
+        out: Some(out.to_path_buf()),
+        pdfs: false,
+        year: 2026,
+    }
+}
+
+/// Writes `text` to `rel` in the data folder of `store`.
+fn put(store: &Store, rel: &str, text: &str) {
+    let path = store.path(rel);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+/// The built file `rel` in `out`.
+fn read(out: &Path, rel: &str) -> String {
+    std::fs::read_to_string(out.join(rel)).unwrap()
+}
+
+/// Builds the test data folder's site into a new folder; returns the
+/// folder and what the build made. `pages` are written to `site/pages/`
+/// first, each a path and its text.
+fn built_with(pages: &[(&str, &str)]) -> (tempfile::TempDir, Built) {
+    let (_dir, store, loaded) = crate::testing::loaded();
+    for (rel, text) in pages {
+        put(&store, &format!("site/pages/{rel}"), text);
+    }
+    let out = tempfile::tempdir().unwrap();
+    let built = build(&store, &loaded, &into(out.path())).unwrap();
+    (out, built)
+}
+
+/// Whether `text` holds every one of `parts`.
+fn has_all(text: &str, parts: &[&str]) -> bool {
+    parts.iter().all(|part| text.contains(part))
+}
+
+#[test]
+fn test_build_makes_the_built_in_pages_the_data_fills() {
+    let (out, built) = built_with(&[]);
+    let want = [
+        "/",
+        "/research/",
+        "/teaching/",
+        "/service/",
+        "/cv/",
+        "/404.html",
+    ];
+    assert_eq!(built.pages, want);
+    let home = read(out.path(), "index.html");
+    let menu = r#"<li><a href="/research/">Research</a></li>"#;
+    assert!(home.starts_with("<!doctype html>"), "{home}");
+    assert!(
+        has_all(&home, &["<h1>Ada Example", menu, "Built with vitae"]),
+        "{home}"
+    );
+    let research = read(out.path(), "research/index.html");
+    let current = r#"<a href="/research/" aria-current="page">Research</a>"#;
+    assert!(
+        has_all(&research, &[current, r#"<ol class="pubs" reversed>"#]),
+        "{research}"
+    );
+    assert!(read(out.path(), "css/site.css").contains("--accent: #"));
+    assert!(read(out.path(), "cv/index.html").contains(r#"<section class="cv-employment">"#));
+    assert!(built.written.changed > 0 && out.path().join(write::MANIFEST).exists());
+}
+
+#[test]
+fn test_build_index_page_is_the_home_page_introduction() {
+    let (out, _) = built_with(&[("index.md", "Hello, **reader**.\n")]);
+    let home = read(out.path(), "index.html");
+    let intro = "<p>Hello, <strong>reader</strong>.</p>";
+    assert!(
+        has_all(&home, &[intro, r#"class="intro""#, "<h1>Ada Example"]),
+        "{home}"
+    );
+}
+
+#[test]
+fn test_build_own_page_can_list_data_and_join_the_menu() {
+    let talks = "---\ntitle: Talks\nnav: 9\n---\n# Talks\n\n\
+                 {% from \"partials/lists.html.j2\" import talk_list %}\n\
+                 {{ talk_list(data.presentations.talks) }}\n\nAfter.\n";
+    let (out, built) = built_with(&[("talks.md", talks)]);
+    assert!(built.pages.contains(&"/talks/".to_owned()));
+    let page = read(out.path(), "talks/index.html");
+    let current = r#"<a href="/talks/" aria-current="page">Talks</a>"#;
+    assert!(
+        has_all(&page, &[r#"<ul class="talks">"#, "<p>After.</p>", current]),
+        "{page}"
+    );
+    assert!(
+        !page.contains("<pre>"),
+        "a partial stays one HTML block: {page}"
+    );
+}
+
+#[test]
+fn test_build_own_page_takes_a_built_in_page_s_place() {
+    let research = "---\ntitle: My Research\n---\n<h1>Mine</h1>\n";
+    let (out, _) = built_with(&[("research.html", research)]);
+    let page = read(out.path(), "research/index.html");
+    let parts = [
+        "<h1>Mine</h1>",
+        "<title>My Research | Ada Example</title>",
+        r#"aria-current="page">My Research</a>"#,
+    ];
+    assert!(has_all(&page, &parts), "{page}");
+    assert!(
+        !page.contains(r#"<ol class="pubs""#),
+        "the built-in list is gone"
+    );
+}
+
+#[test]
+fn test_build_markdown_page_never_makes_a_link_of_cv_text() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    loaded.cv.profile.headline = Some("[x](javascript:alert(1)) {onclick=y}".into());
+    put(
+        &store,
+        "site/pages/about.md",
+        "# About {{ data.profile.headline }}\n\n{{ data.profile.headline }}\n",
+    );
+    let out = tempfile::tempdir().unwrap();
+    build(&store, &loaded, &into(out.path())).unwrap();
+    let page = read(out.path(), "about/index.html");
+    assert!(
+        !page.contains("href=\"javascript") && !page.contains(" onclick="),
+        "{page}"
+    );
+    assert!(
+        page.contains("<p>x {onclick=y}</p>"),
+        "the text stays, harmless: {page}"
+    );
+}
+
+#[test]
+fn test_build_settings_hide_pages_set_the_menu_and_drop_the_credit() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    let site = &mut loaded.settings.site;
+    site.hide = vec!["service".into()];
+    site.credit = false;
+    site.nav = vec![crate::model::Link {
+        label: "Start".into(),
+        url: "/".into(),
+    }];
+    let out = tempfile::tempdir().unwrap();
+    let built = build(&store, &loaded, &into(out.path())).unwrap();
+    assert!(!built.pages.contains(&"/service/".to_owned()));
+    let home = read(out.path(), "index.html");
+    assert!(
+        home.contains(r#"<a href="/" aria-current="page">Start</a>"#)
+            && !home.contains(">Research</a>")
+    );
+    assert!(!home.contains("Built with vitae"));
+}
+
+#[test]
+fn test_build_copies_static_files_and_links_custom_css() {
+    let (_dir, store, loaded) = crate::testing::loaded();
+    put(&store, "site/static/CNAME", "example.org\n");
+    put(&store, "site/static/css/custom.css", "h1 { color: red; }\n");
+    let out = tempfile::tempdir().unwrap();
+    build(&store, &loaded, &into(out.path())).unwrap();
+    assert_eq!(read(out.path(), "CNAME"), "example.org\n");
+    assert!(
+        read(out.path(), "index.html")
+            .contains(r#"<link rel="stylesheet" href="/css/custom.css">"#)
+    );
+    put(&store, "site/static/css/site.css", "mine");
+    let err = build(&store, &loaded, &into(out.path()))
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("css/site.css"), "{err}");
+}
+
+#[test]
+fn test_build_refuses_to_publish_a_private_value() {
+    let (_dir, store, loaded) = crate::testing::loaded();
+    put(&store, "private.yml", "phone: 555-0100\n");
+    put(&store, "site/pages/contact.md", "Call 555-0100.\n");
+    let out = tempfile::tempdir().unwrap();
+    let err = build(&store, &loaded, &into(out.path()))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("contact/index.html") && err.contains("private.yml"),
+        "{err}"
+    );
+    assert!(
+        !out.path().join("index.html").exists(),
+        "nothing is written"
+    );
+}
+
+#[test]
+fn test_build_escapes_hostile_data_and_names_a_bad_page() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    let hostile = "<script>alert(1)</script>";
+    loaded.cv.projects =
+        serde_norway::from_str(&format!("- title: '{hostile}'\n  highlight: true\n")).unwrap();
+    let out = tempfile::tempdir().unwrap();
+    build(&store, &loaded, &into(out.path())).unwrap();
+    let home = read(out.path(), "index.html");
+    assert!(
+        !home.contains("<script>") && home.contains("&lt;script&gt;"),
+        "{home}"
+    );
+    put(&store, "site/pages/broken.md", "{{ data.nope.deeper }}\n");
+    let err = build(&store, &loaded, &into(out.path()))
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("site/pages/broken.md"), "{err}");
+}

@@ -27,7 +27,7 @@ use crate::render::catalog::{Catalog, Origin, catalog};
 use crate::render::{Format, Language};
 use crate::store::Store;
 use crate::style::{ColorChoices, Colors, StyleOverride};
-use crate::{check, export, init, prompt, pubs, render, schema};
+use crate::{check, export, init, prompt, pubs, render, schema, site};
 
 /// What a command can reach beyond its arguments.
 pub struct Context<'a, 'b> {
@@ -133,6 +133,7 @@ fn run_changing(
         Command::Render(args) => run_render(store, args, out),
         Command::Pubs(command) => run_pubs(store, command, http, ask, out),
         Command::Export(args) => run_export(store, args, out),
+        Command::Site(SiteCommand::Build(args)) => run_site_build(store, args, out),
         Command::Init(_)
         | Command::Check
         | Command::List(_)
@@ -211,6 +212,27 @@ fn run_export(store: &Store, args: &ExportArgs, out: &mut dyn Write) -> Fired {
     }
     writeln!(out, "Wrote {}", path.display())?;
     Ok(Some(Event::wrote(HookEvent::Export, path)))
+}
+
+/// `vitae site build`.
+fn run_site_build(store: &Store, args: &SiteBuildArgs, out: &mut dyn Write) -> Fired {
+    let loaded = store.load()?;
+    let options = site::Options {
+        out: args.out.clone(),
+        pdfs: !args.no_pdf,
+        year: crate::date::this_year(),
+    };
+    let built = site::build(store, &loaded, &options)?;
+    let (changed, removed) = (built.written.changed, built.written.removed);
+    writeln!(
+        out,
+        "Built {} into {} ({} changed, {} removed)",
+        plural(built.pages.len(), "page"),
+        built.out.display(),
+        plural(changed, "file"),
+        removed
+    )?;
+    Ok((changed + removed > 0).then(|| Event::wrote(HookEvent::Site, &built.out)))
 }
 
 /// `vitae pubs …`.

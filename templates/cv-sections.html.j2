@@ -1,0 +1,105 @@
+{# Every section of a CV document (`doc`), each in a <section>: the body of
+   `cv.html.j2`, and the CV page of a website. #}
+{% from "macros.html.j2" import bullets, entry, linked %}
+{% for s in doc.sections %}
+<section class="cv-{{ s.kind }}">
+<h2>{{ s.title }}</h2>
+{% if s.kind == "education" %}
+{% for d in s.degrees %}
+<div class="entry">
+  <div class="what"><strong>{{ d.degree }}</strong>, {{ d.field }}, {{ d.school }}</div>
+  <div class="when">{{ d.when }}</div>
+</div>
+{{ bullets(d.details) }}
+{% endfor %}
+{% if s.certifications %}
+<h3>Certifications</h3>
+{% for c in s.certifications %}
+{{ entry(c) }}
+{% endfor %}
+{% endif %}
+{% elif s.kind == "employment" %}
+{% for p in s.positions %}
+<div class="entry">
+  <div class="what"><strong>{{ p.title }}</strong><span class="place">{{ p.place }}</span></div>
+  <div class="when">{{ p.when }}</div>
+</div>
+{{ bullets(p.bullets) }}
+{% endfor %}
+{% elif s.kind == "teaching" %}
+{% if s.summary %}
+<p>{{ s.summary }}</p>
+{% endif %}
+{% if s.topics %}
+<p><strong>Teaching topics:</strong> {{ s.topics }}</p>
+{% endif %}
+{% for school in s.schools %}
+{% if doc.form == "long" %}
+<h3>{{ school.school }}</h3>
+{% for c in school.courses %}
+{{ entry({"title": (c.label ~ " – " if c.label else "") ~ c.title, "details": c.details}, strong=true) }}
+{% endfor %}
+{% else %}
+<p><strong>{{ school.school }}:</strong> {% for c in school.courses %}{% if c.label %}{{ c.label }} {% endif %}{{ c.title }}{% if not loop.last %}; {% endif %}{% endfor %}</p>
+{% endif %}
+{% endfor %}
+{% elif s.kind == "publications" %}
+<ol class="pubs" reversed>
+{% for p in s.items %}
+  <li value="{{ p.number }}">{{ p.citation | rich }}</li>
+{% endfor %}
+</ol>
+{% elif s.kind == "presentations" %}
+<div class="talks">
+{% for t in s.talks %}
+<p>{{ t | rich }}</p>
+{% endfor %}
+</div>
+{% if s.note %}
+<p class="note">{{ s.note }}</p>
+{% endif %}
+{% elif s.kind == "advising" %}
+{% if s.note %}
+<p class="note">{{ s.note }}</p>
+{% endif %}
+{{ bullets(s.items) }}
+{% elif s.kind == "grants" %}
+{% if s.note %}
+<p class="note">{{ s.note }}</p>
+{% endif %}
+{% for r in s.items %}
+{{ entry(r, strong=true) }}
+{% endfor %}
+{% elif s.kind == "news" %}
+{% for r in s.items %}
+{{ entry(r, stacked=true) }}
+{% endfor %}
+{% elif s.kind == "projects" %}
+{% for r in s.items %}
+{{ entry({"title": r.title, "url": r.url, "label": r.label, "when": r.when}, strong=true, stacked=true) }}
+{% for line in r.details %}
+<p class="details">{{ line }}</p>
+{% endfor %}
+{% endfor %}
+{% elif s.kind == "service" %}
+{% for g in s.groups %}
+<h3>{{ g.group }}</h3>
+{% for r in g.roles %}
+{{ entry(r) }}
+{% endfor %}
+{% endfor %}
+{% elif s.kind == "custom" %}
+{% if s.layout == "categories" %}
+<div class="categories">
+{% for e in s.entries %}
+<p><strong>{{ linked(e.label, e.url) }}:</strong> {{ e.title }}</p>
+{% endfor %}
+</div>
+{% else %}
+{% for e in s.entries %}
+{{ entry(e, strong=(s.layout == "dated"), stacked=(s.layout == "dated")) }}
+{% endfor %}
+{% endif %}
+{% endif %}
+</section>
+{% endfor %}

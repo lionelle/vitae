@@ -601,6 +601,27 @@ fn hook_log(dir: &std::path::Path) -> Vec<String> {
 
 #[cfg(unix)]
 #[test]
+fn test_site_build_fires_site_hooks_only_when_files_change() {
+    let dir = hooked(r#"["site"]"#);
+    let out = dir.path().join("public");
+    let args = format!("site;build;--no-pdf;--out;{}", out.display());
+    let printed = ok(dir.path(), &args);
+    assert!(
+        printed.starts_with("Built ") && printed.contains("removed)"),
+        "{printed}"
+    );
+    assert_eq!(hook_log(dir.path()), [format!("site|||{}", out.display())]);
+    let again = ok(dir.path(), &args);
+    assert!(again.contains("(0 files changed, 0 removed)"), "{again}");
+    assert_eq!(
+        hook_log(dir.path()).len(),
+        1,
+        "nothing changed, nothing fired"
+    );
+}
+
+#[cfg(unix)]
+#[test]
 fn test_hooks_fire_once_per_change_with_the_change() {
     let dir = hooked(r#"["change"]"#);
     let add =

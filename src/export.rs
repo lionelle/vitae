@@ -116,9 +116,28 @@ pub struct Named {
     pub section: CustomSection,
 }
 
-/// The public snapshot of `cv`, citations formatted with `settings`.
+/// `cv` as a website may show it: without what is marked `site: false`
+/// (courses, service roles, projects, user-defined sections), publications
+/// still to review, and service roles' notes. The export and every page of
+/// a site, PDFs included, are made from it.
+#[must_use]
+pub fn public(cv: &Cv) -> Cv {
+    let mut public = cv.clone();
+    public.teaching.retain(Course::on_site);
+    public.service = service(&cv.service);
+    public.projects.retain(Project::on_site);
+    public.custom.retain(|section| section.site);
+    public
+        .publications
+        .retain(|publication| !publication.review);
+    public
+}
+
+/// The public snapshot of `cv` ([`public`]), citations formatted with
+/// `settings`.
 #[must_use]
 pub fn export(cv: &Cv, settings: &Settings) -> Export {
+    let cv = &public(cv);
     // Every field, so a new section left out of the export does not compile.
     let Cv {
         profile,
@@ -138,13 +157,13 @@ pub fn export(cv: &Cv, settings: &Settings) -> Export {
         generator: GENERATOR.to_owned(),
         profile: profile.clone(),
         employment: employment.clone(),
-        teaching: teaching.iter().filter(|c| c.on_site()).cloned().collect(),
+        teaching: teaching.clone(),
         publications: self::publications(cv, settings),
         presentations: talks(cv),
-        service: self::service(service),
+        service: service.clone(),
         advising: advising.clone(),
         grants: grants.clone(),
-        projects: projects.iter().filter(|p| p.on_site()).cloned().collect(),
+        projects: projects.clone(),
         news: news.clone(),
         sections: sections(cv),
     }
@@ -163,8 +182,7 @@ fn talks(cv: &Cv) -> Talks {
 
 /// The user-defined sections on the website, with their names.
 fn sections(cv: &Cv) -> Vec<Named> {
-    let on_site = cv.custom.iter().filter(|s| s.site);
-    let named = on_site.map(|s| Named {
+    let named = cv.custom.iter().map(|s| Named {
         name: s.name.clone(),
         section: s.clone(),
     });

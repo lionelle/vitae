@@ -138,6 +138,20 @@ impl Date {
         parsed.ok_or_else(|| format!("`{text}` is not a date; {ACCEPTED}"))
     }
 
+    /// The date as a page reads it: `2025`, `July 2025`, `July 4, 2025`,
+    /// `Fall 2024`.
+    #[must_use]
+    pub fn long(self) -> String {
+        match self {
+            Self::Year(year) => year.to_string(),
+            Self::Month { year, month } | Self::Named { year, month, .. } => {
+                format!("{} {year}", month_name(month))
+            }
+            Self::Day { year, month, day } => format!("{} {day}, {year}", month_name(month)),
+            Self::Term { year, term } => format!("{} {year}", term.name()),
+        }
+    }
+
     /// The year.
     #[must_use]
     pub fn year(self) -> i32 {
@@ -425,6 +439,20 @@ mod tests {
             order,
             ["Dec 2023", "2024", "Spring 2024", "Fall 2024", "2024-11-07"]
         );
+    }
+
+    #[test]
+    fn test_long_reads_every_form() {
+        let cases = [
+            ("2025", "2025"),
+            ("2025-07", "July 2025"),
+            ("Jul 2025", "July 2025"),
+            ("2026-11-04", "November 4, 2026"),
+            ("Fall 2024", "Fall 2024"),
+        ];
+        for (text, long) in cases {
+            assert_eq!(Date::parse(text).unwrap().long(), long, "{text}");
+        }
     }
 
     #[test]

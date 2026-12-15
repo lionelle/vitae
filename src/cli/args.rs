@@ -22,7 +22,7 @@ pub struct Cli {
     pub data: Option<PathBuf>,
 
     /// Do not run the hooks configured in `vitae.toml` after a change, a
-    /// render or an export.
+    /// render, an export or a site build.
     #[arg(long, global = true)]
     pub no_hooks: bool,
 
@@ -66,6 +66,9 @@ pub enum Command {
     Pubs(PubsCommand),
     /// Write the public JSON snapshot for a website (never `private.yml`).
     Export(ExportArgs),
+    /// Build a website from the data folder (pages, PDFs, your own pages in site/).
+    #[command(subcommand)]
+    Site(SiteCommand),
     /// Run the hooks in `vitae.toml` by hand.
     #[command(subcommand)]
     Hooks(HooksCommand),
@@ -80,7 +83,7 @@ pub enum Command {
 pub enum HooksCommand {
     /// Run the hooks for an event now, as if it had just happened.
     Run {
-        /// The event: `change`, `render` or `export`.
+        /// The event: `change`, `render`, `export` or `site`.
         #[arg(long, default_value = "change", value_parser = parse_enum::<HookEvent>)]
         event: HookEvent,
     },
@@ -92,6 +95,25 @@ pub struct ExportArgs {
     /// Write the JSON to this file instead of printing it.
     #[arg(long, value_name = "PATH")]
     pub to: Option<PathBuf>,
+}
+
+/// `vitae site …`.
+#[derive(Debug, Subcommand)]
+pub enum SiteCommand {
+    /// Build the website into `[site] out` (default `out/site`): the
+    /// built-in pages, the pages in site/pages/, site/static/, and the PDFs.
+    Build(SiteBuildArgs),
+}
+
+/// `vitae site build`.
+#[derive(Debug, Args)]
+pub struct SiteBuildArgs {
+    /// Build into this folder instead of `[site] out`.
+    #[arg(long, value_name = "DIR")]
+    pub out: Option<PathBuf>,
+    /// Leave the PDFs out (no LaTeX needed).
+    #[arg(long)]
+    pub no_pdf: bool,
 }
 
 /// `vitae pubs …`.

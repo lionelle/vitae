@@ -1,0 +1,4 @@
+{# The projects page: every project on the website, as cards. #}
+{% from "partials/lists.html.j2" import project_cards %}
+<h1>Projects</h1>
+{{ project_cards(data.projects) }}

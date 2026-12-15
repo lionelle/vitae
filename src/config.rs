@@ -73,6 +73,27 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 # highlight = "2E5E82"     # the mark and rule on section titles
 # muted = "5A6270"         # dates, numbers and the footer
 
+[site]
+# The website `vitae site build` makes in out/site/: pages for your
+# sections, your CV with its PDFs, and the
+# pages you write in site/pages/ (Markdown or HTML). site/static/ is copied
+# as it is (images, a CNAME), and site/templates/ replaces any file of the
+# theme. Nothing marked `site: false` reaches it, nor private.yml.
+# title = "Ada Example"               # the profile's name by default
+# url = "https://ada.example.org"     # for canonical links
+# description = "Ada Example teaches computing at Example University."
+# photo = "/images/me.jpg"            # from site/static/images/
+# out = "out/site"                    # where it is built, in this folder
+# pdfs = ["long", "short", "resume"]  # the CVs on the CV page
+# hide = ["service"]                  # built-in pages to leave out
+# credit = false                      # drop "Built with vitae" from the footer
+# [[site.nav]]                        # the menu (by default, the pages there are)
+# label = "About"
+# url = "/"
+# [[site.social]]                     # footer links
+# name = "GitHub"
+# url = "https://github.com/ada"
+
 [openalex]
 # Sent with OpenAlex requests (`vitae pubs import`). Without an API key,
 # requests share a small free daily budget; a free key from
@@ -81,9 +102,11 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 # email = "you@example.com"
 # api_key = "..."
 
-# Commands to run after a change, a render or an export, in this folder.
+# Commands to run after a change, a render, an export or a site build, in
+# this folder.
 # Each gets VITAE_EVENT, VITAE_SECTION, VITAE_ID (comma-separated),
-# VITAE_DIR and VITAE_FILE (what a render or export wrote). Their output
+# VITAE_DIR and VITAE_FILE (what a render or export wrote, or the folder a
+# site build wrote). Their output
 # goes to stderr; a failing hook is reported and the change stays. Hooks
 # do not fire inside a hook. `vitae hooks run --event change` tries them.
 # `timeout` is 1 to 86400 seconds. An export fires its hooks only when
@@ -91,7 +114,7 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 # none with --contact, or with its own --form, --look, --palette or --color
 # (a trial).
 # [[hooks]]
-# on = ["change"]          # also "render", "export"
+# on = ["change"]          # also "render", "export", "site"
 # run = "vitae export --to ~/site/data/vitae.json"
 # timeout = 120            # seconds
 "#;
@@ -174,7 +197,10 @@ pub struct Settings {
     /// How the CVs look.
     #[serde(default)]
     pub style: StyleSettings,
-    /// Commands to run after a change, a render or an export.
+    /// The website `vitae site build` makes.
+    #[serde(default)]
+    pub site: crate::site::settings::SiteSettings,
+    /// Commands to run after a change, a render, an export or a site build.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hooks: Vec<Hook>,
 }
@@ -325,6 +351,8 @@ pub enum HookEvent {
     Render,
     /// After an export.
     Export,
+    /// After `vitae site build`.
+    Site,
 }
 
 impl HookEvent {
@@ -335,6 +363,7 @@ impl HookEvent {
             Self::Change => "change",
             Self::Render => "render",
             Self::Export => "export",
+            Self::Site => "site",
         }
     }
 }
@@ -345,6 +374,7 @@ impl Settings {
     pub fn check(&self, cv: &Cv, found: &mut Vec<Problem>) {
         let mut check = Checker::new(SETTINGS_FILE, found);
         self.cv.check(cv, &mut check);
+        self.site.check(&mut check);
         for (i, hook) in self.hooks.iter().enumerate() {
             check.non_empty("", &format!("hooks[{i}].run"), &hook.run);
             if !(1..=MAX_TIMEOUT).contains(&hook.timeout) {
@@ -453,23 +483,42 @@ mod tests {
         assert_eq!(settings.cv.recent_years, 5);
     }
 
-    #[test]
-    fn test_settings_template_style_example_is_fancy_harbor() {
-        // Uncomment the template's keys (lines like `# key = …`, `# [table]`).
-        let start = SETTINGS_TEMPLATE.find("[style]").unwrap();
-        let end = SETTINGS_TEMPLATE.find("[openalex]").unwrap();
-        let uncommented: String = SETTINGS_TEMPLATE[start..end]
+    /// The template from the table `from` to the table `to`, its example
+    /// keys uncommented (lines like `# key = …`, `# [table]`).
+    fn uncommented(from: &str, to: &str) -> String {
+        let start = SETTINGS_TEMPLATE.find(from).unwrap();
+        let end = SETTINGS_TEMPLATE.find(to).unwrap();
+        SETTINGS_TEMPLATE[start..end]
             .lines()
             .map(|line| match line.strip_prefix("# ") {
                 Some(key) if key.contains(" = ") || key.starts_with('[') => key,
                 _ => line,
             })
             .collect::<Vec<_>>()
-            .join("\n");
-        let settings: Settings = toml::from_str(&uncommented).unwrap();
+            .join("\n")
+    }
+
+    #[test]
+    fn test_settings_template_style_example_is_fancy_harbor() {
+        let settings: Settings = toml::from_str(&uncommented("[style]", "[site]")).unwrap();
         let style = settings.style.resolve();
         assert_eq!(style.look, crate::style::Look::Fancy);
         assert_eq!(style.colors, crate::style::Palette::Harbor.colors());
+    }
+
+    #[test]
+    fn test_settings_template_site_example_parses_and_checks_clean() {
+        let settings: Settings = toml::from_str(&uncommented("[site]", "[openalex]")).unwrap();
+        let site = &settings.site;
+        assert_eq!(site.title.as_deref(), Some("Ada Example"));
+        assert_eq!(
+            (site.nav.len(), site.social.len(), site.credit),
+            (1, 1, false)
+        );
+        assert_eq!(site.hide, ["service"]);
+        let mut found = Vec::new();
+        settings.check(&Cv::default(), &mut found);
+        assert_eq!(found, Vec::new());
     }
 
     #[test]
@@ -483,7 +532,12 @@ mod tests {
 
     #[test]
     fn test_hook_event_name_matches_serde() {
-        for event in [HookEvent::Change, HookEvent::Render, HookEvent::Export] {
+        for event in [
+            HookEvent::Change,
+            HookEvent::Render,
+            HookEvent::Export,
+            HookEvent::Site,
+        ] {
             assert_eq!(serde_json::to_value(event).unwrap(), event.name());
         }
     }

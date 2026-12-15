@@ -1,0 +1,68 @@
+{# The lists the built-in pages show, as macros a page of yours can call
+   too: `{% from "partials/lists.html.j2" import publication_list %}`, then
+   `{{ publication_list(data.publications) }}`. Each prints one HTML block
+   with no blank line in it, so a Markdown page keeps it whole. #}
+{# Publications, numbered down from the number of them unless `numbered`
+   is false (a few recent ones on the home page). #}
+{% macro publication_list(pubs, numbered=true) -%}
+{% if numbered %}<ol class="pubs" reversed>{% else %}<ul class="pubs">{% endif %}
+
+{% for pub in pubs %}
+{% set href = ("https://doi.org/" ~ pub.doi) if pub.doi else pub.url %}
+  <li><span class="pub-title">{% if pub.award %}<span class="award" aria-hidden="true">★</span> {% endif %}{% if href %}<a href="{{ href | url }}">{{ pub.title }}</a>{% else %}{{ pub.title }}{% endif %}</span>
+    <span class="pub-authors">{% for author in pub.authors %}{% if author in site.self_names %}<strong>{{ author }}</strong>{% else %}{{ author }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+    <span class="meta">{{ pub.venue or pub.book or "" }}{% if pub.venue or pub.book %}, {% endif %}{{ pub.date | year }}{% if pub.award %} · <strong class="award">{{ pub.award }}</strong>{% endif %}</span></li>
+{% endfor %}
+{% if numbered %}</ol>{% else %}</ul>{% endif %}
+{%- endmacro %}
+{% macro talk_list(talks) -%}
+<ul class="talks">
+{% for talk in talks %}
+  <li>{{ talk.citation | rich }}</li>
+{% endfor %}
+</ul>
+{%- endmacro %}
+{% macro news_list(items) -%}
+<ul class="news">
+{% for item in items %}
+  <li><a href="{{ item.url | url }}">{{ item.title }}</a>{% if item.tag %} <span class="tag">{{ item.tag }}</span>{% endif %}
+    <span class="meta">{{ item.source }}{% if item.date %}, {{ item.date | date }}{% endif %}</span></li>
+{% endfor %}
+</ul>
+{%- endmacro %}
+{% macro course_list(courses) -%}
+<ul class="courses">
+{% for course in courses %}
+{% for listing in course.courses %}
+  <li><h3>{{ listing.code }}: {{ listing.name }}</h3>
+{% if listing.description %}
+    <p>{{ listing.description }}</p>
+{% endif %}
+    <p class="meta">{{ course.school }}</p></li>
+{% else %}
+  <li><h3>{% if course.cv_code %}{{ course.cv_code }}: {% endif %}{{ course.title }}</h3>
+    <p class="meta">{{ course.school }}</p></li>
+{% endfor %}
+{% endfor %}
+</ul>
+{%- endmacro %}
+{% macro service_list(groups) -%}
+<div class="service">
+{% for group in groups %}
+<h2>{{ group.group }}</h2>
+<ul class="courses">
+{% for role in group.roles %}
+  <li><h3>{{ role.name }}</h3>
+    <p class="meta">{{ role.level }}{% if role.role %} · {{ role.role }}{% endif %} · {{ role.start | date }} – {{ (role.end | date) if role.end else "current" }}</p></li>
+{% endfor %}
+</ul>
+{% endfor %}
+</div>
+{%- endmacro %}
+{% macro project_cards(projects) -%}
+<div class="cards">
+{% for project in projects %}
+{% include "partials/project.html.j2" %}
+{% endfor %}
+</div>
+{%- endmacro %}

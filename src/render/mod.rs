@@ -260,7 +260,7 @@ fn render_file(store: &Store, loaded: &Loaded, options: &Options) -> Result<Path
     let kept = named(options.format.language().extension());
     let file = options
         .format
-        .finish(&source)
+        .finish(&source, store.data_time())
         .map_err(|err| keep_source(err, &kept, &source, private))?;
     let path = named(options.format.extension());
     write_atomic(&path, file, private)?;

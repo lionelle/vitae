@@ -48,6 +48,27 @@ pub fn is_linkable(url: &str) -> bool {
     is_web_address(url) || (mail && is_clean(url))
 }
 
+/// Whether `url` may be a link on a web page vitae writes: a web or mail
+/// address ([`is_linkable`]), or a path on the site itself ([`is_site_path`]).
+#[must_use]
+pub fn is_web_link(url: &str) -> bool {
+    is_linkable(url) || is_site_path(url)
+}
+
+/// Whether `url` may be a link in a page of the user's own: a web link
+/// ([`is_web_link`]), or an address relative to the page with no scheme and
+/// no host (`notes.html`, `#top`, `?q=1`). Never `javascript:`, `data:` or
+/// another scheme, which a value printed into a Markdown page could
+/// otherwise make a link of, and never `//host`.
+#[must_use]
+pub fn is_page_link(url: &str) -> bool {
+    if is_web_link(url) {
+        return true;
+    }
+    let head = url.split(['/', '?', '#']).next().unwrap_or_default();
+    !url.starts_with("//") && !head.contains(':') && is_clean(url)
+}
+
 /// Whether `url` holds no character [`is_unsafe_in_url`].
 fn is_clean(url: &str) -> bool {
     !url.chars().any(is_unsafe_in_url)
@@ -114,6 +135,30 @@ mod tests {
             "/teaching/",
         ] {
             assert!(!is_linkable(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn test_is_web_link_and_is_page_link() {
+        for url in ["https://a.org/x", "mailto:a@b.org", "/research/"] {
+            assert!(is_web_link(url) && is_page_link(url), "{url}");
+        }
+        for url in ["notes.html", "#top", "?q=1", "a/b/", "", "../up/"] {
+            assert!(!is_web_link(url) || url.is_empty(), "{url}");
+            assert!(is_page_link(url), "{url}");
+        }
+        let bad = [
+            "javascript:alert(1)",
+            "JaVaScRiPt:x",
+            "data:text/html,x",
+            "vbscript:x",
+            "//evil.example/",
+            "\\evil.example",
+            " javascript:x",
+            "java\tscript:x",
+        ];
+        for url in bad {
+            assert!(!is_page_link(url), "{url}");
         }
     }
 }

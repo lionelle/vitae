@@ -25,6 +25,7 @@ deunicode = "1.6.2"
 dialoguer = { version = "0.12.1", default-features = false }
 dirs = "7.0.0"
 minijinja = { version = "3.1.0", features = ["serde"] }
+pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 rmcp = { version = "3.13.0", features = ["server", "transport-io", "macros"], optional = true }
 schemars = "1.2.3"
 serde = { version = "1.0.230", features = ["derive"] }

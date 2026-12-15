@@ -19,17 +19,18 @@ const LOG_LINES: usize = 12;
 const LIMIT: Duration = Duration::from_secs(300);
 
 /// Builds `tex` with `program` (latexmk) in a temporary folder and returns
-/// the PDF.
+/// the PDF, dated `epoch` (seconds since 1970) when given, so the same TeX
+/// makes the same file (`XeTeX` otherwise stamps the time it ran).
 ///
 /// # Errors
 ///
 /// [`Error::External`] when `program` is missing, LaTeX fails (with the
 /// log's error lines), or it runs past [`LIMIT`] and is stopped.
-pub(super) fn build(program: &str, tex: &str) -> Result<Vec<u8>> {
+pub(super) fn build(program: &str, tex: &str, epoch: Option<u64>) -> Result<Vec<u8>> {
     let dir = tempfile::tempdir().map_err(|err| Error::io(Path::new("temporary folder"), err))?;
     let source = dir.path().join("cv.tex");
     std::fs::write(&source, tex).map_err(|err| Error::io(&source, err))?;
-    let run = process::run(latexmk(program, dir.path()), LIMIT)
+    let run = process::run(latexmk(program, dir.path(), epoch), LIMIT)
         .map_err(|err| Error::external(program, not_installed(&err)))?;
     let pdf = dir.path().join("cv.pdf");
     match run.status {
@@ -49,8 +50,8 @@ pub(super) fn build(program: &str, tex: &str) -> Result<Vec<u8>> {
 }
 
 /// `program` (latexmk) building `cv.tex` in `dir` to a PDF, never stopping
-/// to ask, with shell escape off.
-fn latexmk(program: &str, dir: &Path) -> Command {
+/// to ask, with shell escape off, dated `epoch` when given.
+fn latexmk(program: &str, dir: &Path, epoch: Option<u64>) -> Command {
     let mut command = Command::new(program);
     command
         .args([
@@ -64,6 +65,11 @@ fn latexmk(program: &str, dir: &Path) -> Command {
             "cv.tex",
         ])
         .current_dir(dir);
+    if let Some(epoch) = epoch {
+        command
+            .env("SOURCE_DATE_EPOCH", epoch.to_string())
+            .env("FORCE_SOURCE_DATE", "1");
+    }
     command
 }
 

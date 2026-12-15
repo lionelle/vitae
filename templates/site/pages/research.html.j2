@@ -1,0 +1,14 @@
+{# The research page: publications, newest first, then talks. #}
+{% from "partials/lists.html.j2" import publication_list, talk_list %}
+<h1>Research</h1>
+{% if data.publications %}
+<h2 id="publications">Publications</h2>
+{{ publication_list(data.publications) }}
+{% endif %}
+{% if data.presentations.talks %}
+<h2 id="talks">Invited Lectures and Presentations</h2>
+{{ talk_list(data.presentations.talks) }}
+{% if data.presentations.note %}
+<p class="meta">{{ data.presentations.note }}</p>
+{% endif %}
+{% endif %}

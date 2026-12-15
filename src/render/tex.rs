@@ -144,7 +144,7 @@ pub fn environment(overrides: Option<PathBuf>) -> Result<Environment<'static>, m
         url: url_filter,
         files: &BUILT_IN,
     };
-    markup::environment(markup, overrides)
+    markup::environment(markup, overrides.into_iter().collect())
 }
 
 #[cfg(test)]

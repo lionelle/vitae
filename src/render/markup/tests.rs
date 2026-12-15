@@ -74,27 +74,25 @@ fn test_find_built_in_files() {
 #[test]
 fn test_load_override_wins_and_built_in_follows() {
     let dir = tempfile::tempdir().unwrap();
-    let overrides = Some(dir.path().to_path_buf());
+    let overrides = vec![dir.path().to_path_buf()];
     assert_eq!(
-        load(overrides.as_ref(), "t.j2", FILES).unwrap().as_deref(),
+        load(&overrides, "t.j2", FILES).unwrap().as_deref(),
         Some("built in")
     );
     std::fs::write(dir.path().join("t.j2"), "mine").unwrap();
     assert_eq!(
-        load(overrides.as_ref(), "t.j2", FILES).unwrap().as_deref(),
+        load(&overrides, "t.j2", FILES).unwrap().as_deref(),
         Some("mine")
     );
     assert_eq!(
-        load(None, "t.j2", FILES).unwrap().as_deref(),
+        load(&[], "t.j2", FILES).unwrap().as_deref(),
         Some("built in")
     );
-    assert_eq!(load(overrides.as_ref(), "u.j2", FILES).unwrap(), None);
+    assert_eq!(load(&overrides, "u.j2", FILES).unwrap(), None);
     std::fs::create_dir(dir.path().join("sub")).unwrap();
     std::fs::write(dir.path().join("sub/v.j2"), "nested").unwrap();
     assert_eq!(
-        load(overrides.as_ref(), "sub/v.j2", FILES)
-            .unwrap()
-            .as_deref(),
+        load(&overrides, "sub/v.j2", FILES).unwrap().as_deref(),
         Some("nested")
     );
 }
@@ -103,7 +101,7 @@ fn test_load_override_wins_and_built_in_follows() {
 fn test_load_unreadable_override_is_an_error_not_a_fallback() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir(dir.path().join("t.j2")).unwrap();
-    let err = load(Some(&dir.path().to_path_buf()), "t.j2", FILES).unwrap_err();
+    let err = load(&[dir.path().to_path_buf()], "t.j2", FILES).unwrap_err();
     assert!(err.to_string().contains("t.j2"), "{err}");
 }
 
@@ -120,7 +118,9 @@ fn test_load_refuses_names_that_leave_the_templates_folder() {
         "./t.j2",
         "",
     ] {
-        let err = load(Some(&templates), name, FILES).unwrap_err().to_string();
+        let err = load(std::slice::from_ref(&templates), name, FILES)
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("leaves the templates folder"), "{name}: {err}");
     }
     let env = html::environment(Some(templates)).unwrap();

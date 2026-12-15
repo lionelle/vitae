@@ -1,0 +1,14 @@
+{# One project as a card: its title (linked to its home), description, more
+   links, and its role and status. #}
+<article class="card">
+  <h3>{% if project.url %}<a href="{{ project.url | url }}">{{ project.title }}</a>{% else %}{{ project.title }}{% endif %}</h3>
+{% if project.description %}
+  <p>{{ project.description }}</p>
+{% endif %}
+{% if project.links %}
+  <p class="card-links">{% for link in project.links %}<a href="{{ link.url | url }}">{{ link.label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+{% endif %}
+{% if project.role or project.status %}
+  <p class="meta">{{ (project.role or "") | capitalize }}{% if project.role and project.status %} · {% endif %}{{ project.status or "" }}</p>
+{% endif %}
+</article>

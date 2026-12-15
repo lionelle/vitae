@@ -59,6 +59,20 @@ fn test_export_leaves_out_what_stays_off_the_website() {
 }
 
 #[test]
+fn test_public_leaves_out_what_stays_off_the_website() {
+    let cv = hidden();
+    let public = public(&cv);
+    let titles: Vec<&str> = public.teaching.iter().map(|c| c.title.as_str()).collect();
+    assert_eq!(titles, ["Shown"]);
+    assert_eq!(public.service.len(), 1);
+    assert!(public.service[0].roles.iter().all(|r| r.notes.is_empty()));
+    assert!(public.publications.iter().all(|p| !p.review));
+    let sections: Vec<&str> = public.custom.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(sections, ["shown"]);
+    assert_eq!(super::public(&public), public, "nothing more to leave out");
+}
+
+#[test]
 fn test_export_keeps_what_cv_hide_leaves_out_of_renders() {
     let cv = hidden();
     let mut settings = Settings::default();

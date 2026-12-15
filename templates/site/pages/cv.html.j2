@@ -1,0 +1,11 @@
+{# The CV page: the PDFs to download, then the long CV as a web page (the
+   same sections `vitae render long --format html` writes). #}
+<h1>Curriculum Vitae</h1>
+{% if pdfs %}
+<p class="downloads">{% for pdf in pdfs %}<a href="{{ pdf.url | url }}">{{ pdf.label }} (PDF)</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+{% endif %}
+<div class="cv">
+{% with doc = cv %}
+{% include "cv-sections.html.j2" %}
+{% endwith %}
+</div>

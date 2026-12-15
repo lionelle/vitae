@@ -125,6 +125,61 @@ fn test_samples_render() {
 
 #[test]
 #[ignore = "needs latexmk and xelatex"]
+fn test_pdf_built_twice_from_the_same_data_is_the_same_file() {
+    let out = tempfile::tempdir().unwrap();
+    let academic = project("samples/academic");
+    let render = |dir: &str| {
+        let out_dir = out.path().join(dir);
+        vitae(
+            &academic,
+            &["render", "short", "--out", out_dir.to_str().unwrap()],
+        );
+        std::fs::read(out_dir.join("maya-okafor-short.pdf")).unwrap()
+    };
+    let first = render("a");
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    assert!(
+        first == render("b"),
+        "the PDF changed though the data did not"
+    );
+}
+
+#[test]
+#[ignore = "needs latexmk and xelatex"]
+fn test_site_build_publishes_the_pdfs() {
+    let out = tempfile::tempdir().unwrap();
+    let site = out.path().join("site");
+    let academic = project("samples/academic");
+    let printed = vitae(
+        &academic,
+        &["site", "build", "--out", site.to_str().unwrap()],
+    );
+    assert!(printed.starts_with("Built "), "{printed}");
+    for name in ["long", "short", "resume"] {
+        assert_pdf(&site.join(format!("cv/maya-okafor-{name}.pdf")));
+    }
+    let cv = std::fs::read_to_string(site.join("cv/index.html")).unwrap();
+    assert!(
+        cv.contains(r#"<a href="/cv/maya-okafor-long.pdf">"#),
+        "{cv}"
+    );
+    let text = page_lines(&site.join("cv/maya-okafor-long.pdf"))
+        .concat()
+        .join("\n");
+    assert!(text.contains("Gradeflow"), "the sample shows projects");
+    assert!(
+        !text.contains("Lab Wiki"),
+        "site: false stays off the site's PDF"
+    );
+    let again = vitae(
+        &academic,
+        &["site", "build", "--out", site.to_str().unwrap()],
+    );
+    assert!(again.contains("(0 files changed, 0 removed)"), "{again}");
+}
+
+#[test]
+#[ignore = "needs latexmk and xelatex"]
 fn test_special_characters_compile() {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("cv");
