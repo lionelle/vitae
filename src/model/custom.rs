@@ -8,7 +8,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Entry, check_span, entry_id, is_true, yes};
-use crate::date::Date;
+use crate::date::{Date, Span};
 use crate::id;
 use crate::problem::{Checker, Problem};
 
@@ -257,6 +257,15 @@ impl Entry for CustomEntry {
     fn ongoing(&self) -> bool {
         self.start.is_some() && self.end.is_none() && self.date.is_none()
     }
+    /// Its date, else its start to its end, else its end.
+    fn spans(&self) -> Vec<Span> {
+        let span = match (self.date, self.start, self.end) {
+            (Some(date), _, _) | (None, None, Some(date)) => Span::on(date),
+            (None, Some(start), end) => Span { start, end },
+            (None, None, None) => return Vec::new(),
+        };
+        vec![span]
+    }
 }
 
 #[cfg(test)]
@@ -449,5 +458,29 @@ entries:
     #[test]
     fn test_unknown_layout_is_rejected() {
         assert!(serde_norway::from_str::<CustomSection>("title: X\nlayout: grid\n").is_err());
+    }
+
+    #[test]
+    fn test_spans_take_the_date_else_start_to_end() {
+        let year = |y| Some(Date::Year(y));
+        let spans = |date, start, end| {
+            CustomEntry {
+                date,
+                start,
+                end,
+                ..CustomEntry::default()
+            }
+            .spans()
+        };
+        let on = |y| Span::on(Date::Year(y));
+        let from = crate::testing::years;
+        assert_eq!(spans(year(2020), year(2010), None), [on(2020)]);
+        assert_eq!(
+            spans(None, year(2010), year(2012)),
+            [from(2010, Some(2012))]
+        );
+        assert_eq!(spans(None, year(2010), None), [from(2010, None)]);
+        assert_eq!(spans(None, None, year(2012)), [on(2012)]);
+        assert_eq!(spans(None, None, None), []);
     }
 }

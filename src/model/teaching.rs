@@ -4,7 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Entry, entry_id};
-use crate::date::Date;
+use crate::date::{Date, Span};
 use crate::id;
 use crate::problem::{Checker, Problem};
 
@@ -103,6 +103,10 @@ impl Entry for Course {
             .map(|o| o.term)
             .max_by_key(|term| term.sort_key())
     }
+    /// Each term it was taught.
+    fn spans(&self) -> Vec<Span> {
+        self.offerings.iter().map(|o| Span::on(o.term)).collect()
+    }
 }
 
 #[cfg(test)]
@@ -162,5 +166,16 @@ mod tests {
     #[test]
     fn test_offering_rejects_bad_term() {
         assert!(serde_norway::from_str::<Offering>("term: Autumn 2024\n").is_err());
+    }
+
+    #[test]
+    fn test_spans_are_each_term_taught() {
+        let mut courses: Vec<Course> = serde_norway::from_str(YAML).unwrap();
+        let spans = courses[0].spans();
+        let terms: Vec<String> = spans.iter().map(|s| s.start.to_string()).collect();
+        assert_eq!(terms, ["Fall 2024", "Spring 2025"]);
+        assert!(spans.iter().all(|s| s.end == Some(s.start)));
+        courses[0].offerings.clear();
+        assert_eq!(courses[0].spans(), []);
     }
 }

@@ -98,14 +98,17 @@ goes through the same validation and fires the same hooks.
 - `src/style.rs` — `[style]`: the look (`plain`, `fancy`), palettes and
   colours, and one render's `StyleOverride`, settled into `doc.style` for
   the templates.
-- `src/date.rs`, `src/id.rs` — the one `Date` type; entry ids and slugs.
+- `src/date.rs` (+ `date/period.rs`), `src/id.rs` — the one `Date` type,
+  and the `Period` (`--year`, `--from`, `--to`) that keeps entries by the
+  `Span`s they cover (`Entry::spans`); entry ids and slugs.
 - `src/model/` — one file per section; `custom.rs` (user-defined sections),
   `section.rs` (names and aliases), `private.rs`, `bib.rs` (reading and
   writing `publications.bib`).
 - `src/store.rs` + `store/write.rs`, `src/fsutil.rs` — load and validate;
   locked writes; optional reads and atomic file writes (`fsutil`).
-- `src/check.rs`, `src/query.rs`, `src/schema.rs` — check, list/query and
-  schema, shared with the MCP tools.
+- `src/check.rs`, `src/query.rs`, `src/schema.rs` — check, list/query
+  (and `within`, the part of a CV a period keeps) and schema, shared with
+  the MCP tools.
 - `src/init.rs`, `src/import.rs` — `init` and the one-time website import.
 - `src/edit/` — changes: `mod.rs` (lock, load, change, validate, write one
   file), `fields.rs` (`--set`/`--unset`/`--push` applied through an entry's

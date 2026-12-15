@@ -40,7 +40,13 @@ pub enum Command {
     Check,
     /// Rewrite the YAML files in canonical form, writing missing ids.
     Fmt,
-    /// List a section's entries, or every section with no section given.
+    /// List a section's entries; with no section, each section's count, or
+    /// with a filter every section's entries that pass it.
+    ///
+    /// A period keeps what falls in it: a talk or a paper by its date, a
+    /// position or a role while it ran (an ongoing one from its start on), a
+    /// course by the terms taught in it. A year or a month counts in any
+    /// period it reaches into. Undated entries are left out.
     #[command(visible_alias = "query")]
     List(ListArgs),
     /// Print a data file's JSON Schema, or write them all to `.schema/`.
@@ -283,17 +289,36 @@ pub struct InitArgs {
 /// `vitae list` / `vitae query`.
 #[derive(Debug, Args)]
 pub struct ListArgs {
-    /// The section (`talks`, `publications`, a user-defined one, …).
+    /// The section (`talks`, `publications`, a user-defined one, …). Left
+    /// out with a filter, every section's entries that pass it.
     pub section: Option<String>,
-    /// Only entries dated in this year or later (ongoing ones are kept).
-    #[arg(long, value_name = "YEAR", requires = "section")]
-    pub since: Option<i32>,
     /// Only entries containing this text, in any field.
-    #[arg(long, value_name = "TEXT", requires = "section")]
+    #[arg(long, value_name = "TEXT")]
     pub text: Option<String>,
     /// Print JSON, for scripts.
     #[arg(long)]
     pub json: bool,
+    /// Which time to keep entries from (last, as its own heading in the
+    /// help).
+    #[command(flatten, next_help_heading = "Period")]
+    pub period: PeriodArgs,
+}
+
+/// A period to keep entries from: a year, or a range open at either end
+/// (the commands that take it say what it keeps).
+#[derive(Debug, Args)]
+pub struct PeriodArgs {
+    /// Only what falls in this year.
+    #[arg(long, value_name = "YEAR", conflicts_with_all = ["from", "to"])]
+    pub year: Option<i32>,
+    /// Only what falls on or after this date: `2024`, `2025-07`, `Fall
+    /// 2025`.
+    #[arg(long, visible_alias = "since", value_name = "DATE", value_parser = Date::parse)]
+    pub from: Option<Date>,
+    /// Only what falls on or before this date (to its last day: `--to 2026-06`
+    /// takes all of June).
+    #[arg(long, value_name = "DATE", value_parser = Date::parse)]
+    pub to: Option<Date>,
 }
 
 /// `vitae schema`.

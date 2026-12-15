@@ -6,9 +6,7 @@ use crate::store::Store;
 
 /// The academic sample, loaded.
 fn sample() -> crate::store::Loaded {
-    Store::new(crate::testing::project("samples/academic"))
-        .load()
-        .unwrap()
+    crate::testing::academic().load().unwrap()
 }
 
 /// `text` read as YAML.

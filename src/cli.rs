@@ -605,17 +605,24 @@ fn run_fmt(store: &Store, out: &mut dyn Write) -> Fired {
 
 /// `vitae list` / `vitae query`.
 fn run_list(store: &Store, args: &ListArgs, out: &mut dyn Write) -> anyhow::Result<ExitCode> {
-    let loaded = store.load()?;
-    let Some(name) = &args.section else {
-        let overview = query::overview(&loaded.cv);
-        return print(args.json, &overview, out, |o, out| print_overview(o, out))
-            .map(|()| ExitCode::SUCCESS);
-    };
-    let section = Section::parse(name, &loaded.cv)?;
     let filter = Filter {
-        since: args.since,
+        period: query::period(args.period.year, args.period.from, args.period.to)?,
         text: args.text.clone(),
     };
+    let loaded = store.load()?;
+    let Some(name) = &args.section else {
+        if filter.is_empty() {
+            let overview = query::overview(&loaded.cv);
+            print(args.json, &overview, out, |o, out| print_overview(o, out))?;
+        } else {
+            let views = query::query_all(&loaded.cv, &filter);
+            print(args.json, &views, out, |views, out| {
+                print_sections(views, out)
+            })?;
+        }
+        return Ok(ExitCode::SUCCESS);
+    };
+    let section = Section::parse(name, &loaded.cv)?;
     let views = query::query(&loaded.cv, &section, &filter);
     print(args.json, &views, out, |views, out| print_views(views, out))?;
     Ok(ExitCode::SUCCESS)
@@ -677,6 +684,20 @@ fn print<T: Serialize + ?Sized>(
         writeln!(out)?;
     } else {
         human(value, out)?;
+    }
+    Ok(())
+}
+
+/// Entries from several sections: each section's name and count, then its
+/// entries as [`print_views`] prints them.
+fn print_sections(views: &[EntryView], out: &mut dyn Write) -> std::io::Result<()> {
+    for (i, section) in views.chunk_by(|a, b| a.section == b.section).enumerate() {
+        if i > 0 {
+            writeln!(out)?;
+        }
+        let name = section.first().map_or_default(|v| printable(&v.section));
+        writeln!(out, "{name} ({})", section.len())?;
+        print_views(section, out)?;
     }
     Ok(())
 }

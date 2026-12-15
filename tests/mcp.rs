@@ -160,6 +160,11 @@ fn test_mcp_read_tools_answer_with_objects() {
         ("list_sections", json!({})),
         ("describe_section", json!({"section": "talk"})),
         ("query", json!({"section": "talks"})),
+        ("query", json!({"year": 2024})),
+        (
+            "query",
+            json!({"section": "talks", "from": "Fall 2025", "to": 2026}),
+        ),
         ("export", json!({})),
     ];
     for (id, (tool, arguments)) in (2..).zip(calls) {
@@ -180,7 +185,7 @@ fn test_mcp_no_hooks_flag_runs_none_and_unknown_arguments_fail() {
         &json!({"section": "talk", "fields": fields}),
     );
     assert_eq!(added["hooks"], json!([]));
-    let params = json!({"name": "query", "arguments": {"section": "talks", "year": 2024}});
+    let params = json!({"name": "query", "arguments": {"section": "talks", "no_such_argument": 1}});
     let response = server.call(3, "tools/call", &params);
     let failed = response.get("error").is_some() || response["result"]["isError"] == true;
     assert!(failed, "an unknown argument should fail: {response}");

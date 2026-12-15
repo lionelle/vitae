@@ -6,7 +6,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Entry, Link, check_links, check_span, entry_id, is_false, span_date};
-use crate::date::Date;
+use crate::date::{Date, Span};
 use crate::id;
 use crate::problem::{Checker, Problem};
 
@@ -95,6 +95,14 @@ impl Entry for Project {
     }
     fn ongoing(&self) -> bool {
         self.is_current()
+    }
+    /// Its start to its end, open while current; none without a start.
+    fn spans(&self) -> Vec<Span> {
+        let span = |start| Span {
+            start,
+            end: self.end,
+        };
+        self.start.map(span).into_iter().collect()
     }
 }
 
@@ -198,5 +206,15 @@ mod tests {
             problems(&projects),
             ["projects.yml end: an end needs a start"]
         );
+    }
+
+    #[test]
+    fn test_spans_run_from_the_start_and_need_one() {
+        let [current, old] = <[Project; 2]>::try_from(projects()).unwrap();
+        let span = crate::testing::years;
+        assert_eq!(current.spans(), [span(2021, None)]);
+        assert_eq!(old.spans(), [span(2015, Some(2018))]);
+        let undated: Vec<Project> = serde_norway::from_str("- title: Idea\n").unwrap();
+        assert_eq!(undated[0].spans(), []);
     }
 }

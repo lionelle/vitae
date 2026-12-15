@@ -61,9 +61,8 @@ fn test_describe_section_query_and_get_entry_return_objects() {
     };
     assert!(ok(&block(server.describe_section(Parameters(talk))))["properties"].is_object());
     let talks = QueryRequest {
-        section: "talks".into(),
-        since: None,
-        text: None,
+        section: Some("talks".into()),
+        ..QueryRequest::default()
     };
     assert_eq!(
         ok(&block(server.query(Parameters(talks))))["entries"],

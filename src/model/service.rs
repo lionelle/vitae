@@ -4,7 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Entry, check_range, entry_id, span_date};
-use crate::date::Date;
+use crate::date::{Date, Span};
 use crate::id;
 use crate::problem::{Checker, Problem};
 
@@ -107,6 +107,13 @@ impl Entry for Role {
     fn ongoing(&self) -> bool {
         self.is_current()
     }
+    /// Its start to its end, open while current.
+    fn spans(&self) -> Vec<Span> {
+        vec![Span {
+            start: self.start,
+            end: self.end,
+        }]
+    }
 }
 
 #[cfg(test)]
@@ -171,5 +178,16 @@ mod tests {
         check(&groups, &mut found);
         let fields: Vec<_> = found.iter().map(|p| p.field.as_deref()).collect();
         assert_eq!(fields, [Some("end"), Some("end"), Some("id")]);
+    }
+
+    #[test]
+    fn test_spans_run_from_start_open_while_current() {
+        let groups: Vec<ServiceGroup> = serde_norway::from_str(YAML).unwrap();
+        let spans: Vec<Vec<Span>> = roles(&groups).map(Entry::spans).collect();
+        let span = crate::testing::years;
+        assert_eq!(
+            spans,
+            [vec![span(2023, None)], vec![span(2023, Some(2024))]]
+        );
     }
 }

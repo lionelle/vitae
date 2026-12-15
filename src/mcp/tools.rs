@@ -136,13 +136,30 @@ pub fn describe_section(ctx: &Context<'_>, request: &SectionRequest) -> Result<V
 }
 
 /// Which entries to list.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct QueryRequest {
-    /// The section (name, alias or singular).
-    pub section: String,
-    /// Only entries dated in this year (2024, say) or later; ongoing ones are
-    /// kept.
+    /// The section (name, alias or singular). Left out, every section's
+    /// entries that pass the filters (each names its section); then give a
+    /// period or text.
+    #[serde(default)]
+    pub section: Option<String>,
+    /// Only what falls in this year (2006, say): a talk or a paper dated in
+    /// it, a position or a role that ran during it, a course's terms in it.
+    /// A date of a year or a month counts in any period it reaches into.
+    /// Undated entries are left out.
+    #[serde(default)]
+    pub year: Option<i32>,
+    /// Only what falls on or after this date (`2024`, `2025-07`, `Fall
+    /// 2025`); entries still going (positions, roles, projects, a
+    /// user-defined section's) are kept.
+    #[serde(default)]
+    pub from: Option<Date>,
+    /// Only what falls on or before this date, to its last day (`2026-06`
+    /// takes all of June).
+    #[serde(default)]
+    pub to: Option<Date>,
+    /// The year to start from: `from` as a year, its older name.
     #[serde(default)]
     pub since: Option<i32>,
     /// Only entries containing this text in any field.
@@ -150,20 +167,46 @@ pub struct QueryRequest {
     pub text: Option<String>,
 }
 
-/// A section's entries, each with its id, date, one-line summary and
-/// every field.
+/// A section's entries, or every section's that pass the filters, each with
+/// its id, date, one-line summary and every field.
 ///
 /// # Errors
 ///
-/// When the folder has errors or the section is unknown.
+/// When the folder has errors, the section is unknown, the period is not
+/// one, or neither a section nor a filter is given.
 pub fn query(ctx: &Context<'_>, request: &QueryRequest) -> Result<Value> {
-    let cv = ctx.store.load()?.cv;
-    let section = Section::parse(&request.section, &cv)?;
+    let from = since_or_from(request.since, request.from)?;
     let filter = Filter {
-        since: request.since,
+        period: query::period(request.year, from, request.to)?,
         text: request.text.clone(),
     };
-    Ok(json!({ "entries": query::query(&cv, &section, &filter) }))
+    let cv = ctx.store.load()?.cv;
+    let entries = match &request.section {
+        Some(name) => query::query(&cv, &Section::parse(name, &cv)?, &filter),
+        None if filter.is_empty() => {
+            return Err(Error::Usage(
+                "name a section, or give year, from, to or text to search every section \
+                 (list_sections counts each section's entries)"
+                    .to_owned(),
+            ));
+        }
+        None => query::query_all(&cv, &filter),
+    };
+    Ok(json!({ "entries": entries }))
+}
+
+/// `from`, or `since` (its older name) as a year.
+///
+/// # Errors
+///
+/// [`Error::Usage`] when both are given.
+fn since_or_from(since: Option<i32>, from: Option<Date>) -> Result<Option<Date>> {
+    match (since, from) {
+        (Some(_), Some(_)) => Err(Error::Usage(
+            "since is from's older name: give one of them".to_owned(),
+        )),
+        (since, from) => Ok(from.or(since.map(Date::Year))),
+    }
 }
 
 /// One entry.

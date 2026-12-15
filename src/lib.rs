@@ -57,8 +57,9 @@
 //! # Shared pieces
 //!
 //! [`error`] (the error type, and the binary's exit codes), [`date`] (the
-//! one `Date`), [`id`] (entry ids and slugs), [`link`] (what a link may
-//! be), and [`query`] (`vitae list` and the MCP `query` tool).
+//! one `Date`, and the `Period`s that keep entries by it), [`id`] (entry ids
+//! and slugs), [`link`] (what a link may be), and [`query`] (`vitae list`,
+//! the MCP `query` tool, and `within`, the part of a CV a period keeps).
 //!
 //! # These pages
 //!

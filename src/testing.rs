@@ -43,6 +43,19 @@ pub(crate) fn website() -> PathBuf {
     project("tests/fixtures/website")
 }
 
+/// The span from year `start` to year `end`, still going without one.
+pub(crate) fn years(start: i32, end: Option<i32>) -> crate::date::Span {
+    crate::date::Span {
+        start: crate::date::Date::Year(start),
+        end: end.map(crate::date::Date::Year),
+    }
+}
+
+/// The academic sample's data folder (Maya Okafor), read in place.
+pub(crate) fn academic() -> Store {
+    Store::new(project("samples/academic"))
+}
+
 /// A new data folder whose only file is `profile.yml`, holding `profile`.
 pub(crate) fn with_profile(profile: &str) -> (TempDir, Store) {
     let dir = tempfile::tempdir().unwrap();

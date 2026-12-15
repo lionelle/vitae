@@ -114,29 +114,89 @@ fn test_describe_section_adds_group_course_and_paper_fields() {
 fn test_query_returns_entries_in_an_object() {
     let (_dir, store) = folder();
     let request = QueryRequest {
-        section: "talks".into(),
+        section: Some("talks".into()),
         since: Some(2030),
-        text: None,
+        ..QueryRequest::default()
     };
     assert_eq!(
         call(&store, |ctx| query(ctx, &request)).unwrap(),
         json!({"entries": []})
     );
     let unknown = QueryRequest {
-        section: "hobbies".into(),
-        since: None,
-        text: None,
+        section: Some("hobbies".into()),
+        ..QueryRequest::default()
     };
     assert!(call(&store, |ctx| query(ctx, &unknown)).is_err());
+}
+
+#[test]
+fn test_query_without_a_section_filters_every_section() {
+    let store = crate::testing::academic();
+    let year = QueryRequest {
+        year: Some(2019),
+        ..QueryRequest::default()
+    };
+    let found = call(&store, |ctx| query(ctx, &year)).unwrap();
+    let entries = found["entries"].as_array().unwrap();
+    let mut sections: Vec<&str> = entries
+        .iter()
+        .map(|e| e["section"].as_str().unwrap())
+        .collect();
+    sections.dedup();
+    assert!(sections.len() > 1, "{sections:?}");
+    let nothing = call(&store, |ctx| query(ctx, &QueryRequest::default())).unwrap_err();
+    assert!(nothing.to_string().contains("name a section"), "{nothing}");
+}
+
+#[test]
+fn test_query_since_is_from_as_a_year() {
+    let store = crate::testing::academic();
+    let since = QueryRequest {
+        section: Some("talks".into()),
+        since: Some(2024),
+        ..QueryRequest::default()
+    };
+    let from = QueryRequest {
+        section: Some("talks".into()),
+        from: Some(Date::Year(2024)),
+        ..QueryRequest::default()
+    };
+    assert_eq!(
+        call(&store, |ctx| query(ctx, &since)).unwrap(),
+        call(&store, |ctx| query(ctx, &from)).unwrap()
+    );
+}
+
+#[test]
+fn test_query_refuses_a_period_that_is_not_one() {
+    let store = crate::testing::academic();
+    let year = |year: i32| Some(Date::Year(year));
+    let refused = [
+        (None, year(2024), None, Some(2024)),
+        (Some(2024), None, year(2025), None),
+        (None, year(2025), year(2024), None),
+        (Some(2024), None, None, Some(2020)),
+        (Some(99), None, None, None),
+    ];
+    for (year, from, to, since) in refused {
+        let request = QueryRequest {
+            year,
+            from,
+            to,
+            since,
+            ..QueryRequest::default()
+        };
+        let err = call(&store, |ctx| query(ctx, &request)).unwrap_err();
+        assert!(matches!(err, Error::Usage(_)), "{request:?}: {err}");
+    }
 }
 
 #[test]
 fn test_get_entry_finds_one_or_says_none() {
     let (_dir, store) = folder();
     let request = QueryRequest {
-        section: "talks".into(),
-        since: None,
-        text: None,
+        section: Some("talks".into()),
+        ..QueryRequest::default()
     };
     let talks = call(&store, |ctx| query(ctx, &request)).unwrap();
     let id = talks["entries"][0]["id"].as_str().unwrap().to_owned();

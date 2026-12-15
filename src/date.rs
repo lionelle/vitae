@@ -5,7 +5,8 @@
 //! (`2025-12`), a day (`2026-11-11`), a named month (`Dec 2021`) or an
 //! academic term (`Fall 2024`). [`Date`] keeps the form it was written in, so a
 //! file reads back the same after `vitae` writes it, and gives them all one
-//! ordering through [`Date::sort_key`].
+//! ordering through [`Date::sort_key`]. A [`Period`] (`--year 2006`, `--from
+//! 2025-07 --to 2026-06`) keeps the entries whose [`Span`]s overlap it.
 
 use std::borrow::Cow;
 use std::fmt;
@@ -13,6 +14,10 @@ use std::fmt;
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+mod period;
+
+pub use period::{Period, Span};
 
 /// Month names, January first.
 const MONTHS: [&str; 12] = [
@@ -29,6 +34,9 @@ const MONTHS: [&str; 12] = [
     "November",
     "December",
 ];
+
+/// What joins the two ends of a range: `2018 – 2022`.
+const RANGE: &str = " – ";
 
 /// What every date error says it accepts.
 const ACCEPTED: &str = "use 2026, 2026-03, 2026-03-15, Mar 2026 or Fall 2026";
@@ -188,6 +196,27 @@ impl Date {
         }
     }
 
+    /// The first day the date covers, as (year, month, day): January 1 for a
+    /// year, the 1st for a month. A term counts as the month it sorts by
+    /// (Winter January, Spring March, Summer June, Fall September), so a
+    /// period of whole months holds each term once.
+    #[must_use]
+    pub fn first_day(self) -> (i32, u8, u8) {
+        let (year, month, day) = self.sort_key();
+        (year, month.max(1), day.max(1))
+    }
+
+    /// The last day the date covers, as (year, month, day): December 31 for
+    /// a year, the month's last day for a month or a term.
+    #[must_use]
+    pub fn last_day(self) -> (i32, u8, u8) {
+        match self.sort_key() {
+            (year, 0, _) => (year, 12, 31),
+            (year, month, 0) => (year, month, days_in_month(year, month)),
+            day => day,
+        }
+    }
+
     /// The date as a reader expects it: `March 15, 2026`, `March 2026`, or
     /// the written form for years, named months and terms.
     #[must_use]
@@ -211,7 +240,7 @@ pub fn this_year() -> i32 {
 #[must_use]
 pub fn span_label(start: Date, end: Option<Date>) -> String {
     let end = end.map_or_else(|| "Current".to_owned(), |end| end.to_string());
-    format!("{start} – {end}")
+    format!("{start}{RANGE}{end}")
 }
 
 /// Parses `2026-03` or `2026-03-15`.
@@ -520,6 +549,27 @@ mod tests {
             "2018 – 2022"
         );
         assert_eq!(span_label(Date::Year(2022), None), "2022 – Current");
+    }
+
+    #[test]
+    fn test_first_and_last_day_of_every_form() {
+        let cases = [
+            ("2026", (2026, 1, 1), (2026, 12, 31)),
+            ("2024-02", (2024, 2, 1), (2024, 2, 29)),
+            ("2023-02", (2023, 2, 1), (2023, 2, 28)),
+            ("Feb 2100", (2100, 2, 1), (2100, 2, 28)),
+            ("2026-03-15", (2026, 3, 15), (2026, 3, 15)),
+            ("Sep 2025", (2025, 9, 1), (2025, 9, 30)),
+            ("Winter 2026", (2026, 1, 1), (2026, 1, 31)),
+            ("Spring 2026", (2026, 3, 1), (2026, 3, 31)),
+            ("Summer 2026", (2026, 6, 1), (2026, 6, 30)),
+            ("Fall 2025", (2025, 9, 1), (2025, 9, 30)),
+        ];
+        for (text, first, last) in cases {
+            let date = Date::parse(text).unwrap();
+            assert_eq!(date.first_day(), first, "{text}");
+            assert_eq!(date.last_day(), last, "{text}");
+        }
     }
 
     #[test]

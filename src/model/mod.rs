@@ -22,7 +22,7 @@ use std::collections::HashSet;
 
 use serde::Serialize;
 
-use crate::date::Date;
+use crate::date::{Date, Span};
 use crate::id;
 use crate::problem::Problem;
 
@@ -187,15 +187,22 @@ pub trait Entry: Serialize {
     /// One line describing the entry, for `vitae list`.
     fn summary(&self) -> String;
 
-    /// The date `--since` filters and lists sort on, when the entry has one.
+    /// The date lists sort on and show, when the entry has one; what a
+    /// period keeps is [`Entry::spans`].
     fn date(&self) -> Option<Date> {
         None
     }
 
     /// Whether the entry is still going (a position or role with no end).
-    /// `--since` keeps ongoing entries whatever their start.
     fn ongoing(&self) -> bool {
         false
+    }
+
+    /// What the entry covers, for a [`Period`](crate::date::Period) to keep
+    /// it by: its date by default, a position's or role's time from start to
+    /// end, each term a course was taught; none when it is undated.
+    fn spans(&self) -> Vec<Span> {
+        self.date().map(Span::on).into_iter().collect()
     }
 }
 
@@ -220,7 +227,7 @@ pub struct EntryView {
     pub section: String,
     /// The entry's id.
     pub id: String,
-    /// The date it sorts and filters on.
+    /// The date it sorts on and lists show.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub date: Option<Date>,
     /// Still going: a position or role with no end.
@@ -230,6 +237,9 @@ pub struct EntryView {
     pub summary: String,
     /// Every field, as stored.
     pub entry: serde_json::Value,
+    /// What it covers, for a period to keep it by ([`Entry::spans`]).
+    #[serde(skip)]
+    pub spans: Vec<Span>,
 }
 
 impl EntryView {
@@ -242,6 +252,7 @@ impl EntryView {
             current: entry.ongoing(),
             summary: entry.summary(),
             entry: serde_json::to_value(entry).unwrap_or_default(),
+            spans: entry.spans(),
         }
     }
 }
@@ -398,6 +409,7 @@ mod tests {
         assert_eq!(view.summary, "Title");
         assert_eq!(view.entry["title"], "Title");
         assert_eq!(view.date, None);
+        assert_eq!(view.spans, []);
     }
 
     #[test]

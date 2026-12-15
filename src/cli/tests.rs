@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use super::*;
-use crate::date::this_year;
+use crate::date::{Date, this_year};
 use crate::fetch::recorded::Recorded;
 use crate::model::custom::{Form, Layout};
 use crate::prompt::script::Script;
@@ -100,9 +100,35 @@ fn test_cli_requires_a_command_and_parses_query_alias() {
         panic!("not list")
     };
     assert_eq!(
-        (args.since, args.text.as_deref(), args.json),
-        (Some(2020), Some("x"), true)
+        (args.period.from, args.text.as_deref(), args.json),
+        (Some(Date::Year(2020)), Some("x"), true)
     );
+}
+
+#[test]
+fn test_cli_period_takes_a_year_or_a_range() {
+    let period = |args: &[&str]| {
+        let mut full = vec!["list"];
+        full.extend_from_slice(args);
+        let Command::List(list) = parse(&full).command else {
+            panic!("not list")
+        };
+        list.period
+    };
+    assert_eq!(period(&["--year", "2006"]).year, Some(2006));
+    let range = period(&["--from", "2025-07", "--to", "Fall 2026"]);
+    assert_eq!(range.from, Date::parse("2025-07").ok());
+    assert_eq!(range.to, Date::parse("Fall 2026").ok());
+    for bad in [
+        ["list", "--year", "2006", "--from", "2005"],
+        ["list", "--year", "2006", "--to", "2007"],
+        ["list", "--from", "2005", "--since", "2005"],
+        ["list", "--from", "someday", "--to", "2007"],
+    ] {
+        let mut full = vec!["vitae"];
+        full.extend_from_slice(&bad);
+        assert!(Cli::try_parse_from(full).is_err(), "{bad:?}");
+    }
 }
 
 #[test]
@@ -130,9 +156,37 @@ fn test_cli_section_new_parses_enums_and_rejects_bad_ones() {
 }
 
 #[test]
-fn test_cli_filters_need_a_section() {
-    assert!(Cli::try_parse_from(["vitae", "list", "--since", "2020"]).is_err());
-    assert!(Cli::try_parse_from(["vitae", "list", "--text", "x"]).is_err());
+fn test_list_without_a_section_filters_every_section() {
+    let dir = imported();
+    let (_, out) = vitae(dir.path(), &["list", "--year", "2025"]);
+    let headings: Vec<&str> = out
+        .lines()
+        .filter(|line| line.ends_with(')') && !line.starts_with(' '))
+        .filter(|line| !line.contains("  "))
+        .collect();
+    assert_eq!(
+        headings,
+        ["employment (1)", "publications (1)", "service (2)"],
+        "{out}"
+    );
+    assert!(out.contains("(2021 – Current)"), "{out}");
+    assert!(out.contains("\n\npublications ("), "{out}");
+    let (_, json) = vitae(dir.path(), &["list", "--from", "2025", "--json"]);
+    let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert!(
+        value
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e["section"].is_string())
+    );
+    let (_, text) = vitae(dir.path(), &["list", "--text", "spacing"]);
+    assert!(
+        text.contains("publications (") && text.contains("presentations ("),
+        "{text}"
+    );
+    let err = vitae_err(dir.path(), &["list", "--from", "2026", "--to", "2025"]);
+    assert!(err.contains("starts (2026) after it ends (2025)"), "{err}");
 }
 
 #[test]
