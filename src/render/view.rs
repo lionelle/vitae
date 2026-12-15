@@ -7,7 +7,7 @@ use serde::Serialize;
 use crate::cite::{self, Length};
 use crate::config::Settings;
 use crate::date::{Period, span_label};
-use crate::link::MAILTO;
+use crate::link::{MAILTO, after_scheme, is_web_address};
 use crate::model::custom::{CustomEntry, CustomSection, Form, Layout};
 use crate::model::profile::Degree;
 use crate::model::{Course, Cv, Entry, Link, Private, Project, Publication, Section, Story};
@@ -160,8 +160,8 @@ pub enum Block {
         /// Heading.
         title: String,
         /// Projects: `label` is the role, `details` the description, `url`
-        /// the project's home.
-        items: Vec<Row>,
+        /// the project's home, and `address` that home as the CV prints it.
+        items: Vec<ProjectRow>,
     },
     /// News stories.
     News {
@@ -260,6 +260,20 @@ pub struct Row {
     /// `url` filter decides what it links: TeX and Markdown only a web
     /// address (a site path means nothing in a file), HTML both.
     pub url: Option<String>,
+}
+
+/// A project's row, and its home printed under the title: a link on paper
+/// is invisible, so the address shows as well as linking the title.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct ProjectRow {
+    /// Its title, role (`label`), dates, description (`details`) and `url`,
+    /// at the top level, as every row's.
+    #[serde(flatten)]
+    pub row: Row,
+    /// Its `url` without the scheme or a trailing slash (`github.com/a/q`),
+    /// linked to it; only for a web address (a site path means nothing on
+    /// paper, and the HTML CV links the title there).
+    pub address: Option<Link>,
 }
 
 /// Builds the document for `inputs.form`: its sections from what the
@@ -432,10 +446,7 @@ fn try_place(
 /// The header.
 fn person(inputs: &Inputs<'_>) -> Person {
     let profile = &inputs.cv.profile;
-    let website = profile.website.as_ref().map(|url| Link {
-        label: strip_scheme(url),
-        url: url.clone(),
-    });
+    let website = profile.website.as_deref().map(shown_link);
     let orcid = profile
         .orcid
         .as_ref()
@@ -541,13 +552,20 @@ fn roles(inputs: &Inputs<'_>) -> Vec<String> {
     }
 }
 
-/// `url` without `https://` or `http://`, and without a trailing slash.
+/// `url` without `https://` or `http://` (in any case), and without a
+/// trailing slash.
 fn strip_scheme(url: &str) -> String {
-    let rest = url
-        .strip_prefix("https://")
-        .or_else(|| url.strip_prefix("http://"))
-        .unwrap_or(url);
+    let rest = after_scheme(url).unwrap_or(url);
     rest.trim_end_matches('/').to_owned()
+}
+
+/// `url` linked under its own address, as a CV prints it: no scheme, no
+/// trailing slash.
+fn shown_link(url: &str) -> Link {
+    Link {
+        label: strip_scheme(url),
+        url: url.to_owned(),
+    }
 }
 
 /// The block for `section`, or `None` when this form leaves it out or it
@@ -591,9 +609,8 @@ fn is_empty(block: &Block) -> bool {
         Block::Publications { items, .. } => items.is_empty(),
         Block::Presentations { talks, .. } => talks.is_empty(),
         Block::Advising { items, .. } => items.is_empty(),
-        Block::Grants { items, .. } | Block::Projects { items, .. } | Block::News { items, .. } => {
-            items.is_empty()
-        }
+        Block::Grants { items, .. } | Block::News { items, .. } => items.is_empty(),
+        Block::Projects { items, .. } => items.is_empty(),
         Block::Service { groups, .. } => groups.is_empty(),
         Block::Custom { entries, .. } => entries.is_empty(),
     }
@@ -872,17 +889,32 @@ fn projects(inputs: &Inputs<'_>) -> Option<Block> {
         return None;
     }
     let kept = |project: &&Project| keep(inputs.form, None, current(inputs, project.is_current()));
-    let items = inputs.cv.projects.iter().filter(kept).map(|project| Row {
-        title: project.title.clone(),
-        label: project.role.clone(),
-        when: project.start.map(|start| span_label(start, project.end)),
-        details: project.description.iter().cloned().collect(),
-        url: project.url.clone(),
-    });
+    let items = inputs.cv.projects.iter().filter(kept).map(project_row);
     Some(Block::Projects {
         title: "Projects".to_owned(),
         items: items.collect(),
     })
+}
+
+/// `project` as a CV prints it: its row, and its address when its home is
+/// a web address with something after the scheme (`https:///` has none).
+fn project_row(project: &Project) -> ProjectRow {
+    let address = project
+        .url
+        .as_deref()
+        .filter(|url| is_web_address(url))
+        .map(shown_link)
+        .filter(|address| !address.label.is_empty());
+    ProjectRow {
+        row: Row {
+            title: project.title.clone(),
+            label: project.role.clone(),
+            when: project.start.map(|start| span_label(start, project.end)),
+            details: project.description.iter().cloned().collect(),
+            url: project.url.clone(),
+        },
+        address,
+    }
 }
 
 /// News, when `[cv] show` names it: every story in the long CV, dated ones

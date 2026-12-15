@@ -40,11 +40,18 @@ pub fn is_unsafe_in_url(c: char) -> bool {
 /// then something, with no character [`is_unsafe_in_url`].
 #[must_use]
 pub fn is_web_address(url: &str) -> bool {
-    let lower = url.to_ascii_lowercase();
-    let rest = lower
-        .strip_prefix("https://")
-        .or_else(|| lower.strip_prefix("http://"));
-    rest.is_some_and(|rest| !rest.is_empty()) && is_clean(url)
+    after_scheme(url).is_some_and(|rest| !rest.is_empty()) && is_clean(url)
+}
+
+/// What follows `url`'s `https://` or `http://` (in any case), or `None`
+/// when it starts with neither.
+#[must_use]
+pub fn after_scheme(url: &str) -> Option<&str> {
+    let (scheme, rest) = url.split_once("://")?;
+    let web = ["https", "http"]
+        .iter()
+        .any(|web| scheme.eq_ignore_ascii_case(web));
+    web.then_some(rest)
 }
 
 /// Whether `url` is a path on the website itself: `/`, but not `//` (which
@@ -95,6 +102,16 @@ fn is_clean(url: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_after_scheme_any_case_only_http_and_https() {
+        assert_eq!(after_scheme("https://a.org/x"), Some("a.org/x"));
+        assert_eq!(after_scheme("HtTp://a.org"), Some("a.org"));
+        assert_eq!(after_scheme("https://a://b"), Some("a://b"), "the first");
+        for none in ["ftp://a.org", "a.org", "mailto:a@b.org", "https:/a.org", ""] {
+            assert_eq!(after_scheme(none), None, "{none}");
+        }
+    }
 
     #[test]
     fn test_is_web_address_takes_http_and_https_with_nothing_unsafe() {

@@ -154,6 +154,9 @@
 ((* elif s.kind == "projects" *))
 ((* for p in s.items *))
 ((( dated_entry(p) )))
+((* if p.address *))
+{\small ((( linked(p.address.label, p.address.url) )))\par}\nobreak
+((* endif *))
 ((* for line in p.details *))
 {\small ((( line )))\par}
 ((* endfor *))

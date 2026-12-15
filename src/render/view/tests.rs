@@ -461,6 +461,7 @@ fn test_helpers() {
     assert_eq!(strip_scheme("https://a.com/"), "a.com");
     assert_eq!(strip_scheme("http://a.com/x"), "a.com/x");
     assert_eq!(strip_scheme("a.com"), "a.com");
+    assert_eq!(strip_scheme("HTTPS://a.com/x/"), "a.com/x", "any case");
     assert!(keep(Form::Long, Some(false), false));
     assert!(!keep(Form::Short, Some(false), true));
     assert!(keep(Form::Short, None, true));
@@ -693,12 +694,19 @@ fn test_order_places_shown_news_and_unanchored_sections_follow_it() {
     assert_eq!(names.get(..2), Some(&head[..]));
 }
 
-/// A project row as the tests compare it: title, role, when and url.
-type ProjectRow = (String, Option<String>, Option<String>, Option<String>);
+/// A project row as the tests compare it: title, role, when, url and the
+/// printed address's label.
+type ProjectFields = (
+    String,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+);
 
 /// The project rows of `form`, with projects shown when `show`, for a
 /// current project, a finished one at a site path, and an undated one.
-fn project_rows(form: Form, show: bool) -> Option<Vec<ProjectRow>> {
+fn project_rows(form: Form, show: bool) -> Option<Vec<ProjectFields>> {
     let mut cv = cv();
     cv.projects = serde_norway::from_str(
         "- title: Live\n  description: Does things.\n  url: https://example.org/live/\n  role: lead\n  start: 2021\n\
@@ -715,12 +723,13 @@ fn project_rows(form: Form, show: bool) -> Option<Vec<ProjectRow>> {
         Block::Projects { items, .. } => Some(items.clone()),
         _ => None,
     })?;
-    let row = |r: &Row| {
+    let row = |p: &ProjectRow| {
         (
-            r.title.clone(),
-            r.label.clone(),
-            r.when.clone(),
-            r.url.clone(),
+            p.row.title.clone(),
+            p.row.label.clone(),
+            p.row.when.clone(),
+            p.row.url.clone(),
+            p.address.as_ref().map(|a| a.label.clone()),
         )
     };
     Some(found.iter().map(row).collect())
@@ -734,8 +743,9 @@ fn test_projects_shown_long_all_short_current_resume_none() {
         some("lead"),
         some("2021 – Current"),
         some("https://example.org/live/"),
+        some("example.org/live"),
     );
-    let idea = ("Idea".to_owned(), None, None, None);
+    let idea = ("Idea".to_owned(), None, None, None, None);
     assert_eq!(
         project_rows(Form::Long, true).unwrap(),
         [
@@ -744,7 +754,8 @@ fn test_projects_shown_long_all_short_current_resume_none() {
                 "Done".to_owned(),
                 None,
                 some("2015 – 2018"),
-                some("/projects/done/")
+                some("/projects/done/"),
+                None
             ),
             idea.clone()
         ]
@@ -752,6 +763,40 @@ fn test_projects_shown_long_all_short_current_resume_none() {
     assert_eq!(project_rows(Form::Short, true).unwrap(), [live, idea]);
     assert_eq!(project_rows(Form::Resume, true), None);
     assert_eq!(project_rows(Form::Long, false), None, "left out by default");
+}
+
+#[test]
+fn test_project_row_address_only_for_a_web_address() {
+    let project = |url: Option<&str>| -> Project {
+        let line = url.map_or_default(|url| format!("url: {url}\n"));
+        serde_norway::from_str(&format!("title: Q\n{line}")).unwrap()
+    };
+    let address = project_row(&project(Some("http://example.org/q/"))).address;
+    assert_eq!(
+        address,
+        Some(Link {
+            label: "example.org/q".into(),
+            url: "http://example.org/q/".into()
+        }),
+        "the scheme and the trailing slash go; the link keeps them"
+    );
+    assert_eq!(
+        project_row(&project(Some("/q/"))).address,
+        None,
+        "a site path"
+    );
+    assert_eq!(project_row(&project(None)).address, None);
+    let upper = project_row(&project(Some("HTTPS://Example.org/Q/"))).address;
+    assert_eq!(
+        upper.map(|a| a.label).as_deref(),
+        Some("Example.org/Q"),
+        "a scheme in any case"
+    );
+    assert_eq!(
+        project_row(&project(Some("https:///"))).address,
+        None,
+        "nothing after the scheme"
+    );
 }
 
 #[test]

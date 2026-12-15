@@ -77,6 +77,9 @@
 {% elif s.kind == "projects" %}
 {% for r in s.items %}
 {{ entry({"title": r.title, "url": r.url, "label": r.label, "when": r.when}, strong=true, stacked=true) }}
+{% if r.address %}
+<p class="details">{{ linked(r.address.label, r.address.url) }}</p>
+{% endif %}
 {% for line in r.details %}
 <p class="details">{{ line }}</p>
 {% endfor %}

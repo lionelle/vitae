@@ -105,7 +105,11 @@
 {% endfor %}
 {% elif s.kind == "projects" %}
 {% for r in s.items %}
-{{ entry(r, strong=true) -}}
+{{ entry({"title": r.title, "url": r.url, "label": r.label, "when": r.when, "details": []}, strong=true) -}}
+{% if r.address %}
+    - {{ linked(r.address.label, r.address.url) }}
+{% endif %}
+{{ details(r.details) -}}
 {% endfor %}
 {% elif s.kind == "service" %}
 {% for g in s.groups %}

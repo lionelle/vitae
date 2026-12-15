@@ -318,7 +318,7 @@ pub(crate) fn yes() -> bool {
 }
 
 /// A labelled link: a project's extra links, and the header's website and
-/// ORCID on a CV.
+/// ORCID and a project's address on a CV.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Link {
