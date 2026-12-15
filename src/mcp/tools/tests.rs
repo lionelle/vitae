@@ -218,10 +218,12 @@ fn test_get_entry_finds_one_or_says_none() {
     assert_eq!(err.to_string(), "no entry with id `nope` in presentations");
 }
 
-/// Adds a talk titled `title` through the tool.
+/// Adds a talk by Ada Example titled `title` through the tool.
 fn add_talk(store: &Store, title: &str) -> Result<Value> {
-    let fields =
-        object(json!({"type": "Panel", "title": title, "event": "Summit", "date": "2026-02"}));
+    let fields = object(json!({
+        "type": "Panel", "title": title, "author": "Example, Ada", "eventtitle": "Summit",
+        "date": "2026-02"
+    }));
     let request = AddRequest {
         section: "talk".into(),
         fields,
@@ -233,8 +235,8 @@ fn add_talk(store: &Store, title: &str) -> Result<Value> {
 fn test_add_entry_returns_the_change_and_its_hooks() {
     let (_dir, store) = folder();
     let added = add_talk(&store, "Via MCP").unwrap();
-    assert_eq!(added["changed"]["ids"], json!(["via-mcp-2026"]));
-    assert_eq!(added["hooks"][0]["stdout"], "change via-mcp-2026\n");
+    assert_eq!(added["changed"]["ids"], json!(["example2026via"]));
+    assert_eq!(added["hooks"][0]["stdout"], "change example2026via\n");
     assert_eq!(added["hooks_error"], Value::Null);
 }
 
@@ -242,7 +244,7 @@ fn test_add_entry_returns_the_change_and_its_hooks() {
 fn test_add_entry_refuses_unknown_fields_and_groupless_roles() {
     let (_dir, store) = folder();
     let request = AddRequest {
-        section: "talk".into(),
+        section: "story".into(),
         fields: object(json!({"titel": "x"})),
     };
     assert!(
@@ -281,16 +283,16 @@ fn test_update_entry_sets_pushes_and_removes() {
     add_talk(&store, "Via MCP").unwrap();
     let request = |set: Value, push: Value| UpdateRequest {
         section: "talks".into(),
-        id: "via-mcp-2026".into(),
+        id: "example2026via".into(),
         set: object(set),
         push: object(push),
     };
-    let when = request(
-        json!({"when": "February 2, 2026", "speakers": "A"}),
+    let dates = request(
+        json!({"eventdates": "February 2, 2026", "author": "A"}),
         json!({}),
     );
-    call(&store, |ctx| update_entry(ctx, when)).unwrap();
-    let unset = request(json!({"speakers": null}), json!({}));
+    call(&store, |ctx| update_entry(ctx, dates)).unwrap();
+    let unset = request(json!({"author": null}), json!({}));
     call(&store, |ctx| update_entry(ctx, unset)).unwrap();
     assert!(
         call(&store, |ctx| update_entry(
@@ -299,11 +301,11 @@ fn test_update_entry_sets_pushes_and_removes() {
         ))
         .is_err()
     );
-    let talks = store.load().unwrap().cv.presentations.talks;
-    let talk = talks.iter().find(|t| t.id == "via-mcp-2026").unwrap();
+    let talks = store.load().unwrap().cv.talks;
+    let talk = talks.iter().find(|t| t.key == "example2026via").unwrap();
     assert_eq!(
-        (talk.when.as_deref(), talk.speakers.as_deref()),
-        (Some("February 2, 2026"), None)
+        (talk.event_dates.as_deref(), talk.speakers.len()),
+        (Some("February 2, 2026"), 0)
     );
 }
 
@@ -384,7 +386,8 @@ fn test_hooks_stay_quiet_when_off() {
         http: &Recorded::default(),
         hooks: false,
     };
-    let fields = object(json!({"type": "Panel", "title": "Quiet", "event": "E", "date": 2026}));
+    let fields =
+        object(json!({"type": "Panel", "title": "Quiet", "eventtitle": "E", "date": 2026}));
     let added = add_entry(
         &ctx,
         AddRequest {
@@ -520,7 +523,7 @@ fn test_render_writes_tex_and_keeps_contact_apart() {
 fn test_export_returns_the_snapshot() {
     let (_dir, store) = folder();
     let snapshot = call(&store, |ctx| export(ctx, &ExportRequest::default())).unwrap();
-    assert_eq!(snapshot["schema_version"], 1);
+    assert_eq!(snapshot["schema_version"], 2);
 }
 
 #[test]

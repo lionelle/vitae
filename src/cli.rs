@@ -410,7 +410,7 @@ fn run_end(store: &Store, args: &EndArgs, out: &mut dyn Write) -> Fired {
 }
 
 /// One line saying what a change did, from a verb and a preposition:
-/// `Added data-2025 to presentations.yml`.
+/// `Added data-2025 to news.yml`.
 fn print_changed((verb, place): (&str, &str), changed: &Changed, out: &mut dyn Write) -> Fired {
     let (ids, files) = (changed.ids.join(", "), changed.files.join(", "));
     writeln!(out, "{verb} {ids} {place} {files}")?;

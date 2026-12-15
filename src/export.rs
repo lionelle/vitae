@@ -1,10 +1,10 @@
 //! `vitae export`: a public JSON snapshot of the CV for a website. It holds
 //! everything but `private.yml` (which it never reads) and what is marked
 //! to stay off the website: `site: false` courses, roles, projects and
-//! user-defined sections, publications still to review, and service roles'
-//! notes (unless `[site] service_notes` publishes them). Citations and
-//! talks come preformatted, both as styled spans and as plain text, so the
-//! website formats them the way the CVs do.
+//! user-defined sections, publications and talks still to review, and
+//! service roles' notes (unless `[site] service_notes` publishes them).
+//! Citations and talks come preformatted, both as styled spans and as plain
+//! text, so the website formats them the way the CVs do.
 
 use std::path::Path;
 
@@ -15,11 +15,10 @@ use crate::cite::{self, Length};
 use crate::config::Settings;
 use crate::error::Result;
 use crate::fsutil::write_atomic;
-use crate::model::presentations::Talk;
 use crate::model::teaching::Course;
 use crate::model::{
     Advising, CustomSection, Cv, Grants, Position, Profile, Project, Publication, ServiceGroup,
-    Story,
+    Story, Talk,
 };
 use crate::rich::Rich;
 use crate::store::Store;
@@ -27,7 +26,7 @@ use crate::store::Store;
 /// The version of the export's shape. Raised on any change a reader could
 /// trip over (a field removed, renamed or retyped), and noted in the
 /// changelog.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// What writes an export: `vitae` and its version.
 pub const GENERATOR: &str = concat!("vitae ", env!("CARGO_PKG_VERSION"));
@@ -55,7 +54,8 @@ pub struct Export {
     pub teaching: Vec<Course>,
     /// Publications, newest first, without those still to review.
     pub publications: Vec<Cited<Publication>>,
-    /// Talks, and the note after them.
+    /// Talks, newest first, without those still to review, and the note
+    /// after them (`[cv] talks_note`).
     pub presentations: Talks,
     /// Service, without roles marked `site: false`, and without their notes
     /// unless `[site] service_notes`.
@@ -101,7 +101,7 @@ impl<T> Cited<T> {
 /// The talks and the note the CV prints after them.
 #[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 pub struct Talks {
-    /// The closing note.
+    /// The closing note (`[cv] talks_note`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     /// The talks, newest first.
@@ -121,9 +121,9 @@ pub struct Named {
 
 /// `cv` as a website may show it: without what is marked `site: false`
 /// (courses, service roles, projects, user-defined sections), publications
-/// still to review, and service roles' notes (unless `settings` publishes
-/// them: `[site] service_notes`). The export and every page of a site,
-/// PDFs included, are made from it.
+/// and talks still to review, and service roles' notes (unless `settings`
+/// publishes them: `[site] service_notes`). The export and every page of a
+/// site, PDFs included, are made from it.
 #[must_use]
 pub fn public(cv: &Cv, settings: &Settings) -> Cv {
     let mut public = cv.clone();
@@ -134,6 +134,7 @@ pub fn public(cv: &Cv, settings: &Settings) -> Cv {
     public
         .publications
         .retain(|publication| !publication.review);
+    public.talks.retain(|talk| !talk.review);
     public
 }
 
@@ -148,7 +149,7 @@ pub fn export(cv: &Cv, settings: &Settings) -> Export {
         employment,
         teaching,
         publications: _,
-        presentations: _,
+        talks: _,
         service,
         advising,
         grants,
@@ -163,7 +164,7 @@ pub fn export(cv: &Cv, settings: &Settings) -> Export {
         employment: employment.clone(),
         teaching: teaching.clone(),
         publications: self::publications(cv, settings),
-        presentations: talks(cv),
+        presentations: talks(cv, settings),
         service: service.clone(),
         advising: advising.clone(),
         grants: grants.clone(),
@@ -173,13 +174,15 @@ pub fn export(cv: &Cv, settings: &Settings) -> Export {
     }
 }
 
-/// The talks, each with its citation, and the note after them.
-fn talks(cv: &Cv) -> Talks {
-    let talks = cv.presentations.talks.iter();
+/// The talks not still to review, newest first, each with its citation,
+/// and the note after them (`[cv] talks_note`).
+fn talks(cv: &Cv, settings: &Settings) -> Talks {
+    let self_names = &settings.cv.self_names;
+    let talks = cv.reviewed_talks().into_iter();
     Talks {
-        note: cv.presentations.note.clone(),
+        note: settings.cv.talks_note.clone(),
         talks: talks
-            .map(|t| Cited::new(t.clone(), cite::talk(t)))
+            .map(|t| Cited::new(t.clone(), cite::talk(t, self_names)))
             .collect(),
     }
 }

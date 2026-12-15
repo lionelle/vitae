@@ -3,8 +3,8 @@
 use std::fmt;
 
 use super::{
-    Cv, Entry, EntryView, advising, custom, employment, grants, news, presentations, profile,
-    projects, service, teaching,
+    Cv, Entry, EntryView, advising, bib, custom, employment, grants, news, profile, projects,
+    service, teaching,
 };
 use crate::error::{Error, Result};
 
@@ -19,9 +19,10 @@ pub enum Section {
     Employment,
     /// `teaching.yml`.
     Teaching,
-    /// `publications.bib`.
+    /// `publications.bib`, without its talks.
     Publications,
-    /// Talks in `presentations.yml`.
+    /// Talks: the entries in `publications.bib` whose `keywords` include
+    /// `talk`.
     Presentations,
     /// Roles in `service.yml`.
     Service,
@@ -140,8 +141,7 @@ impl Section {
             Self::Education | Self::Certifications => profile::FILE,
             Self::Employment => employment::FILE,
             Self::Teaching => teaching::FILE,
-            Self::Publications => super::bib::FILE,
-            Self::Presentations => presentations::FILE,
+            Self::Publications | Self::Presentations => bib::FILE,
             Self::Service => service::FILE,
             Self::Advising => advising::FILE,
             Self::Grants => grants::FILE,
@@ -150,6 +150,20 @@ impl Section {
             Self::Custom(name) => return custom::file(name),
         };
         file.to_owned()
+    }
+
+    /// Whether the section's entries are in `publications.bib` (papers and
+    /// talks), edited as BibTeX rather than YAML.
+    #[must_use]
+    pub fn is_bib(&self) -> bool {
+        matches!(self, Self::Publications | Self::Presentations)
+    }
+
+    /// Whether the section is the talks: the `.bib` entries whose
+    /// `keywords` include `talk`.
+    #[must_use]
+    pub fn is_talks(&self) -> bool {
+        matches!(self, Self::Presentations)
     }
 
     /// The built-in sections, in CV order.
@@ -203,7 +217,7 @@ impl Cv {
             Section::Employment => views(name, &self.employment),
             Section::Teaching => views(name, &self.teaching),
             Section::Publications => views(name, &self.publications),
-            Section::Presentations => views(name, &self.presentations.talks),
+            Section::Presentations => views(name, &self.talks),
             Section::Service => views(name, service::roles(&self.service)),
             Section::Advising => views(name, &self.advising.committees),
             Section::Grants => views(name, &self.grants.items),
@@ -328,6 +342,16 @@ mod tests {
     }
 
     #[test]
+    fn test_is_bib_only_for_papers_and_talks() {
+        let cv = cv_with_skills();
+        let bib: Vec<Section> = Section::all(&cv)
+            .into_iter()
+            .filter(Section::is_bib)
+            .collect();
+        assert_eq!(bib, [Section::Publications, Section::Presentations]);
+    }
+
+    #[test]
     fn test_file_of_every_section() {
         let cv = cv_with_skills();
         let files: Vec<String> = Section::all(&cv).iter().map(Section::file).collect();
@@ -339,7 +363,7 @@ mod tests {
                 "employment.yml",
                 "teaching.yml",
                 "publications.bib",
-                "presentations.yml",
+                "publications.bib",
                 "advising.yml",
                 "grants.yml",
                 "service.yml",

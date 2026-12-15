@@ -118,19 +118,138 @@ fn read(store: &Store, file: &str) -> String {
 #[test]
 fn test_add_writes_only_the_sections_file() {
     let (_dir, store) = folder();
-    let talk = serde_json::json!({"type": "Panel", "title": "On Data", "event": "Expo", "date": "2025-04"});
+    let fields = serde_json::json!({"title": "On Data", "url": "/news/", "source": "Gazette", "date": "2025-04"});
+    let changed = add(&store, "story", object(fields)).unwrap();
+    assert_eq!(
+        changed,
+        Changed {
+            section: "news".into(),
+            ids: vec!["data-2025".into()],
+            files: vec!["news.yml".into()],
+        }
+    );
+    assert!(read(&store, "news.yml").contains("id: data-2025"));
+    assert!(!read(&store, "employment.yml").contains("id:"));
+    assert_eq!(store.load().unwrap().cv.news.len(), 1);
+}
+
+#[test]
+fn test_add_talk_appends_an_unpublished_entry_to_the_bib() {
+    let (_dir, store) = folder();
+    let talk = serde_json::json!({"type": "Panelist", "title": "On Data", "eventtitle": "Expo", "date": "2025-04-02"});
     let changed = add(&store, "talk", object(talk)).unwrap();
     assert_eq!(
         changed,
         Changed {
             section: "presentations".into(),
-            ids: vec!["data-2025".into()],
-            files: vec!["presentations.yml".into()],
+            ids: vec!["panelist2025data".into()],
+            files: vec!["publications.bib".into()],
         }
     );
-    assert!(read(&store, "presentations.yml").contains("id: data-2025"));
-    assert!(!read(&store, "employment.yml").contains("id:"));
-    assert_eq!(store.load().unwrap().cv.presentations.talks.len(), 1);
+    let text = read(&store, "publications.bib");
+    assert!(
+        text.starts_with("@unpublished{panelist2025data,\n  keywords "),
+        "{text}"
+    );
+    assert!(
+        text.contains(" = {talk},") && text.contains(" = {2025-04-02},"),
+        "{text}"
+    );
+    let cv = store.load().unwrap().cv;
+    assert_eq!((cv.talks.len(), cv.publications.len()), (1, 0));
+}
+
+#[test]
+fn test_add_refuses_a_talk_kind_and_entries_in_the_wrong_section() {
+    let (_dir, store) = folder();
+    let refused = |section: &str, fields: serde_json::Value| {
+        add(&store, section, object(fields))
+            .unwrap_err()
+            .to_string()
+    };
+    let kind =
+        serde_json::json!({"kind": "journal", "title": "T", "eventtitle": "E", "date": 2025});
+    assert_eq!(
+        refused("talk", kind),
+        "presentations: a talk has no `kind`; its `type` says what it was"
+    );
+    let untalked =
+        serde_json::json!({"keywords": "panel", "title": "T", "eventtitle": "E", "date": 2025});
+    assert_eq!(
+        refused("talk", untalked),
+        "presentations: the new entry: a talk's `keywords` must include `talk`"
+    );
+    let paper =
+        serde_json::json!({"keywords": "Talk", "title": "T", "author": "A B", "date": 2025});
+    assert_eq!(
+        refused("paper", paper),
+        "publications: the new entry: its `keywords` include `talk`, which makes it a talk"
+    );
+}
+
+/// A folder with one paper (`example2024data`, in `Proc`) and one talk
+/// (`example2025talks`).
+fn paper_and_talk() -> (tempfile::TempDir, Store) {
+    let (dir, store) = folder();
+    let paper = serde_json::json!({"kind": "conference", "title": "On Data", "author": "Ada Example", "booktitle": "Proc", "date": 2024});
+    add(&store, "paper", object(paper)).unwrap();
+    let talk = serde_json::json!({"title": "On Talks", "author": "Ada Example", "eventtitle": "Expo", "date": 2025});
+    add(&store, "talk", object(talk)).unwrap();
+    (dir, store)
+}
+
+/// Setting `field` to `value`.
+fn set(field: &str, value: &str) -> [Op; 1] {
+    [Op::Set(field.into(), serde_json::json!(value))]
+}
+
+#[test]
+fn test_update_needs_the_key_in_the_named_section() {
+    let (_dir, store) = paper_and_talk();
+    let wrong = update(&store, "talks", "example2024data", &set("note", "x"));
+    assert_eq!(
+        wrong.unwrap_err().to_string(),
+        "no entry with id `example2024data` in presentations"
+    );
+    let wrong = update(&store, "papers", "example2025talks", &set("note", "x"));
+    assert!(matches!(wrong, Err(Error::NotFound { .. })));
+    let changed = update(&store, "talks", "example2025talks", &set("venue", "Town"));
+    assert_eq!(changed.unwrap().section, "presentations");
+    let kind = update(&store, "talks", "example2025talks", &set("kind", "journal"));
+    assert!(
+        kind.unwrap_err()
+            .to_string()
+            .contains("a talk has no `kind`")
+    );
+}
+
+#[test]
+fn test_update_of_keywords_moves_a_talk_to_the_papers() {
+    let (_dir, store) = paper_and_talk();
+    let unset = [Op::Unset("keywords".into())];
+    let moved = update(&store, "talks", "example2025talks", &unset);
+    assert_eq!(moved.unwrap().section, "publications");
+    let cv = store.load().unwrap().cv;
+    assert_eq!((cv.talks.len(), cv.publications.len()), (0, 2));
+}
+
+#[test]
+fn test_update_of_keywords_moves_a_paper_to_the_talks() {
+    let (_dir, store) = paper_and_talk();
+    let moved = update(
+        &store,
+        "papers",
+        "example2024data",
+        &set("keywords", "talk"),
+    );
+    assert_eq!(moved.unwrap().section, "presentations");
+    let cv = store.load().unwrap().cv;
+    let keys: Vec<&str> = cv.talks.iter().map(|t| t.key.as_str()).collect();
+    assert_eq!(keys, ["example2024data", "example2025talks"]);
+    assert_eq!(
+        (cv.talks[0].event.as_str(), cv.publications.len()),
+        ("Proc", 0)
+    );
 }
 
 #[test]
@@ -202,6 +321,11 @@ fn test_end_refuses_sections_without_end() {
     assert_eq!(
         err.to_string(),
         "education: entries have no end date to set"
+    );
+    let err = end(&store, "talks", "x", Some(Date::Year(2020))).unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "presentations: entries have no end date to set"
     );
 }
 
@@ -309,24 +433,36 @@ fn test_add_bibtex_refuses_a_doi_added_twice_in_one_change() {
     let err = add_bibtex(&store, entries).unwrap_err().to_string();
     assert!(err.contains("10.1/x is already there"), "{err}");
     assert!(!store.path("publications.bib").exists());
-    let yaml = change(&store, "talks", Edit::AddBibtex(vec![])).unwrap_err();
-    assert_eq!(
-        yaml.to_string(),
-        "a bug in vitae: presentations: BibTeX is for papers"
-    );
+}
+
+#[test]
+fn test_change_add_bibtex_is_for_papers_only() {
+    let (_dir, store) = folder();
+    for (section, name) in [("news", "news"), ("talks", "presentations")] {
+        let err = change(&store, section, Edit::AddBibtex(vec![])).unwrap_err();
+        let expected = format!("a bug in vitae: {name}: BibTeX is for papers");
+        assert_eq!(err.to_string(), expected);
+    }
 }
 
 #[test]
 fn test_update_refuses_an_id_already_taken() {
     let (_dir, store) = folder();
-    let talk = |title: &str| {
-        object(serde_json::json!({"type": "Panel", "title": title, "event": "E", "date": 2020}))
+    let item = |title: &str| {
+        object(serde_json::json!({"title": title, "url": "/news/", "source": "S", "date": 2020}))
     };
-    add(&store, "talks", talk("First")).unwrap();
-    add(&store, "talks", talk("Second")).unwrap();
+    add(&store, "news", item("First")).unwrap();
+    add(&store, "news", item("Second")).unwrap();
     let rename = [Op::Set("id".into(), serde_json::json!("first-2020"))];
-    let err = update(&store, "talks", "second-2020", &rename).unwrap_err();
+    let err = update(&store, "news", "second-2020", &rename).unwrap_err();
     assert!(err.to_string().contains("first-2020"), "{err}");
+    let talk = serde_json::json!({"title": "T", "eventtitle": "E", "date": 2020});
+    add(&store, "talks", object(talk)).unwrap();
+    let paper = serde_json::json!({"title": "P", "author": "A B", "date": 2020});
+    add(&store, "papers", object(paper)).unwrap();
+    let rename = [Op::Set("key".into(), serde_json::json!("B2020p"))];
+    let err = update(&store, "talks", "presentation2020t", &rename).unwrap_err();
+    assert!(err.to_string().contains("more than one entry"), "{err}");
 }
 
 /// A `.bib` with two hand-written entries sharing a DOI, and a third.

@@ -90,7 +90,7 @@ impl Server {
 
     /// `describe_section`.
     #[tool(
-        description = "The fields an entry in a section has (its JSON Schema): which are required and what each means. Also for `semester` and the publications.",
+        description = "The fields an entry in a section has (its JSON Schema): which are required and what each means. Also for `semester`, the publications and the talks.",
         annotations(read_only_hint = true)
     )]
     async fn describe_section(
@@ -258,12 +258,14 @@ impl Server {
 )]
 #[tool_handler(
     name = "vitae",
-    instructions = "vitae keeps one person's CV as data: YAML files per section and \
-publications in a BibTeX file. Sections have entries with stable ids; list_sections shows \
+    instructions = "vitae keeps one person's CV as data: YAML files per section, and \
+publications and talks in one BibTeX file (a talk is an entry whose keywords include \
+`talk`). Sections have entries with stable ids; list_sections shows \
 them, describe_section gives an entry's fields, and query/get_entry read entries. add_entry, \
 update_entry and end_entry change entries; every change is validated like `vitae check` \
 before anything is written, and fires the folder's hooks (their output comes back in the \
-result). Publications take BibTeX field names plus `kind`, `date` and `key`. \
+result). Publications and talks take BibTeX field names plus `date` and `key`, and a \
+publication `kind` (a talk's kind is its `type`: Keynote, Panelist). \
 add_paper_from_doi adds a paper by DOI; pubs_import lists (dry_run) or imports the \
 author's new works from OpenAlex, marked `cvreview` and kept off the CVs and the export: once \
 the user has checked one, clear it with update_entry (section publications, set \

@@ -39,6 +39,18 @@ fn test_candidates_match_by_doi_and_title() {
 }
 
 #[test]
+fn test_candidates_ignore_talks_with_a_work_title() {
+    let (_dir, store) = folder();
+    let talk = "@unpublished{talk, keywords={talk}, title={Testing Things at Scale}, \
+                eventtitle={Expo}, year={2024}}\n";
+    let bib = std::fs::read_to_string(store.path("publications.bib")).unwrap();
+    std::fs::write(store.path("publications.bib"), format!("{bib}{talk}")).unwrap();
+    let candidates = candidates(&store, &Recorded::example_author(), None, None).unwrap();
+    let new = new_works(candidates);
+    assert!(titles(&new).contains(&"Testing Things at Scale"), "{new:?}");
+}
+
+#[test]
 fn test_candidates_need_an_author_id() {
     let (_dir, store) = folder();
     std::fs::write(store.path("profile.yml"), "name: Ada Example\n").unwrap();

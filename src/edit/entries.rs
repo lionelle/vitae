@@ -58,7 +58,6 @@ fn dispatch<V: Visit>(
         Section::Certifications => visit.visit(&mut cv.profile.certifications),
         Section::Employment => visit.visit(&mut cv.employment),
         Section::Teaching => visit.visit(&mut cv.teaching),
-        Section::Presentations => visit.visit(&mut cv.presentations.talks),
         Section::Advising => visit.visit(&mut cv.advising.committees),
         Section::Grants => visit.visit(&mut cv.grants.items),
         Section::Projects => visit.visit(&mut cv.projects),
@@ -72,8 +71,10 @@ fn dispatch<V: Visit>(
             (None, Target::Any) => visit.visit(&mut Vec::<CustomEntry>::new()),
             (None, _) => return Err(not_found(section, name)),
         },
-        Section::Publications => {
-            return Err(Error::Internal("publications are not YAML".into()));
+        Section::Publications | Section::Presentations => {
+            return Err(Error::Internal(format!(
+                "{section}: kept in the .bib, not YAML"
+            )));
         }
     };
     done.map_err(|message| Error::Usage(format!("{section}: {message}")))
@@ -186,7 +187,7 @@ impl Visit for Schema {
 ///
 /// # Errors
 ///
-/// [`Error::Internal`] for publications, which are not YAML (callers
+/// [`Error::Internal`] for publications and talks, which are not YAML (callers
 /// handle them first).
 pub fn schema(section: &Section) -> Result<Value> {
     dispatch(&mut Cv::default(), section, Target::Any, Schema)
@@ -195,7 +196,7 @@ pub fn schema(section: &Section) -> Result<Value> {
 /// The JSON Schema of a new entry in `section` (a name, alias or singular,
 /// or `semester`): its fields, which are required and what each means. A
 /// semester adds the course it is of, and a service role its group;
-/// publications take the BibTeX fields vitae reads.
+/// publications and talks take the BibTeX fields vitae reads.
 ///
 /// # Errors
 ///
@@ -206,7 +207,7 @@ pub fn add_schema(cv: &Cv, section: &str) -> Result<Value> {
         return Ok(with_field(offering, COURSE, "The course's id."));
     }
     match Section::parse(section, cv)? {
-        Section::Publications => Ok(papers::schema()),
+        section if section.is_bib() => Ok(papers::schema(&section)),
         Section::Service => {
             let help = "Where the role is held (an existing group, or a new one).";
             Ok(with_field(schema(&Section::Service)?, GROUP, help))
@@ -330,7 +331,7 @@ fn move_role(groups: &mut Vec<ServiceGroup>, id: &str, name: &str) -> Result<Str
 ///
 /// # Errors
 ///
-/// [`Error::Internal`] for publications, which are not YAML (callers
+/// [`Error::Internal`] for publications and talks, which are not YAML (callers
 /// handle them first).
 pub fn field_names(section: &Section) -> Result<Vec<String>> {
     Ok(fields::property_names(&schema(section)?))

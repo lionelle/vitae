@@ -12,7 +12,10 @@ fn test_from_website_reads_every_section_with_ids() {
     assert_eq!(cv.profile.education[0].id, "phd-2019");
     assert_eq!(cv.employment[0].id, "associate-teaching-professor-2021");
     assert_eq!(cv.teaching[1].site, Some(false));
-    assert_eq!(cv.presentations.talks.len(), 2);
+    assert_eq!(
+        imported.talks_note.as_deref(),
+        Some("I also present to faculty committees a few times a year.")
+    );
     let roles = cv.views(&Section::Service);
     assert_eq!(roles.len(), 3);
     assert!(roles.iter().all(|r| !r.id.is_empty()));
@@ -50,6 +53,72 @@ fn test_from_website_publications_survive_as_bibtex() {
     );
     assert!(parsed.publications[3].review);
     assert_eq!(parsed.publications[2].kind, PubKind::Abstract);
+}
+
+#[test]
+fn test_from_website_talks_become_talk_entries() {
+    let imported = from_website(&website()).unwrap();
+    let parsed = bib::parse(&imported.bib);
+    assert_eq!(parsed.problems, []);
+    let talks: Vec<(&str, &str, &[String])> = parsed
+        .talks
+        .iter()
+        .map(|t| (t.key.as_str(), t.kind.as_str(), t.speakers.as_slice()))
+        .collect();
+    assert_eq!(
+        talks,
+        [
+            (
+                "example2026spacing",
+                "Invited Presentation",
+                &["Ada Example".to_owned()][..]
+            ),
+            ("panelist2024bridge", "Panelist", &[][..]),
+        ]
+    );
+    let panel = &parsed.talks[1];
+    assert_eq!(panel.event_dates.as_deref(), Some("November 7-9, 2024"));
+    assert_eq!(panel.date, Date::parse("2024-11").unwrap());
+    assert!(
+        imported
+            .bib
+            .contains("@unpublished{panelist2024bridge,\n  keywords   = {talk},")
+    );
+}
+
+#[test]
+fn test_from_website_talk_keys_avoid_the_papers() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = Store::new(dir.path());
+    std::fs::write(source.path("profile.yml"), "name: Ada Example\n").unwrap();
+    let paper = "- {title: Spacing, authors: [Ada Example], year: 2026, date: 2026-01, type: conference, venue: V}\n";
+    std::fs::write(source.path(PUBLICATIONS_YAML), paper).unwrap();
+    let talk = "talks:\n- {type: Talk, speakers: 'Example, Ada', title: Spacing, event: E, date: 2026-08}\n";
+    std::fs::write(source.path(RETIRED_TALKS), talk).unwrap();
+    let parsed = bib::parse(&from_website(dir.path()).unwrap().bib);
+    assert_eq!(parsed.publications[0].key, "example2026spacing");
+    assert_eq!(parsed.talks[0].key, "example2026spacing-2");
+}
+
+#[test]
+fn test_from_website_talks_that_would_lose_a_field_fail() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = Store::new(dir.path());
+    std::fs::write(source.path("profile.yml"), "name: Ada Example\n").unwrap();
+    let term = "talks:\n- {type: Talk, title: Termly, event: E, date: Fall 2024}\n";
+    std::fs::write(source.path(RETIRED_TALKS), term).unwrap();
+    let err = from_website(dir.path()).unwrap_err().to_string();
+    assert!(err.contains("`Termly`: lost: date"), "{err}");
+    let braced =
+        "talks:\n- {type: Talk, speakers: '{Barnes and Noble}', title: T, event: E, date: 2024}\n";
+    std::fs::write(source.path(RETIRED_TALKS), braced).unwrap();
+    let parsed = bib::parse(&from_website(dir.path()).unwrap().bib);
+    // Braces are text in YAML, not BibTeX grouping, so the name splits;
+    // what matters is that the import does not report it lost.
+    assert_eq!(parsed.talks[0].speakers.len(), 2);
+    std::fs::write(source.path(RETIRED_TALKS), "talks: [{titel: x}]\n").unwrap();
+    let err = from_website(dir.path()).unwrap_err().to_string();
+    assert!(err.contains("unknown field `titel`"), "{err}");
 }
 
 #[test]
@@ -149,11 +218,15 @@ fn test_when_rejects_bad_or_disagreeing_dates() {
 fn test_to_bib_reports_bad_dates_and_misplaced_book() {
     let mut bad_date = legacy("conference");
     bad_date.date = "2020-5".into();
-    let err = to_bib(&[bad_date]).unwrap_err().to_string();
+    let err = to_bib(&[bad_date], &mut HashSet::new())
+        .unwrap_err()
+        .to_string();
     assert!(err.contains("`T`: `2020-5` is not a date"), "{err}");
     let mut book = legacy("conference");
     book.book = Some("B".into());
-    let err = to_bib(&[book]).unwrap_err().to_string();
+    let err = to_bib(&[book], &mut HashSet::new())
+        .unwrap_err()
+        .to_string();
     assert!(err.contains("`book` is only for chapters"), "{err}");
 }
 
@@ -161,8 +234,8 @@ fn test_to_bib_reports_bad_dates_and_misplaced_book() {
 fn test_to_bib_named_month_and_bookless_chapter_survive() {
     let mut named = legacy("conference");
     named.date = "May 2020".into();
-    assert!(to_bib(&[named]).is_ok());
-    assert!(to_bib(&[legacy("chapter")]).is_ok());
+    assert!(to_bib(&[named], &mut HashSet::new()).is_ok());
+    assert!(to_bib(&[legacy("chapter")], &mut HashSet::new()).is_ok());
 }
 
 #[test]

@@ -371,6 +371,16 @@ fn test_unclaimed_yaml_files_are_warnings() {
 }
 
 #[test]
+fn test_a_retired_talks_file_says_where_talks_went() {
+    let (_dir, store) = folder();
+    put(&store, RETIRED_TALKS, "talks: []\n");
+    let text = problems(&store);
+    let expected = "warning: presentations.yml: is ignored: talks are in publications.bib now, \
+                    with `keywords = {talk}`";
+    assert!(text.contains(&expected.to_owned()), "{text:?}");
+}
+
+#[test]
 fn test_write_text_keeps_permissions_and_follows_symlinks() {
     use std::os::unix::fs::PermissionsExt;
     let (dir, store) = folder();
@@ -434,7 +444,7 @@ fn test_save_file_writes_one_file_and_refuses_others() {
         employment::FILE,
         "- title: Engineer\n  org: Acme\n  start: 2020\n",
     );
-    put(&store, presentations::FILE, "# a comment kept\ntalks: []\n");
+    put(&store, news::FILE, "# a comment kept\n[]\n");
     let loaded = store.load().unwrap();
     let lock = store.lock().unwrap();
     assert!(
@@ -442,8 +452,8 @@ fn test_save_file_writes_one_file_and_refuses_others() {
             .save_file(&lock, &loaded.cv, employment::FILE)
             .unwrap()
     );
-    let talks = fs::read_to_string(store.path(presentations::FILE)).unwrap();
-    assert_eq!(talks, "# a comment kept\ntalks: []\n");
+    let news = fs::read_to_string(store.path(news::FILE)).unwrap();
+    assert_eq!(news, "# a comment kept\n[]\n");
     let err = store.save_file(&lock, &loaded.cv, "notes.yml").unwrap_err();
     assert_eq!(err.to_string(), "`notes.yml` is not a CV file");
 }

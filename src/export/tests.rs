@@ -161,7 +161,7 @@ fn test_to_json_flattens_entries_and_names_sections() {
     let loaded = sample();
     let json: serde_json::Value =
         serde_json::from_str(&to_json(&export(&loaded.cv, &loaded.settings)).unwrap()).unwrap();
-    assert_eq!(json["schema_version"], 1);
+    assert_eq!(json["schema_version"], 2);
     let paper = &json["publications"][0];
     assert!(
         paper["key"].is_string() && paper["citation"].is_array(),
@@ -170,6 +170,32 @@ fn test_to_json_flattens_entries_and_names_sections() {
     assert!(json["sections"][0]["name"].is_string());
     assert!(json["sections"][0]["entries"].is_array());
     assert!(json["employment"][0].get("site_role").is_some());
+    let talks = &json["presentations"];
+    assert_eq!(
+        talks["note"],
+        "I also give two or three departmental talks a year on teaching practice."
+    );
+    let keynote = &talks["talks"][0];
+    assert_eq!(
+        (&keynote["key"], &keynote["type"], &keynote["speakers"]),
+        (
+            &serde_json::json!("okafor2025keynote"),
+            &serde_json::json!("Keynote"),
+            &serde_json::json!(["Maya Okafor"])
+        )
+    );
+    let papers = json["publications"].as_array().unwrap();
+    assert!(papers.iter().all(|p| p.get("event").is_none()));
+}
+
+#[test]
+fn test_public_and_export_leave_out_talks_to_review() {
+    let mut loaded = sample();
+    let count = loaded.cv.talks.len();
+    loaded.cv.talks[0].review = true;
+    assert_eq!(public(&loaded.cv, &loaded.settings).talks.len(), count - 1);
+    let export = export(&loaded.cv, &loaded.settings);
+    assert_eq!(export.presentations.talks.len(), count - 1);
 }
 
 /// Checks `value` against `schema` (resolving `$ref` in `root`) for what

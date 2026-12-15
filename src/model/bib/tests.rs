@@ -292,12 +292,12 @@ fn test_publication_entry_methods() {
 fn test_check_warns_on_review_and_errors_on_duplicate_keys() {
     let mut pubs = parse_clean(SAMPLE);
     let mut found = Vec::new();
-    check(&pubs, &mut found);
+    check(&pubs, &[], &mut found);
     assert_eq!(found.len(), 1);
     assert!(!found[0].is_error());
     pubs[1].key = pubs[0].key.clone();
     let mut found = Vec::new();
-    check(&pubs, &mut found);
+    check(&pubs, &[], &mut found);
     assert!(found.iter().any(Problem::is_error));
 }
 
@@ -386,14 +386,14 @@ fn test_check_refuses_keys_that_differ_only_in_case() {
                @misc{cd2020, title={V}, author={A B}, year={2020}}\n";
     let publications = parse_clean(src);
     let mut found = Vec::new();
-    check(&publications, &mut found);
+    check(&publications, &[], &mut found);
     let repeated: Vec<_> = found
         .iter()
         .filter(|p| p.is_error() && p.field.as_deref() == Some("key"))
         .map(|p| p.id.as_deref().unwrap_or_default())
         .collect();
     assert_eq!(repeated, ["Ab2020", "ab2020"]);
-    assert!(keys(&publications).contains("ab2020"));
+    assert!(keys(&publications, &[]).contains("ab2020"));
 }
 
 #[test]

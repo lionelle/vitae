@@ -9,6 +9,10 @@
 //! Fields beyond standard BibLaTeX: `award`, `venueshort`, `eventdates`,
 //! `openalex`, and the CV controls `cvvenue` (venue as the CV shows it),
 //! `cvtype` (`abstract`, `workshop`, …), `cvshort` and `cvreview`.
+//!
+//! An entry whose `keywords` include `talk` is a talk ([`Talk`]), not a
+//! publication: the file holds both, as BibLaTeX's
+//! `\printbibliography[keyword=talk]` and `[notkeyword=talk]` split it.
 
 use std::collections::HashSet;
 use std::hash::BuildHasher;
@@ -26,8 +30,10 @@ use crate::problem::{Checker, Problem};
 pub const FILE: &str = "publications.bib";
 
 pub mod entry;
+pub mod talk;
 
 pub use entry::{BibEntry, escape};
+pub use talk::Talk;
 
 /// The fields vitae adds to BibLaTeX's own.
 pub mod field {
@@ -47,7 +53,21 @@ pub mod field {
     pub const OPENALEX: &str = "openalex";
     /// The DOI (a standard field, named here because vitae matches on it).
     pub const DOI: &str = "doi";
+    /// BibLaTeX's keywords; `talk` among them makes the entry a talk.
+    pub const KEYWORDS: &str = "keywords";
+    /// What kind of work (BibLaTeX's `type`): a talk's kind (`Panelist`).
+    pub const TYPE: &str = "type";
+    /// The event a talk was given at (BibLaTeX's `eventtitle`).
+    pub const EVENTTITLE: &str = "eventtitle";
+    /// When the event was held, as written (`July 1--3, 2026`).
+    pub const EVENTDATES: &str = "eventdates";
+    /// Where the event was held (BibLaTeX's `venue`).
+    pub const VENUE: &str = "venue";
 }
+
+/// The fields a place is read from, in order (BibLaTeX's `venue`, then the
+/// older `location` and `address`).
+const PLACE_FIELDS: [&str; 3] = [field::VENUE, "location", "address"];
 
 /// Name suffixes a citation key skips (`Jr.`).
 const NAME_SUFFIXES: [&str; 5] = ["ii", "iii", "iv", "jr", "sr"];
@@ -218,12 +238,14 @@ pub struct Publication {
     pub openalex: Option<String>,
 }
 
-/// The result of reading a `.bib` file: the publications that read cleanly,
-/// and a problem for each that did not.
+/// The result of reading a `.bib` file: the publications and talks that
+/// read cleanly, and a problem for each entry that did not.
 #[derive(Debug, Default)]
 pub struct Parsed {
     /// Publications, in file order.
     pub publications: Vec<Publication>,
+    /// Talks (entries whose `keywords` include `talk`), in file order.
+    pub talks: Vec<Talk>,
     /// What went wrong, by entry.
     pub problems: Vec<Problem>,
 }
@@ -246,12 +268,26 @@ pub fn parse(src: &str) -> Parsed {
         let Some(resolved) = bib.get(key) else {
             continue;
         };
-        let mut check = Checker::new(FILE, &mut parsed.problems);
-        if let Some(publication) = read_entry(resolved, entry.v.kind.v, &mut check) {
-            parsed.publications.push(publication);
-        }
+        read_into(&mut parsed, resolved, entry.v.kind.v);
     }
     parsed
+}
+
+/// Reads one resolved entry of type `kind` into `parsed`: a talk when its
+/// `keywords` say so, else a publication.
+fn read_into(parsed: &mut Parsed, entry: &biblatex::Entry, kind: &str) {
+    let fields = Fields {
+        entry,
+        key: entry.key.as_str(),
+    };
+    let mut check = Checker::new(FILE, &mut parsed.problems);
+    if fields.is_talk() {
+        parsed.talks.extend(talk::read(&fields, &mut check));
+    } else {
+        parsed
+            .publications
+            .extend(read_entry(&fields, kind, &mut check));
+    }
 }
 
 /// Records what in the file could change what BibTeX reads, beyond what
@@ -344,11 +380,11 @@ fn line_of(src: &str, offset: usize) -> usize {
     before.matches('\n').count() + 1
 }
 
-/// Reads one resolved entry, recording problems in `check`. `None` when the
-/// entry lacks something every publication needs.
-fn read_entry(entry: &biblatex::Entry, kind: &str, check: &mut Checker<'_>) -> Option<Publication> {
-    let key = entry.key.as_str();
-    let fields = Fields { entry, key };
+/// Reads one resolved entry of type `kind` as a publication, recording
+/// problems in `check`. `None` when the entry lacks something every
+/// publication needs.
+fn read_entry(fields: &Fields<'_>, kind: &str, check: &mut Checker<'_>) -> Option<Publication> {
+    let key = fields.key;
     let kind = fields.kind(kind, check);
     let title = fields.text("title");
     let authors = fields.authors();
@@ -385,6 +421,17 @@ impl Fields<'_> {
     /// The first of `names` that is present.
     fn first(&self, names: &[&str]) -> Option<String> {
         names.iter().find_map(|name| self.text(name))
+    }
+
+    /// Where the event was held.
+    fn place(&self) -> Option<String> {
+        self.first(&PLACE_FIELDS)
+    }
+
+    /// Whether the entry is a talk: its `keywords` include `talk`.
+    fn is_talk(&self) -> bool {
+        self.text(field::KEYWORDS)
+            .is_some_and(|keywords| talk::is_talk(&keywords))
     }
 
     /// The kind: `cvtype` if set, else implied by the entry type.
@@ -479,8 +526,8 @@ impl Fields<'_> {
             pages: self.text("pages"),
             page_count: self.page_count(check),
             publisher: self.text("publisher"),
-            location: self.first(&["venue", "location", "address"]),
-            event_dates: self.text("eventdates"),
+            location: self.place(),
+            event_dates: self.text(field::EVENTDATES),
             doi: self.text(field::DOI).map(|doi| bare_doi(&doi)),
             url: self.text("url"),
             award: self.text(field::AWARD),
@@ -579,33 +626,54 @@ impl Entry for Publication {
     }
 }
 
-/// The citation keys of `publications`, in lowercase: BibTeX ignores case,
-/// so a new key must differ from these in more than case.
+/// The citation keys of `publications` and `talks`, in lowercase: they
+/// share one file, and BibTeX ignores case, so a new key must differ from
+/// these in more than case.
 #[must_use]
-pub fn keys(publications: &[Publication]) -> HashSet<String> {
-    publications
-        .iter()
-        .map(|p| p.key.to_ascii_lowercase())
+pub fn keys(publications: &[Publication], talks: &[Talk]) -> HashSet<String> {
+    entries(publications, talks)
+        .map(|(key, _)| key.to_ascii_lowercase())
         .collect()
 }
 
+/// Every entry's key, and whether it is still to review: the publications,
+/// then the talks.
+fn entries<'a>(
+    publications: &'a [Publication],
+    talks: &'a [Talk],
+) -> impl Iterator<Item = (&'a str, bool)> {
+    let papers = publications.iter().map(|p| (p.key.as_str(), p.review));
+    papers.chain(talks.iter().map(|t| (t.key.as_str(), t.review)))
+}
+
 /// Records repeated citation keys (errors), repeated DOIs and entries
-/// still to review (warnings) in `found`. (Other problems are found while
-/// parsing.)
-pub fn check(publications: &[Publication], found: &mut Vec<Problem>) {
+/// still to review (warnings) in `found`, across publications and talks.
+/// (Other problems are found while parsing.)
+pub fn check(publications: &[Publication], talks: &[Talk], found: &mut Vec<Problem>) {
     let mut check = Checker::new(FILE, found);
+    let keys: Vec<&str> = entries(publications, talks).map(|(key, _)| key).collect();
+    check_keys(&keys, &mut check);
+    check_dois(publications, &mut check);
+    for (key, _) in entries(publications, talks).filter(|(_, review)| *review) {
+        check.warning(key, "imported and not yet reviewed (remove `cvreview`)");
+    }
+}
+
+/// Records an error for each of `keys` that another repeats.
+fn check_keys(keys: &[&str], check: &mut Checker<'_>) {
     // BibTeX ignores a key's case: `Ab2020` repeats `ab2020`, and it then
     // skips the rest of that entry, reading what follows as BibTeX.
-    let lower: Vec<String> = publications
-        .iter()
-        .map(|p| p.key.to_ascii_lowercase())
-        .collect();
-    for (publication, key) in publications.iter().zip(&lower) {
-        if lower.iter().filter(|other| *other == key).count() > 1 {
+    let lower: Vec<String> = keys.iter().map(|key| key.to_ascii_lowercase()).collect();
+    for (key, lowered) in keys.iter().zip(&lower) {
+        if lower.iter().filter(|other| *other == lowered).count() > 1 {
             let message = "is used by more than one entry (BibTeX ignores case)";
-            check.error(&publication.key, "key", message);
+            check.error(key, "key", message);
         }
     }
+}
+
+/// Records a warning for each publication whose DOI an earlier one has.
+fn check_dois(publications: &[Publication], check: &mut Checker<'_>) {
     let mut seen: Vec<(String, &str)> = Vec::new();
     for publication in publications {
         let Some(doi) = publication.doi.as_deref().map(doi_key) else {
@@ -617,12 +685,6 @@ pub fn check(publications: &[Publication], found: &mut Vec<Problem>) {
             }
             None => seen.push((doi, &publication.key)),
         }
-    }
-    for publication in publications.iter().filter(|p| p.review) {
-        check.warning(
-            &publication.key,
-            "imported and not yet reviewed (remove `cvreview`)",
-        );
     }
 }
 

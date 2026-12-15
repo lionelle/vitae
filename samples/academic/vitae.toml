@@ -7,6 +7,8 @@
 # so the long CV lists every project and story, and the short CV the
 # current projects and the recent stories.
 show = ["projects", "news"]
+# The line after the talks in the long CV and on the website.
+talks_note = "I also give two or three departmental talks a year on teaching practice."
 
 [site]
 # The sample's website: `vitae --data samples/academic site build`.

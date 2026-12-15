@@ -7,11 +7,12 @@ use crate::model::custom::CustomSection;
 /// The year the fixture's "recent" is measured from.
 const YEAR: i32 = 2026;
 
-/// The made-up fixture CV, publications included.
+/// The made-up fixture CV, publications and talks included.
 fn cv() -> Cv {
     let imported = crate::import::from_website(&crate::testing::website()).unwrap();
     let mut cv = imported.cv;
-    cv.publications = bib::parse(&imported.bib).publications;
+    let parsed = bib::parse(&imported.bib);
+    (cv.publications, cv.talks) = (parsed.publications, parsed.talks);
     cv
 }
 
@@ -1005,4 +1006,51 @@ fn test_document_a_named_user_defined_section_shows_in_any_form() {
         &Settings::default().style.resolve(),
     ));
     assert!(!kinds(&usual).contains(&"MEMBERSHIPS".to_owned()));
+}
+
+/// The talks the `form` document shows, as plain text, and its note.
+fn talks_of(doc: &Document) -> (Vec<String>, Option<String>) {
+    match block(doc, "presentations") {
+        Block::Presentations { talks, note, .. } => {
+            (talks.iter().map(Rich::to_plain).collect(), note.clone())
+        }
+        other => panic!("not talks: {other:?}"),
+    }
+}
+
+#[test]
+fn test_presentations_newest_first_with_the_note_in_the_long_cv_only() {
+    let mut cv = cv();
+    cv.talks.reverse();
+    let mut settings = Settings::default();
+    settings.cv.talks_note = Some("I also give seminars.".into());
+    settings.cv.self_names = vec!["Ada Example".into()];
+    let (talks, note) = talks_of(&doc_with(&cv, &settings, Form::Long, None));
+    assert_eq!(note.as_deref(), Some("I also give seminars."));
+    assert_eq!(
+        talks,
+        [
+            "Invited Presentation: Ada Example, “Spacing in Practice”, Example Teaching Summit, Springfield. August 3, 2026",
+            "Panelist: “Bridge Programs”, Example Consortium. November 7-9, 2024",
+        ]
+    );
+    let (_, note) = talks_of(&doc_with(&cv, &settings, Form::Short, None));
+    assert_eq!(note, None);
+    let year = Period::year(2026);
+    let (_, note) = talks_of(&doc_in(&cv, &settings, Form::Long, year, &[]));
+    assert_eq!(note, None);
+}
+
+#[test]
+fn test_presentations_leave_out_unreviewed_and_honour_cvshort() {
+    let mut cv = cv();
+    cv.talks[0].review = true;
+    let (talks, _) = talks_of(&doc(&cv, Form::Long));
+    assert_eq!(talks.len(), 1);
+    cv.talks[0].review = false;
+    let (talks, _) = talks_of(&doc(&cv, Form::Short));
+    assert_eq!(talks.len(), 2);
+    cv.talks[1].short = Some(false);
+    let (talks, _) = talks_of(&doc(&cv, Form::Short));
+    assert_eq!(talks.len(), 1);
 }

@@ -124,13 +124,14 @@ fn test_mcp_lists_its_tools() {
 fn test_mcp_change_keeps_a_noisy_hook_off_stdout() {
     let dir = folder();
     let mut server = ready(dir.path(), &[]);
-    let fields = json!({"type": "Panel", "title": "Over MCP", "event": "Expo", "date": "2026-04"});
+    let fields =
+        json!({"type": "Panel", "title": "Over MCP", "eventtitle": "Expo", "date": "2026-04"});
     let params = json!({"name": "add_entry", "arguments": {"section": "talk", "fields": fields}});
     let response = server.call(2, "tools/call", &params);
     let result = &response["result"]["structuredContent"];
     assert_eq!(
         result["changed"]["ids"],
-        json!(["over-mcp-2026"]),
+        json!(["panel2026over"]),
         "{response}"
     );
     assert_eq!(result["hooks"][0]["stdout"], "NOISY-STDOUT\n");
@@ -194,7 +195,7 @@ fn test_mcp_render_returns_markdown_s_text() {
 fn test_mcp_no_hooks_flag_runs_none_and_unknown_arguments_fail() {
     let dir = folder();
     let mut server = ready(dir.path(), &["--no-hooks"]);
-    let fields = json!({"type": "Panel", "title": "Quiet", "event": "Expo", "date": 2026});
+    let fields = json!({"type": "Panel", "title": "Quiet", "eventtitle": "Expo", "date": 2026});
     let added = object(
         &mut server,
         2,

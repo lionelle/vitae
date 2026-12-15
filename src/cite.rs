@@ -4,8 +4,7 @@
 //! rules: the names `self_names` lists in bold, awards first, the short
 //! CV's venue-only form.
 
-use crate::model::bib::{DOI_URL, PubKind, Publication};
-use crate::model::presentations::Talk;
+use crate::model::bib::{DOI_URL, PubKind, Publication, Talk};
 use crate::rich::Rich;
 
 /// How much of a citation to give.
@@ -202,21 +201,23 @@ fn trimmed(mut rich: Rich) -> Rich {
     rich
 }
 
-/// A talk: "**Kind:** speakers, “Title”, event. When"
+/// A talk: "**Kind:** speakers, “Title”, event, place. When", with any
+/// of `self_names` among the speakers in bold, as in an author list. When
+/// is the event's dates as written, else the talk's date.
 #[must_use]
-pub fn talk(talk: &Talk) -> Rich {
+pub fn talk(talk: &Talk, self_names: &[String]) -> Rich {
     let mut rich = Rich::default();
     rich.strong(&format!("{}:", talk.kind)).plain(" ");
-    if let Some(speakers) = &talk.speakers {
-        rich.plain(&format!("{speakers}, "));
+    if !talk.speakers.is_empty() {
+        rich.append(&authors(&talk.speakers, self_names));
+        rich.plain(", ");
     }
-    let title = if talk.quoted {
-        format!("“{}”", talk.title)
-    } else {
-        talk.title.clone()
-    };
-    let when = talk.when.clone().unwrap_or_else(|| talk.date.pretty());
-    rich.plain(&format!("{title}, {}. {when}", talk.event));
+    let place = talk.location.as_ref().map_or_default(|p| format!(", {p}"));
+    let when = talk
+        .event_dates
+        .clone()
+        .unwrap_or_else(|| talk.date.pretty());
+    rich.plain(&format!("“{}”, {}{place}. {when}", talk.title, talk.event));
     rich
 }
 

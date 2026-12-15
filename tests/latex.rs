@@ -581,9 +581,10 @@ fn test_page_breaks_leave_no_heading_line_or_bullet_alone() {
     );
 }
 
-/// The `.bib` text vitae writes for new papers: doi.org's BibTeX, tidied,
-/// then an entry built from a service's record with TeX's special
-/// characters in it, after the academic sample's hand-written entries.
+/// The `.bib` text vitae writes for new papers and talks: doi.org's
+/// BibTeX, tidied, then an entry built from a service's record and a talk,
+/// both with TeX's special characters in them, after the academic sample's
+/// hand-written papers and talks.
 fn written_bib() -> String {
     use std::collections::HashSet;
     use vitae::edit::fields::Fields;
@@ -604,7 +605,15 @@ fn written_bib() -> String {
     work.openalex = Some("W1".into());
     let fields = serde_json::from_value::<Fields>(serde_json::json!({"cvreview": "true"})).unwrap();
     let built = work.to_entry("new").to_bibtex();
-    vitae::edit::papers::add_bibtex(&text, &built, &fields, &taken)
+    let (text, _) = vitae::edit::papers::add_bibtex(&text, &built, &fields, &taken).unwrap();
+    let talk = serde_json::from_value::<Fields>(serde_json::json!({
+        "type": "Keynote & Panel", "title": "On 100% {Braces} #2", "author": "Šimić, Zoë",
+        "eventtitle": "R&D_Summit $5", "venue": "Zürich", "date": "2025-10-17",
+        "eventdates": "October 17–18, 2025"
+    }))
+    .unwrap();
+    let talks = &vitae::model::Section::Presentations;
+    vitae::edit::papers::add(&text, talks, &talk, &taken)
         .unwrap()
         .0
 }

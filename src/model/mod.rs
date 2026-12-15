@@ -1,4 +1,5 @@
-//! The typed CV: one module per section file, plus [`bib`] for publications.
+//! The typed CV: one module per section file, plus [`bib`] for
+//! publications and talks.
 //!
 //! Every struct that maps a YAML file rejects unknown fields, so a typo is a
 //! `vitae check` error instead of a line that silently drops off the CV. Doc
@@ -10,7 +11,6 @@ pub mod custom;
 pub mod employment;
 pub mod grants;
 pub mod news;
-pub mod presentations;
 pub mod private;
 pub mod profile;
 pub mod projects;
@@ -27,12 +27,11 @@ use crate::id;
 use crate::problem::Problem;
 
 pub use advising::Advising;
-pub use bib::Publication;
+pub use bib::{Publication, Talk};
 pub use custom::CustomSection;
 pub use employment::Position;
 pub use grants::Grants;
 pub use news::Story;
-pub use presentations::Presentations;
 pub use private::Private;
 pub use profile::Profile;
 pub use projects::Project;
@@ -50,10 +49,11 @@ pub struct Cv {
     pub employment: Vec<Position>,
     /// `teaching.yml`.
     pub teaching: Vec<Course>,
-    /// `publications.bib`, in file order.
+    /// `publications.bib`, in file order, without its talks.
     pub publications: Vec<Publication>,
-    /// `presentations.yml`.
-    pub presentations: Presentations,
+    /// The talks in `publications.bib` (entries whose `keywords` include
+    /// `talk`), in file order.
+    pub talks: Vec<Talk>,
     /// `service.yml`.
     pub service: Vec<ServiceGroup>,
     /// `advising.yml`.
@@ -79,9 +79,14 @@ impl Cv {
     /// order among those of one date), as the CVs and the export list them.
     #[must_use]
     pub fn reviewed_publications(&self) -> Vec<&Publication> {
-        let mut kept: Vec<&Publication> = self.publications.iter().filter(|p| !p.review).collect();
-        kept.sort_by_key(|p| std::cmp::Reverse(p.date.sort_key()));
-        kept
+        newest_first(self.publications.iter().filter(|p| !p.review))
+    }
+
+    /// The talks that are not still to review, newest first (file order
+    /// among those of one date), as the CVs and the export list them.
+    #[must_use]
+    pub fn reviewed_talks(&self) -> Vec<&Talk> {
+        newest_first(self.talks.iter().filter(|t| !t.review))
     }
 
     /// Records everything wrong across the CV in `found`.
@@ -92,7 +97,7 @@ impl Cv {
             employment,
             teaching,
             publications,
-            presentations,
+            talks,
             service,
             advising,
             grants,
@@ -103,8 +108,7 @@ impl Cv {
         profile.check(found);
         employment::check(employment, found);
         teaching::check(teaching, found);
-        bib::check(publications, found);
-        presentations.check(found);
+        bib::check(publications, talks, found);
         service::check(service, found);
         advising.check(found);
         grants.check(found);
@@ -140,7 +144,8 @@ impl Cv {
     }
 
     /// Gives every entry without an id one, and returns how many were
-    /// assigned. Publications always have one: their citation key.
+    /// assigned. Publications and talks always have one: their citation
+    /// key.
     pub fn assign_ids(&mut self) -> usize {
         // Every field, so a new section left without ids does not compile.
         let Self {
@@ -148,7 +153,7 @@ impl Cv {
             employment,
             teaching,
             publications: _,
-            presentations,
+            talks: _,
             service,
             advising,
             grants,
@@ -160,7 +165,6 @@ impl Cv {
             + assign_ids(&mut profile.certifications)
             + assign_ids(employment)
             + assign_ids(teaching)
-            + assign_ids(&mut presentations.talks)
             + assign_ids(service::roles_mut(service))
             + assign_ids(&mut advising.committees)
             + assign_ids(&mut grants.items)
@@ -275,6 +279,14 @@ pub fn assign_ids<'a, E: Entry + 'a>(entries: impl IntoIterator<Item = &'a mut E
         assigned += 1;
     }
     assigned
+}
+
+/// `entries`, newest first by [`Entry::date`] (undated last; the order
+/// given among those of one date).
+fn newest_first<'a, E: Entry>(entries: impl Iterator<Item = &'a E>) -> Vec<&'a E> {
+    let mut kept: Vec<&E> = entries.collect();
+    kept.sort_by_key(|e| std::cmp::Reverse(e.date().map(Date::sort_key)));
+    kept
 }
 
 /// The date a span sorts on: its end, or its start while it is ongoing.

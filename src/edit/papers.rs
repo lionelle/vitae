@@ -1,10 +1,11 @@
-//! Adding and changing publications. They are `.bib` entries, edited as
-//! text: a new one is appended, and a changed one replaces only its own
-//! text. Fields go by their BibTeX names (`title`, `booktitle`, `award`,
-//! `venueshort`, `cvshort`, `cvreview`), plus three that vitae reads itself:
-//! `kind` (which sets the entry type and `cvtype`), `date` (written as
-//! `year`/`month`), and `key` or `id` (the citation key; setting it on an
-//! entry renames the entry).
+//! Adding and changing publications and talks. They are `.bib` entries,
+//! edited as text: a new one is appended, and a changed one replaces only
+//! its own text. Fields go by their BibTeX names (`title`, `booktitle`,
+//! `award`, `venueshort`, `eventtitle`, `cvshort`, `cvreview`), plus three
+//! that vitae reads itself: a paper's `kind` (which sets the entry type and
+//! `cvtype`), `date` (written as `date` with a day, else `year`/`month`),
+//! and `key` or `id` (the citation key; setting it on an entry renames the
+//! entry). A new talk is `@unpublished` with `keywords = {talk}`.
 
 use std::collections::HashSet;
 use std::hash::BuildHasher;
@@ -16,9 +17,10 @@ use super::fields::{Fields, Op};
 use super::not_found;
 use crate::date::Date;
 use crate::error::{Error, Result};
-use crate::model::Section;
+use crate::id;
 use crate::model::bib::entry::{self, BibEntry, NEW_KEY};
-use crate::model::bib::{self, PubKind, field};
+use crate::model::bib::{self, PubKind, field, talk};
+use crate::model::{Entry, Section};
 
 /// The field giving a publication's kind (`conference`, `journal`, …).
 pub const KIND: &str = "kind";
@@ -59,6 +61,30 @@ const fn paper(name: &'static str, help: &'static str, required: bool, asked: bo
     }
 }
 
+/// The citation key, which papers and talks both have.
+const KEY_FIELD: PaperField = paper(
+    KEY,
+    "The citation key; set on an entry, it renames it.",
+    false,
+    false,
+);
+
+/// The short-CV override, which papers and talks both have.
+const CVSHORT_FIELD: PaperField = paper(
+    field::CVSHORT,
+    "true or false: force it into or out of the short CV.",
+    false,
+    false,
+);
+
+/// The mark of an entry not yet checked, which papers and talks both have.
+const CVREVIEW_FIELD: PaperField = paper(
+    field::CVREVIEW,
+    "true while imported or not yet checked; remove it (null) once checked.",
+    false,
+    false,
+);
+
 /// The fields vitae reads on a publication, besides its kind, in the order
 /// `vitae add` asks for them. Any other BibTeX field is kept as it is.
 pub const FIELDS: [PaperField; 14] = [
@@ -86,45 +112,84 @@ pub const FIELDS: [PaperField; 14] = [
     paper("pages", "The page range.", false, true),
     paper(field::DOI, "The DOI.", false, true),
     paper(field::AWARD, "An award (Best Paper).", false, true),
-    paper(
-        KEY,
-        "The citation key; set on an entry, it renames it.",
-        false,
-        false,
-    ),
-    paper(
-        field::CVSHORT,
-        "true or false: force it into or out of the short CV.",
-        false,
-        false,
-    ),
+    KEY_FIELD,
+    CVSHORT_FIELD,
     paper(
         field::CVVENUE,
         "The venue as the CV shows it, when not the book or journal.",
         false,
         false,
     ),
-    paper(
-        field::CVREVIEW,
-        "true while imported and not yet checked; remove it (null) once checked.",
-        false,
-        false,
-    ),
+    CVREVIEW_FIELD,
     paper(field::OPENALEX, "The OpenAlex work id.", false, false),
 ];
 
-/// The fields a publication is written with, as a JSON Schema: its kind and
-/// [`FIELDS`].
+/// The fields vitae reads on a talk, in the order `vitae add talk` asks
+/// for them. Any other BibTeX field is kept as it is.
+pub const TALK_FIELDS: [PaperField; 10] = [
+    paper(
+        field::TYPE,
+        "What kind (Invited Talk, Panelist, Opening Keynote); Presentation when left out.",
+        false,
+        true,
+    ),
+    paper("title", "The title.", true, true),
+    paper(
+        "author",
+        "The speakers: `Family, Given and Family, Given`, or a list; none for a panel.",
+        false,
+        true,
+    ),
+    paper(
+        field::EVENTTITLE,
+        "The event: a conference, seminar or course.",
+        true,
+        true,
+    ),
+    paper(field::VENUE, "Where it was held.", false, true),
+    paper(
+        DATE,
+        "When it was given (2026, 2026-03, 2026-03-15).",
+        true,
+        true,
+    ),
+    paper(
+        field::EVENTDATES,
+        "How the date reads, when it should read differently (November 7-9, 2024).",
+        false,
+        true,
+    ),
+    KEY_FIELD,
+    CVSHORT_FIELD,
+    CVREVIEW_FIELD,
+];
+
+/// The fields vitae reads on an entry of `section`: [`TALK_FIELDS`] for
+/// talks, else [`FIELDS`].
 #[must_use]
-pub fn schema() -> Value {
+pub fn fields_of(section: &Section) -> &'static [PaperField] {
+    if section.is_talks() {
+        &TALK_FIELDS
+    } else {
+        &FIELDS
+    }
+}
+
+/// The fields an entry of `section` is written with, as a JSON Schema: a
+/// publication's kind and [`FIELDS`], or a talk's [`TALK_FIELDS`].
+#[must_use]
+pub fn schema(section: &Section) -> Value {
     let text = |help: &str| serde_json::json!({"type": "string", "description": help});
     let mut properties = serde_json::Map::new();
-    let kinds = format!("The kind: {}.", PubKind::names());
-    properties.insert(KIND.into(), text(&kinds));
-    for field in FIELDS {
+    if !section.is_talks() {
+        let kinds = format!("The kind: {}.", PubKind::names());
+        properties.insert(KIND.into(), text(&kinds));
+    }
+    let fields = fields_of(section);
+    for field in fields {
         properties.insert(field.name.into(), text(field.help));
     }
-    let required: Vec<&str> = FIELDS
+    let required: Vec<&str> = fields
         .iter()
         .filter(|f| f.required)
         .map(|f| f.name)
@@ -137,20 +202,33 @@ pub fn schema() -> Value {
     })
 }
 
-/// Adds a publication built from `fields` to the `.bib` text `src`, with a
-/// key from the key scheme (avoiding `taken`) unless `fields` gives one.
-/// Returns the new text and the key.
+/// Adds an entry of `section` (a publication, or a talk) built from
+/// `fields` to the `.bib` text `src`, with a key from the key scheme
+/// (avoiding `taken`) unless `fields` gives one. A talk starts as
+/// `@unpublished` with `keywords = {talk}`, a publication as `@misc` (its
+/// `kind` sets the type). Returns the new text and the key.
 ///
 /// # Errors
 ///
-/// [`Error::Usage`] when a value is not text or the entry does not read
-/// back as a publication (no title, author or date).
+/// [`Error::Usage`] when a value is not text, a date is a term (BibTeX has
+/// no form for one), a talk is given a `kind`, or the entry does not read
+/// back as one of `section`: a paper without a title, author or date, a
+/// talk without a title, `eventtitle` or date, or `keywords` that put it in
+/// the other section.
 pub fn add<S: BuildHasher + Clone>(
     src: &str,
+    section: &Section,
     fields: &Fields,
     taken: &HashSet<String, S>,
 ) -> Result<(String, String)> {
-    complete(src, BibEntry::new("misc", NEW_KEY), fields, taken)
+    let entry = if section.is_talks() {
+        let mut entry = BibEntry::new(talk::ENTRY_TYPE, NEW_KEY);
+        entry.push(field::KEYWORDS, talk::KEYWORD);
+        entry
+    } else {
+        BibEntry::new("misc", NEW_KEY)
+    };
+    complete(src, section, entry, fields, taken)
 }
 
 /// Adds the first entry of `bibtex` (fetched from doi.org, say), tidied,
@@ -166,14 +244,16 @@ pub fn add_bibtex<S: BuildHasher + Clone>(
     fields: &Fields,
     taken: &HashSet<String, S>,
 ) -> Result<(String, String)> {
+    let papers = &Section::Publications;
     let raw = RawBibliography::parse(bibtex)
-        .map_err(|err| usage(format!("the BibTeX does not parse: {}", err.kind)))?;
+        .map_err(|err| usage(papers, format!("the BibTeX does not parse: {}", err.kind)))?;
     let first = raw.entries.first();
-    let first = first.ok_or_else(|| usage("the BibTeX has no entry"))?;
+    let first = first.ok_or_else(|| usage(papers, "the BibTeX has no entry"))?;
     let plain = bib::plain_entry(bibtex, &first.v);
-    let mut entry = plain.map_err(|err| usage(format!("the BibTeX does not resolve: {err}")))?;
+    let resolved = |err| usage(papers, format!("the BibTeX does not resolve: {err}"));
+    let mut entry = plain.map_err(resolved)?;
     tidy(&mut entry);
-    complete(src, entry, fields, taken)
+    complete(src, papers, entry, fields, taken)
 }
 
 /// Adds each of `entries` (BibTeX, and fields to set on it) as
@@ -200,29 +280,32 @@ pub fn add_all<S: BuildHasher + Clone>(
     Ok((text, keys))
 }
 
-/// Sets `fields` on `entry`, gives it a key, and appends it to `src`.
+/// Sets `fields` on `entry`, an entry of `section`, checks that it reads
+/// back as one, gives it a key, and appends it to `src`.
 fn complete<S: BuildHasher + Clone>(
     src: &str,
+    section: &Section,
     mut entry: BibEntry,
     fields: &Fields,
     taken: &HashSet<String, S>,
 ) -> Result<(String, String)> {
     if let Some(kind) = fields.get(KIND) {
-        set_kind(&mut entry, &text_of(KIND, kind)?)?;
+        set_kind(&mut entry, section, &text_of(section, KIND, kind)?)?;
     }
     let plain = fields
         .iter()
         .filter(|(n, _)| ![KIND, KEY, ID].contains(&n.as_str()));
     for (name, value) in plain {
-        set(&mut entry, name, &text_of(name, value)?)?;
+        set(&mut entry, section, name, &text_of(section, name, value)?)?;
     }
-    // Before the key scheme reads the entry back, so a value that would
-    // end it early is refused as that, not as text that does not parse.
-    let refused = |err: String| usage(format!("the new entry: {err}"));
+    // Before the entry is read back, so a value that would end it early
+    // is refused as that, not as text that does not parse.
+    let refused = |err: String| usage(section, format!("the new entry: {err}"));
     entry.check().map_err(refused)?;
+    let base = read_back(&entry, section)?;
     entry.key = match fields.get(KEY).or_else(|| fields.get(ID)) {
-        Some(key) => text_of(KEY, key)?,
-        None => key_for(&entry, taken)?,
+        Some(key) => text_of(section, KEY, key)?,
+        None => id::unique(&base, &mut taken.clone()),
     };
     entry.check().map_err(refused)?;
     Ok((entry::append(src, &entry.to_bibtex()), entry.key))
@@ -253,59 +336,90 @@ fn month_number(raw: &str) -> Option<u8> {
     }
 }
 
-/// A key for `entry` from the key scheme: first author, year, first title
-/// word.
-fn key_for<S: BuildHasher + Clone>(entry: &BibEntry, taken: &HashSet<String, S>) -> Result<String> {
-    let parsed = bib::parse(&entry.to_bibtex());
-    let Some(publication) = parsed.publications.first() else {
+/// Reads `entry` back as an entry of `section`, and returns the key the key
+/// scheme gives it before clashes: first author (a talk with no speaker:
+/// its kind), year, first title word.
+///
+/// # Errors
+///
+/// [`Error::Usage`] naming what is missing, or saying the entry reads as a
+/// talk when it is not one, or the other way round.
+fn read_back(entry: &BibEntry, section: &Section) -> Result<String> {
+    let which = entry
+        .get(field::DOI)
+        .map_or_default(|doi| format!(" ({doi})"));
+    let refused = |problems: String| usage(section, format!("the new entry{which}: {problems}"));
+    let wanted = section.is_talks();
+    let bibtex = entry.to_bibtex();
+    if talk::is_talk_entry(&bibtex) != wanted {
+        let (keywords, keyword) = (field::KEYWORDS, talk::KEYWORD);
+        return Err(refused(if wanted {
+            format!("a talk's `{keywords}` must include `{keyword}`")
+        } else {
+            format!("its `{keywords}` include `{keyword}`, which makes it a talk")
+        }));
+    }
+    let parsed = bib::parse(&bibtex);
+    let base = if wanted {
+        parsed.talks.first().map(Entry::id_base)
+    } else {
+        parsed.publications.first().map(Entry::id_base)
+    };
+    base.ok_or_else(|| {
         let problems = parsed.problems.iter().map(|p| match &p.field {
             Some(field) => format!("`{field}` {}", p.message),
             None => p.message.clone(),
         });
-        let which = entry
-            .get(field::DOI)
-            .map_or_default(|doi| format!(" ({doi})"));
-        let problems = problems.collect::<Vec<_>>().join("; ");
-        return Err(usage(format!("the new entry{which}: {problems}")));
-    };
-    let (authors, year, title) = (
-        &publication.authors,
-        publication.date.year(),
-        &publication.title,
-    );
-    Ok(bib::new_key(authors, year, title, &mut taken.clone()))
+        refused(problems.collect::<Vec<_>>().join("; "))
+    })
 }
 
-/// Applies `ops` to the publication `key` in the `.bib` text `src`. Returns
+/// Applies `ops` to the entry `key` in the `.bib` text `src`, whichever
+/// section holds it: `section` names the entry in errors and says whether
+/// it may take a `kind`, and the caller checks the entry is in it. Returns
 /// the new text and the entry's key, which `ops` may change.
 ///
 /// # Errors
 ///
 /// [`Error::NotFound`] when there is no such entry, [`Error::Usage`] for a
-/// push, a removed key or a value that is not text, and [`Error::Format`]
-/// when `src` cannot be parsed.
-pub fn update(src: &str, key: &str, ops: &[Op]) -> Result<(String, String)> {
+/// push, a removed key, a value that is not text, a term as a date or a
+/// talk's `kind`, and [`Error::Format`] when `src` cannot be parsed.
+pub fn update(src: &str, section: &Section, key: &str, ops: &[Op]) -> Result<(String, String)> {
     let located = entry::locate(src, key);
     let located = located.map_err(|err| Error::format(bib::FILE, err))?;
-    let located = located.ok_or_else(|| not_found(&Section::Publications, key))?;
+    let located = located.ok_or_else(|| not_found(section, key))?;
     let mut entry = located.entry;
     for op in ops {
-        match op {
-            Op::Set(name, Value::Null) | Op::Unset(name) if is_key_field(name) => {
-                return Err(usage(format!("`{key}`: the key cannot be removed")));
-            }
-            Op::Set(name, Value::Null) | Op::Unset(name) => unset(&mut entry, name),
-            Op::Set(name, value) if is_key_field(name) => entry.key = text_of(name, value)?,
-            Op::Set(name, value) if name == KIND => set_kind(&mut entry, &text_of(name, value)?)?,
-            Op::Set(name, value) => set(&mut entry, name, &text_of(name, value)?)?,
-            Op::Push(name, _) => return Err(usage(format!("`{name}` is not a list"))),
-        }
+        apply(&mut entry, section, key, op)?;
     }
     entry
         .check()
-        .map_err(|err| usage(format!("`{key}`: {err}")))?;
+        .map_err(|err| usage(section, format!("`{key}`: {err}")))?;
     let text = entry::splice(src, located.range, &entry.to_bibtex());
     Ok((text, entry.key))
+}
+
+/// Applies one change to `entry`, the entry `key` of `section`.
+fn apply(entry: &mut BibEntry, section: &Section, key: &str, op: &Op) -> Result<()> {
+    match op {
+        Op::Set(name, Value::Null) | Op::Unset(name) if is_key_field(name) => Err(usage(
+            section,
+            format!("`{key}`: the key cannot be removed"),
+        )),
+        Op::Set(name, Value::Null) | Op::Unset(name) => {
+            unset(entry, name);
+            Ok(())
+        }
+        Op::Set(name, value) if is_key_field(name) => {
+            entry.key = text_of(section, name, value)?;
+            Ok(())
+        }
+        Op::Set(name, value) if name == KIND => {
+            set_kind(entry, section, &text_of(section, name, value)?)
+        }
+        Op::Set(name, value) => set(entry, section, name, &text_of(section, name, value)?),
+        Op::Push(name, _) => Err(usage(section, format!("`{name}` is not a list"))),
+    }
 }
 
 /// Whether `name` is the citation key's field ([`KEY`] or [`ID`]).
@@ -313,10 +427,18 @@ fn is_key_field(name: &str) -> bool {
     name == KEY || name == ID
 }
 
-/// Sets the field `name` to plain `text`; `date` replaces any date fields.
-fn set(entry: &mut BibEntry, name: &str, text: &str) -> Result<()> {
+/// Sets the field `name` of an entry of `section` to plain `text`; `date`
+/// replaces any date fields, and refuses a term, which BibTeX could only
+/// keep the year of.
+fn set(entry: &mut BibEntry, section: &Section, name: &str, text: &str) -> Result<()> {
     if name.eq_ignore_ascii_case("date") {
-        let date = Date::parse(text).map_err(usage)?;
+        let date = Date::parse(text).map_err(|err| usage(section, err))?;
+        if matches!(date, Date::Term { .. }) {
+            let message = format!(
+                "`{DATE}`: a term (`{date}`) has no BibTeX form; give a year, month or day"
+            );
+            return Err(usage(section, message));
+        }
         unset(entry, name);
         entry.push_date(date);
     } else {
@@ -336,33 +458,42 @@ fn unset(entry: &mut BibEntry, name: &str) {
     }
 }
 
-/// Sets the entry type, and `cvtype`, for the kind called `name`.
-fn set_kind(entry: &mut BibEntry, name: &str) -> Result<()> {
-    let kind = PubKind::from_name(name)
-        .ok_or_else(|| usage(format!("no kind `{name}`; kinds are: {}", PubKind::names())))?;
+/// Sets the entry type, and `cvtype`, for the kind called `name`; a talk
+/// has no kind (its `type` says what it was).
+fn set_kind(entry: &mut BibEntry, section: &Section, name: &str) -> Result<()> {
+    if section.is_talks() {
+        let message = format!(
+            "a talk has no `{KIND}`; its `{}` says what it was",
+            field::TYPE
+        );
+        return Err(usage(section, message));
+    }
+    let kinds = || format!("no kind `{name}`; kinds are: {}", PubKind::names());
+    let kind = PubKind::from_name(name).ok_or_else(|| usage(section, kinds()))?;
     let (entry_type, cvtype) = kind.entry_type();
     entry_type.clone_into(&mut entry.entry_type);
     entry.set(field::CVTYPE, cvtype.unwrap_or_default());
     Ok(())
 }
 
-/// A value of the field `name` as plain BibTeX text: text, a number, a
-/// flag, or a list of names (joined with `and`).
-fn text_of(name: &str, value: &Value) -> Result<String> {
+/// A value of the field `name` of an entry of `section` as plain BibTeX
+/// text: text, a number, a flag, or a list of names (joined with `and`).
+fn text_of(section: &Section, name: &str, value: &Value) -> Result<String> {
     match value {
         Value::String(text) => Ok(text.clone()),
         Value::Number(_) | Value::Bool(_) => Ok(value.to_string()),
         Value::Array(items) => {
-            let names: Result<Vec<String>> = items.iter().map(|i| text_of(name, i)).collect();
+            let each = |item| text_of(section, name, item);
+            let names: Result<Vec<String>> = items.iter().map(each).collect();
             Ok(names?.join(" and "))
         }
-        other => Err(usage(format!("`{name}`: `{other}` is not text"))),
+        other => Err(usage(section, format!("`{name}`: `{other}` is not text"))),
     }
 }
 
-/// An [`Error::Usage`] about publications.
-fn usage(message: impl std::fmt::Display) -> Error {
-    Error::Usage(format!("publications: {message}"))
+/// An [`Error::Usage`] about `section` (publications, or talks).
+fn usage(section: &Section, message: impl std::fmt::Display) -> Error {
+    Error::Usage(format!("{section}: {message}"))
 }
 
 #[cfg(test)]

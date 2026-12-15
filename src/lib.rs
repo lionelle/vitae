@@ -1,7 +1,7 @@
 //! `vitae` keeps the facts of one person's CV in one data folder (YAML for
-//! most sections, BibTeX for publications) and turns them into long and
-//! short academic CVs and a one-page résumé, a JSON snapshot for a website,
-//! and an MCP server for adding and querying entries.
+//! most sections, BibTeX for publications and talks) and turns them into
+//! long and short academic CVs and a one-page résumé, a JSON snapshot for a
+//! website, and an MCP server for adding and querying entries.
 //!
 //! # Two shells over one library
 //!
@@ -17,9 +17,9 @@
 //!    defines its `vitae.toml` ([`config::Settings`]), whose `[style]` is
 //!    [`style`].
 //! 2. [`store`] loads the folder into a [`model::Cv`] (one file per section,
-//!    [`model`]; publications from the `.bib`, [`model::bib`]), collecting
-//!    every [`problem`] on the way; [`check`] reports them, with the programs
-//!    a PDF needs ([`tools`]).
+//!    [`model`]; publications and talks from the `.bib`, [`model::bib`]),
+//!    collecting every [`problem`] on the way; [`check`] reports them, with
+//!    the programs a PDF needs ([`tools`]).
 //! 3. [`render::view`] makes the [`render::view::Document`] one form shows:
 //!    every rule about what a form keeps lives there. [`cite`] writes the
 //!    citations and talks as styled text ([`rich`]).

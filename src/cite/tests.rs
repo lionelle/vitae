@@ -1,7 +1,6 @@
 //! Tests for citation and talk formatting.
 
 use super::*;
-use crate::date::Date;
 use crate::model::bib;
 use crate::rich::{Rich, Style};
 
@@ -147,33 +146,43 @@ fn test_stop_after_punctuation_adds_only_a_space() {
     assert_eq!(ends("Plain"), "Plain. ");
 }
 
-/// A talk with optional speakers, quoting and `when`.
-fn a_talk(speakers: Option<&str>, quoted: bool, when: Option<&str>) -> Talk {
+/// A keynote by `speakers` at Example Conf, with its event's place and
+/// dates when given.
+fn a_talk(speakers: &[&str], place: Option<&str>, dates: Option<&str>) -> Talk {
     Talk {
-        id: "t".into(),
         kind: "Keynote".into(),
-        speakers: speakers.map(str::to_owned),
-        title: "On Examples".into(),
-        quoted,
-        event: "Example Conf, Springfield".into(),
-        date: Date::parse("2026-03-15").unwrap(),
-        when: when.map(str::to_owned),
-        short: None,
+        speakers: speakers.iter().map(|s| (*s).to_owned()).collect(),
+        event: "Example Conf".into(),
+        location: place.map(str::to_owned),
+        event_dates: dates.map(str::to_owned),
+        ..crate::testing::talk("t", "On Examples", "2026-03-15")
     }
 }
 
 #[test]
 fn test_talk_forms() {
-    let full = talk(&a_talk(Some("Example, Ada"), true, None));
+    let full = talk(
+        &a_talk(&["Ada Example", "Dana Chen"], Some("Springfield"), None),
+        &me(),
+    );
     assert_eq!(
         full.to_plain(),
-        "Keynote: Example, Ada, “On Examples”, Example Conf, Springfield. March 15, 2026"
+        "Keynote: Ada Example and Dana Chen, “On Examples”, Example Conf, Springfield. March 15, 2026"
     );
-    assert_eq!(full.0[0].style, Style::Strong);
-    let bare = talk(&a_talk(None, false, Some("Spring 2026")));
+    let styles: Vec<Style> = full.0.iter().map(|span| span.style).collect();
+    assert_eq!(styles[..3], [Style::Strong, Style::Plain, Style::Strong]);
+    let bare = talk(&a_talk(&[], None, Some("March 14–16, 2026")), &me());
     assert_eq!(
         bare.to_plain(),
-        "Keynote: On Examples, Example Conf, Springfield. Spring 2026"
+        "Keynote: “On Examples”, Example Conf. March 14–16, 2026"
+    );
+    let other = talk(&a_talk(&["Dana Chen"], None, None), &me());
+    assert!(
+        other
+            .0
+            .iter()
+            .skip(1)
+            .all(|span| span.style == Style::Plain)
     );
 }
 

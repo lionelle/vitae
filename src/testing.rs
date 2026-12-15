@@ -57,6 +57,23 @@ pub(crate) fn years(start: i32, end: Option<i32>) -> crate::date::Span {
     )
 }
 
+/// A talk keyed `key`, titled `title` and given on `date`: a
+/// Presentation by Ada Example at Example Conference, nothing else set.
+pub(crate) fn talk(key: &str, title: &str, date: &str) -> crate::model::Talk {
+    crate::model::Talk {
+        key: key.into(),
+        kind: crate::model::bib::talk::DEFAULT_KIND.into(),
+        speakers: vec!["Ada Example".into()],
+        title: title.into(),
+        event: "Example Conference".into(),
+        location: None,
+        date: crate::date::Date::parse(date).unwrap(),
+        event_dates: None,
+        short: None,
+        review: false,
+    }
+}
+
 /// The academic sample's data folder (Maya Okafor), read in place.
 pub(crate) fn academic() -> Store {
     Store::new(project("samples/academic"))

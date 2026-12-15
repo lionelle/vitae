@@ -33,7 +33,7 @@ const ADD_TALK: [&str; 11] = [
     "--set",
     "title=T",
     "--set",
-    "event=E",
+    "eventtitle=E",
     "--set",
     "date=2026",
 ];
@@ -106,7 +106,7 @@ fn test_main_hook_output_goes_to_stderr_never_stdout() {
     let out = common::succeed(dir.path(), &ADD_TALK);
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "Added t-2026 to presentations.yml\n"
+        "Added panel2026t to publications.bib\n"
     );
     assert_eq!(String::from_utf8_lossy(&out.stderr), "HOOK-SAID\n");
 }

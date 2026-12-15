@@ -244,7 +244,7 @@ fn test_list_overview_section_and_json() {
     assert_eq!(out.lines().count(), 1, "{out}");
     assert!(
         out.starts_with(
-            "spacing-practice-2026  2026-08-03  Invited Presentation: Spacing in Practice"
+            "example2026spacing  2026-08-03  Invited Presentation: Spacing in Practice"
         ),
         "{out}"
     );
@@ -451,12 +451,12 @@ fn test_add_and_edit_report_bad_input() {
         dir.path(),
         &["add", "talk", "--no-prompt", "--set", "title=X"],
     );
-    assert!(missing.contains("missing field"), "{missing}");
+    assert!(missing.contains("`eventtitle` is missing"), "{missing}");
     let semester = vitae_err(dir.path(), &["add", "semester", "--no-prompt"]);
     assert!(semester.contains("needs a `course`"), "{semester}");
     let nothing = vitae_err(dir.path(), &["edit", "talks", "x"]);
     assert!(nothing.starts_with("nothing to change"), "{nothing}");
-    let unknown = vitae_err(dir.path(), &["edit", "talks", "x", "--unset", "when"]);
+    let unknown = vitae_err(dir.path(), &["edit", "talks", "x", "--unset", "venue"]);
     assert_eq!(unknown, "no entry with id `x` in presentations");
     let bad = Cli::try_parse_from(["vitae", "edit", "talks", "x", "--set", "novalue"]);
     assert!(bad.is_err());
@@ -566,21 +566,21 @@ fn test_add_asks_for_missing_fields_when_someone_can_answer() {
     let dir = imported();
     let answers = [
         "Keynote",
-        "",
         "On Asking",
-        "no",
+        "Example, Ada",
         "Example Summit",
+        "",
         "2026-05",
         "",
     ];
     let mut script = Script::new(&answers);
     let http = Recorded::default();
     let (_, out) = vitae_with(dir.path(), &["add", "talk"], &http, Some(&mut script)).unwrap();
-    assert_eq!(out, "Added asking-2026 to presentations.yml\n");
+    assert_eq!(out, "Added example2026asking to publications.bib\n");
     let mut unused = Script::default();
     let args = ["add", "talk", "--no-prompt", "--set", "title=X"];
     let err = vitae_with(dir.path(), &args, &http, Some(&mut unused)).unwrap_err();
-    assert!(err.to_string().contains("missing field"), "{err}");
+    assert!(err.to_string().contains("is missing"), "{err}");
     assert_eq!(unused.asked, Vec::<String>::new());
 }
 
@@ -748,25 +748,28 @@ fn test_site_build_fires_site_hooks_only_when_files_change() {
 #[test]
 fn test_hooks_fire_once_per_change_with_the_change() {
     let dir = hooked(r#"["change"]"#);
-    let add =
-        "add;talk;--no-prompt;--set;type=Panel;--set;title=Hooked;--set;event=E;--set;date=2026";
+    let add = "add;talk;--no-prompt;--set;type=Panel;--set;title=Hooked;--set;eventtitle=E;\
+               --set;date=2026";
     ok(dir.path(), add);
-    ok(dir.path(), "edit;talks;hooked-2026;--set;when=Soon");
+    ok(
+        dir.path(),
+        "edit;talks;panel2026hooked;--set;eventdates=Soon",
+    );
     ok(dir.path(), "fmt");
     let skipped = [
         "--no-hooks",
         "edit",
         "talks",
-        "hooked-2026",
+        "panel2026hooked",
         "--set",
-        "when=Later",
+        "eventdates=Later",
     ];
     assert_eq!(vitae(dir.path(), &skipped).0, ExitCode::SUCCESS);
     assert_eq!(
         hook_log(dir.path()),
         [
-            "change|presentations|hooked-2026|",
-            "change|presentations|hooked-2026|"
+            "change|presentations|panel2026hooked|",
+            "change|presentations|panel2026hooked|"
         ]
     );
 }

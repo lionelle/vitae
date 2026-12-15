@@ -173,7 +173,8 @@ pub fn import(store: &Store, http: &dyn Http, works: &[Work]) -> Result<Changed>
 /// When the folder cannot be read or an entry does not read back as a
 /// publication.
 pub fn preview(store: &Store, http: &dyn Http, works: &[Work]) -> Result<String> {
-    let taken = bib::keys(&store.load()?.cv.publications);
+    let cv = store.load()?.cv;
+    let taken = bib::keys(&cv.publications, &cv.talks);
     Ok(papers::add_all("", &bibtex(http, works), &taken)?.0)
 }
 

@@ -1,10 +1,14 @@
 //! One-time migration from a website's `data/*.yml`, the layout vitae grew
 //! out of.
 //!
-//! Every file but one already has vitae's shapes, so it is read with the
-//! same code as a data folder. The exception is `publications.yml`, which
-//! becomes `publications.bib` here: each entry is written as BibTeX and read
-//! back, and the import fails if any field does not survive.
+//! Every file but two already has vitae's shapes, so it is read with the
+//! same code as a data folder. The exceptions become `publications.bib`
+//! here: `publications.yml`, and the talks in `presentations.yml`
+//! (`talks.rs`; its note becomes `[cv] talks_note`). Each entry is written
+//! as BibTeX and read back, and the import fails if any field does not
+//! survive.
+
+mod talks;
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -16,7 +20,7 @@ use crate::error::{Error, Result};
 use crate::fsutil::read_optional;
 use crate::model::bib::{self, BibEntry, PubKind, Publication, field};
 use crate::model::{Cv, Private};
-use crate::store::Store;
+use crate::store::{RETIRED_TALKS, Store};
 
 /// The website's publications file.
 pub const PUBLICATIONS_YAML: &str = "publications.yml";
@@ -26,10 +30,12 @@ pub const PUBLICATIONS_YAML: &str = "publications.yml";
 pub struct Imported {
     /// Everything but publications and contact details, with ids assigned.
     pub cv: Cv,
-    /// The publications as a `.bib` file.
+    /// The publications and talks as a `.bib` file.
     pub bib: String,
     /// `private.yml`, when the source had one.
     pub private: Option<Private>,
+    /// The line the CV printed after the talks, for `[cv] talks_note`.
+    pub talks_note: Option<String>,
 }
 
 /// A publication as the website's `publications.yml` holds it.
@@ -85,15 +91,16 @@ struct LegacyPublication {
 ///
 /// [`Error::Invalid`] when any file has problems, [`Error::Usage`] when it
 /// holds YAML files vitae has no place for, [`Error::Format`] when
-/// `publications.yml` cannot be read, and an error naming the entry when a
-/// publication does not survive the trip to BibTeX.
+/// `publications.yml` or `presentations.yml` cannot be read, and an error
+/// naming the entry when a publication or talk does not survive the trip
+/// to BibTeX.
 pub fn from_website(src: &Path) -> Result<Imported> {
     let source = Store::new(src);
     let loaded = source.load()?;
     let unclaimed: Vec<String> = source
         .unclaimed()
         .into_iter()
-        .filter(|file| file != PUBLICATIONS_YAML)
+        .filter(|file| file != PUBLICATIONS_YAML && file != RETIRED_TALKS)
         .collect();
     if !unclaimed.is_empty() {
         let files = unclaimed.join(", ");
@@ -103,11 +110,15 @@ pub fn from_website(src: &Path) -> Result<Imported> {
     }
     let private = source.load_private()?;
     let legacy = read_legacy(&src.join(PUBLICATIONS_YAML))?;
-    let bib = to_bib(&legacy)?;
+    let old_talks = talks::read(&src.join(RETIRED_TALKS))?;
+    let mut taken = HashSet::new();
+    let mut entries = to_bib(&legacy, &mut taken)?;
+    entries.extend(talks::to_bib(&old_talks, &mut taken)?);
     Ok(Imported {
         cv: loaded.cv,
-        bib,
+        bib: entries.join("\n"),
         private,
+        talks_note: old_talks.note,
     })
 }
 
@@ -119,10 +130,10 @@ fn read_legacy(path: &Path) -> Result<Vec<LegacyPublication>> {
     serde_norway::from_str(&text).map_err(|err| Error::format(path, err))
 }
 
-/// The publications as one `.bib` file, each checked by reading it back.
-fn to_bib(legacy: &[LegacyPublication]) -> Result<String> {
-    let mut taken = HashSet::new();
-    let mut text = String::new();
+/// The publications as `.bib` entries, each with a key not in `taken`
+/// (which it joins), each checked by reading it back.
+fn to_bib(legacy: &[LegacyPublication], taken: &mut HashSet<String>) -> Result<Vec<String>> {
+    let mut entries = Vec::new();
     for publication in legacy {
         let fail = |message: String| {
             Error::format(
@@ -131,15 +142,12 @@ fn to_bib(legacy: &[LegacyPublication]) -> Result<String> {
             )
         };
         let date = publication.when().map_err(fail)?;
-        let entry = publication.to_entry(date, &mut taken).map_err(fail)?;
+        let entry = publication.to_entry(date, taken).map_err(fail)?;
         let written = entry.to_bibtex();
         verify(publication, date, &entry.key, &written)?;
-        if !text.is_empty() {
-            text.push('\n');
-        }
-        text.push_str(&written);
+        entries.push(written);
     }
-    Ok(text)
+    Ok(entries)
 }
 
 /// Checks that `written` reads back as `publication`, published on `date`.
@@ -244,7 +252,7 @@ impl LegacyPublication {
         entry.push_opt("pagetotal", self.page_count.map(|c| c.to_string()));
         entry.push_opt("publisher", self.publisher.as_deref());
         entry.push_opt("location", self.location.as_deref());
-        entry.push_opt("eventdates", self.event_dates.as_deref());
+        entry.push_opt(field::EVENTDATES, self.event_dates.as_deref());
     }
 
     /// The fields of this entry that `read` does not reproduce. Dates are
@@ -256,7 +264,10 @@ impl LegacyPublication {
             ("authors", read.authors == self.authors),
             ("type", read.kind == kind),
             ("date", read.date.sort_key() == date.sort_key()),
-            ("venue", read.venue.as_deref() == Some(self.venue.as_str())),
+            (
+                field::VENUE,
+                read.venue.as_deref() == Some(self.venue.as_str()),
+            ),
             ("venue_short", read.venue_short == self.venue_short),
             ("doi", read.doi == self.doi.as_deref().map(bib::bare_doi)),
             ("award", read.award == self.award),

@@ -9,8 +9,8 @@ use super::{CV_FILES, LOCK_FILE, Lock, Store};
 use crate::error::{Error, Result};
 use crate::fsutil::write_atomic;
 use crate::model::{
-    Cv, advising, custom::CustomSection, employment, grants, news, presentations, private,
-    private::Private, profile, projects, service, teaching,
+    Cv, advising, custom::CustomSection, employment, grants, news, private, private::Private,
+    profile, projects, service, teaching,
 };
 use crate::schema;
 
@@ -68,7 +68,6 @@ impl Store {
             profile::FILE => to_yaml(file, &cv.profile)?,
             employment::FILE => to_yaml(file, &cv.employment)?,
             teaching::FILE => to_yaml(file, &cv.teaching)?,
-            presentations::FILE => to_yaml(file, &cv.presentations)?,
             service::FILE => to_yaml(file, &cv.service)?,
             advising::FILE => to_yaml(file, &cv.advising)?,
             grants::FILE => to_yaml(file, &cv.grants)?,

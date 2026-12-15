@@ -24,7 +24,8 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 # Settings for vitae. Every key is optional.
 
 [cv]
-# Names to bold in author lists, such as your own. None by default.
+# Names to bold in author and speaker lists, such as your own. None by
+# default.
 # self_names = ["Ada Example", "A. Example"]
 
 # The short CV keeps work from this many recent years.
@@ -49,6 +50,10 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 # dated stories from the last `recent_years`. A shown section goes where
 # `order` puts it, else after service, and `hide` still wins.
 # show = ["projects", "news"]
+
+# A line the long CV prints after the talks, and the website after its list
+# of them.
+# talks_note = "I also present to faculty committees a few times a year."
 
 [style]
 # How the CVs look: "plain" (black and white, the default) or "fancy" (a
@@ -227,7 +232,7 @@ pub struct Settings {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CvSettings {
-    /// Names to bold in author lists; none by default.
+    /// Names to bold in author and speaker lists; none by default.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub self_names: Vec<String>,
     /// The short CV keeps work from this many recent years.
@@ -245,6 +250,11 @@ pub struct CvSettings {
     /// name or alias.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub show: Vec<String>,
+    /// A line the long CV prints after the talks (`I also present to
+    /// faculty committees a few times a year.`), and the website after its
+    /// list of them (not in a period's render, being about a whole career).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub talks_note: Option<String>,
 }
 
 impl CvSettings {
@@ -318,6 +328,7 @@ impl Default for CvSettings {
             order: Vec::new(),
             hide: Vec::new(),
             show: Vec::new(),
+            talks_note: None,
         }
     }
 }

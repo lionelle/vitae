@@ -806,22 +806,21 @@ fn kept_publications<'a>(inputs: &Inputs<'a>) -> Vec<&'a Publication> {
         .collect()
 }
 
-/// Talks; the short CV keeps recent ones.
+/// Talks, newest first; unreviewed ones are left out, and the short CV
+/// keeps recent ones.
 fn presentations(inputs: &Inputs<'_>) -> Option<Block> {
     if inputs.form == Form::Resume {
         return None;
     }
-    let file = &inputs.cv.presentations;
-    let talks = file
-        .talks
-        .iter()
-        .filter(|t| keep(inputs.form, t.short, recent(inputs, t.date.year())));
+    let settings = &inputs.settings.cv;
+    let talks = inputs.cv.reviewed_talks().into_iter();
+    let talks = talks.filter(|t| keep(inputs.form, t.short, recent(inputs, t.date.year())));
     Some(Block::Presentations {
         title: "Invited Lectures and Presentations".to_owned(),
-        talks: talks.map(cite::talk).collect(),
+        talks: talks.map(|t| cite::talk(t, &settings.self_names)).collect(),
         // The closing note sums up a whole career, so a period's CV has none.
-        note: file
-            .note
+        note: settings
+            .talks_note
             .clone()
             .filter(|_| inputs.form == Form::Long && inputs.period.is_all()),
     })

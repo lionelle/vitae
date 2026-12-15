@@ -5,95 +5,75 @@ use serde_json::json;
 
 use super::*;
 use crate::edit::fields::object;
+use crate::model::Story;
 use crate::model::custom::CustomEntry;
-use crate::model::presentations::Talk;
 
-/// A talk dated `date`, with id `id`.
-fn talk(id: &str, date: &str) -> Talk {
-    let mut talk: Talk = fields::build(&object(json!({
-        "type": "Keynote", "title": format!("Talk {id}"), "event": "Conf", "date": date
+/// A story dated `date`, with id `id`.
+fn story(id: &str, date: &str) -> Story {
+    let mut story: Story = fields::build(&object(json!({
+        "title": format!("Story {id}"), "url": "/news/", "source": "Gazette", "date": date
     })))
     .unwrap();
-    talk.id = id.into();
-    talk
+    story.id = id.into();
+    story
 }
 
-/// A CV with two talks (2024, 2020), a service group and a custom section.
+/// A CV with two stories (2024, 2020), a service group and a custom
+/// section.
 fn cv() -> Cv {
-    let mut cv = Cv::default();
-    cv.presentations.talks = vec![talk("new", "2024"), talk("old", "2020")];
-    cv.service = serde_norway::from_str(
-        "- group: University\n  roles:\n  - {id: senate, name: Senate, level: University, start: 2020}\n",
-    )
-    .unwrap();
+    let service = "- group: University\n  roles:\n  - {id: senate, name: Senate, level: University, start: 2020}\n";
     let skills = "title: Skills\nlayout: categories\nforms: []\n";
-    cv.custom = vec![crate::testing::custom_section("skills", skills)];
-    cv
+    Cv {
+        news: vec![story("new", "2024"), story("old", "2020")],
+        service: serde_norway::from_str(service).unwrap(),
+        custom: vec![crate::testing::custom_section("skills", skills)],
+        ..Cv::default()
+    }
 }
 
-/// The ids of the talks in `cv`, in order.
-fn talk_ids(cv: &Cv) -> Vec<&str> {
-    cv.presentations
-        .talks
-        .iter()
-        .map(|t| t.id.as_str())
-        .collect()
+/// The ids of the stories in `cv`, in order.
+fn story_ids(cv: &Cv) -> Vec<&str> {
+    cv.news.iter().map(|s| s.id.as_str()).collect()
 }
 
-/// Fields for a talk titled `title` on `date`.
-fn new_talk(title: &str, date: &str) -> Fields {
-    object(json!({"type": "Panel", "title": title, "event": "Expo", "date": date}))
+/// Fields for a story titled `title` on `date`.
+fn new_story(title: &str, date: &str) -> Fields {
+    object(json!({"title": title, "url": "/news/", "source": "Herald", "date": date}))
 }
 
 #[test]
 fn test_add_assigns_id_and_keeps_newest_first() {
     let mut cv = cv();
-    let id = add(
-        &mut cv,
-        &Section::Presentations,
-        new_talk("Middle", "2022-05"),
-    )
-    .unwrap();
+    let id = add(&mut cv, &Section::News, new_story("Middle", "2022-05")).unwrap();
     assert_eq!(id, "middle-2022");
-    assert_eq!(talk_ids(&cv), ["new", "middle-2022", "old"]);
-    add(&mut cv, &Section::Presentations, new_talk("Newest", "2025")).unwrap();
-    add(&mut cv, &Section::Presentations, new_talk("Oldest", "2001")).unwrap();
-    assert_eq!(talk_ids(&cv)[0], "newest-2025");
-    assert_eq!(talk_ids(&cv)[4], "oldest-2001");
+    assert_eq!(story_ids(&cv), ["new", "middle-2022", "old"]);
+    add(&mut cv, &Section::News, new_story("Newest", "2025")).unwrap();
+    add(&mut cv, &Section::News, new_story("Oldest", "2001")).unwrap();
+    assert_eq!(story_ids(&cv)[0], "newest-2025");
+    assert_eq!(story_ids(&cv)[4], "oldest-2001");
 }
 
 #[test]
 fn test_add_avoids_taken_ids_and_keeps_given_ones() {
     let mut cv = cv();
-    let first = add(&mut cv, &Section::Presentations, new_talk("Same", "2023")).unwrap();
-    let second = add(&mut cv, &Section::Presentations, new_talk("Same", "2023")).unwrap();
+    let first = add(&mut cv, &Section::News, new_story("Same", "2023")).unwrap();
+    let second = add(&mut cv, &Section::News, new_story("Same", "2023")).unwrap();
     assert_eq!(
         (first.as_str(), second.as_str()),
         ("same-2023", "same-2023-2")
     );
-    let mut given = new_talk("Other", "2023");
+    let mut given = new_story("Other", "2023");
     given.insert("id".into(), json!("chosen"));
-    assert_eq!(
-        add(&mut cv, &Section::Presentations, given).unwrap(),
-        "chosen"
-    );
+    assert_eq!(add(&mut cv, &Section::News, given).unwrap(), "chosen");
 }
 
 #[test]
 fn test_add_reports_bad_fields_with_section() {
     let mut cv = cv();
-    let err = add(
-        &mut cv,
-        &Section::Presentations,
-        object(json!({"titel": "x"})),
-    );
+    let err = add(&mut cv, &Section::News, object(json!({"titel": "x"})));
     let err = err.unwrap_err().to_string();
-    assert!(err.starts_with("presentations: no field `titel`"), "{err}");
-    let missing = add(
-        &mut cv,
-        &Section::Presentations,
-        object(json!({"title": "x"})),
-    );
+    assert!(err.starts_with("news: no field `titel`"), "{err}");
+    let missing = add(&mut cv, &Section::News, object(json!({"title": "x"})));
     assert!(missing.unwrap_err().to_string().contains("missing field"));
 }
 
@@ -128,10 +108,10 @@ fn test_add_service_role_needs_group_and_creates_new_ones() {
 #[test]
 fn test_add_group_only_for_service_and_empty_service_message() {
     let mut cv = Cv::default();
-    let mut talk = new_talk("T", "2020");
-    talk.insert(GROUP.into(), json!("X"));
-    let err = add(&mut cv, &Section::Presentations, talk).unwrap_err();
-    assert_eq!(err.to_string(), "presentations: no field `group`");
+    let mut story = new_story("T", "2020");
+    story.insert(GROUP.into(), json!("X"));
+    let err = add(&mut cv, &Section::News, story).unwrap_err();
+    assert_eq!(err.to_string(), "news: no field `group`");
     let role = object(json!({"name": "Board", "level": "Community", "start": 2021}));
     let err = add(&mut cv, &Section::Service, role)
         .unwrap_err()
@@ -165,18 +145,15 @@ fn test_insert_at_undated_entries_go_last() {
 #[test]
 fn test_update_sets_fields_and_may_rename() {
     let mut cv = cv();
-    let set = [Op::Set("when".into(), json!("May 1-2"))];
-    assert_eq!(
-        update(&mut cv, &Section::Presentations, "old", &set).unwrap(),
-        "old"
-    );
-    assert_eq!(cv.presentations.talks[1].when.as_deref(), Some("May 1-2"));
+    let set = [Op::Set("tag".into(), json!("profile"))];
+    assert_eq!(update(&mut cv, &Section::News, "old", &set).unwrap(), "old");
+    assert_eq!(cv.news[1].tag.as_deref(), Some("profile"));
     let rename = [Op::Set("id".into(), json!("renamed"))];
-    let renamed = update(&mut cv, &Section::Presentations, "old", &rename).unwrap();
+    let renamed = update(&mut cv, &Section::News, "old", &rename).unwrap();
     assert_eq!(renamed, "renamed");
     let unset = [Op::Unset("id".into())];
     assert_eq!(
-        update(&mut cv, &Section::Presentations, "renamed", &unset).unwrap(),
+        update(&mut cv, &Section::News, "renamed", &unset).unwrap(),
         "renamed"
     );
 }
@@ -184,17 +161,17 @@ fn test_update_sets_fields_and_may_rename() {
 #[test]
 fn test_update_refuses_missing_entries_and_bad_changes() {
     let mut cv = cv();
-    let missing = update(&mut cv, &Section::Presentations, "nope", &[]);
+    let missing = update(&mut cv, &Section::News, "nope", &[]);
     assert_eq!(
         missing.unwrap_err().to_string(),
-        "no entry with id `nope` in presentations"
+        "no entry with id `nope` in news"
     );
     let unset = [Op::Unset("title".into())];
-    let err = update(&mut cv, &Section::Presentations, "new", &unset).unwrap_err();
+    let err = update(&mut cv, &Section::News, "new", &unset).unwrap_err();
     assert!(err.to_string().contains("missing field `title`"), "{err}");
     let group = [Op::Set(GROUP.into(), json!("X"))];
-    let err = update(&mut cv, &Section::Presentations, "new", &group).unwrap_err();
-    assert_eq!(err.to_string(), "presentations: no field `group`");
+    let err = update(&mut cv, &Section::News, "new", &group).unwrap_err();
+    assert_eq!(err.to_string(), "news: no field `group`");
 }
 
 #[test]
@@ -216,13 +193,14 @@ fn test_update_service_group_moves_role_and_drops_empty_group() {
 
 #[test]
 fn test_schema_and_field_names() {
-    let names = field_names(&Section::Presentations).unwrap();
-    assert_eq!(names[..3], ["id", "type", "speakers"]);
+    let names = field_names(&Section::News).unwrap();
+    assert_eq!(names[..3], ["id", "title", "url"]);
     let roles = field_names(&Section::Service).unwrap();
     assert!(roles.contains(&"end".to_owned()) && !roles.contains(&GROUP.to_owned()));
     let schema = schema(&Section::Teaching).unwrap();
     assert_eq!(schema["title"], "Course");
     assert!(field_names(&Section::Publications).is_err());
+    assert!(field_names(&Section::Presentations).is_err());
 }
 
 #[test]
@@ -382,13 +360,13 @@ fn test_update_errors_name_the_entry() {
     let mut cv = cv();
     let err = update(
         &mut cv,
-        &Section::Presentations,
+        &Section::News,
         "old",
-        &[Op::Unset("event".into())],
+        &[Op::Unset("source".into())],
     );
     let err = err.unwrap_err().to_string();
     assert!(
-        err.starts_with("presentations: `old`: missing field `event`"),
+        err.starts_with("news: `old`: missing field `source`"),
         "{err}"
     );
 }

@@ -19,7 +19,7 @@ use crate::config::{SETTINGS_FILE, Settings};
 use crate::error::{Error, Result};
 use crate::fsutil::{file_name, read_dir_optional, read_optional};
 use crate::model::{
-    Cv, advising, bib, custom, custom::CustomSection, employment, grants, news, presentations,
+    Cv, Publication, Talk, advising, bib, custom, custom::CustomSection, employment, grants, news,
     private, private::Private, profile, profile::Profile, projects, service, teaching,
 };
 use crate::problem::Problem;
@@ -27,13 +27,16 @@ use crate::problem::Problem;
 /// The lock file, inside the data folder.
 pub const LOCK_FILE: &str = ".vitae.lock";
 
+/// The file talks were kept in before they moved into `publications.bib`;
+/// one left behind is ignored, with a warning saying where they went.
+pub const RETIRED_TALKS: &str = "presentations.yml";
+
 /// The YAML files of the CV at the top of a data folder (`private.yml` is
 /// read separately).
-pub(crate) const CV_FILES: [&str; 9] = [
+pub(crate) const CV_FILES: [&str; 8] = [
     profile::FILE,
     employment::FILE,
     teaching::FILE,
-    presentations::FILE,
     service::FILE,
     advising::FILE,
     grants::FILE,
@@ -136,7 +139,12 @@ impl Store {
             found.push(Problem::warning("data folder", message));
         }
         for file in self.unclaimed() {
-            found.push(Problem::warning(file, "is not a vitae file and is ignored"));
+            let message = if file == RETIRED_TALKS {
+                "is ignored: talks are in publications.bib now, with `keywords = {talk}`"
+            } else {
+                "is not a vitae file and is ignored"
+            };
+            found.push(Problem::warning(file, message));
         }
         let checked = content_problems(&cv, &settings, &found);
         found.extend(checked);
@@ -245,12 +253,17 @@ impl Store {
 
     /// Every part of the CV, read from its file.
     fn read_cv(&self, found: &mut Vec<Problem>) -> Cv {
+        // In file order, so problems are listed in the order they always were.
+        let profile = self.read_profile(found);
+        let employment = self.read_yaml(employment::FILE, found);
+        let teaching = self.read_yaml(teaching::FILE, found);
+        let (publications, talks) = self.read_bib(found);
         Cv {
-            profile: self.read_profile(found),
-            employment: self.read_yaml(employment::FILE, found),
-            teaching: self.read_yaml(teaching::FILE, found),
-            publications: self.read_bib(found),
-            presentations: self.read_yaml(presentations::FILE, found),
+            profile,
+            employment,
+            teaching,
+            publications,
+            talks,
             service: self.read_yaml(service::FILE, found),
             advising: self.read_yaml(advising::FILE, found),
             grants: self.read_yaml(grants::FILE, found),
@@ -288,18 +301,19 @@ impl Store {
         })
     }
 
-    /// `publications.bib`, or nothing when it is missing.
-    fn read_bib(&self, found: &mut Vec<Problem>) -> Vec<crate::model::Publication> {
+    /// The publications and talks in `publications.bib`, or none when it is
+    /// missing.
+    fn read_bib(&self, found: &mut Vec<Problem>) -> (Vec<Publication>, Vec<Talk>) {
         match read_optional(&self.path(bib::FILE)) {
             Ok(Some(text)) => {
                 let parsed = bib::parse(&text);
                 found.extend(parsed.problems);
-                parsed.publications
+                (parsed.publications, parsed.talks)
             }
-            Ok(None) => Vec::new(),
+            Ok(None) => (Vec::new(), Vec::new()),
             Err(err) => {
                 found.push(Problem::error(bib::FILE, without_path(&err)));
-                Vec::new()
+                (Vec::new(), Vec::new())
             }
         }
     }

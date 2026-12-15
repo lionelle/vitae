@@ -1000,8 +1000,14 @@ fn hostile_cv(loaded: &mut Loaded, hostile: &str) {
     cv.employment[0].bullets = vec![hostile.into()];
     cv.service[0].group = hostile.into();
     cv.service[0].roles[0].notes = vec![hostile.into()];
-    cv.presentations.note = Some(hostile.into());
-    cv.presentations.talks[0].title = hostile.into();
+    loaded.settings.cv.talks_note = Some(hostile.into());
+    let talk = &mut cv.talks[0];
+    talk.kind = hostile.into();
+    talk.speakers = vec![hostile.into()];
+    talk.title = hostile.into();
+    talk.event = hostile.into();
+    talk.location = Some(hostile.into());
+    talk.event_dates = Some(hostile.into());
     cv.advising.note = Some(hostile.into());
     cv.advising.other = vec![hostile.into()];
     cv.grants.note = Some(hostile.into());

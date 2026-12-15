@@ -11,8 +11,8 @@ use schemars::{Schema, schema_for};
 use crate::config::Settings;
 use crate::error::{Error, Result};
 use crate::model::{
-    Advising, Course, CustomSection, Grants, Position, Presentations, Private, Profile, Project,
-    ServiceGroup, Story,
+    Advising, Course, CustomSection, Grants, Position, Private, Profile, Project, ServiceGroup,
+    Story,
 };
 
 /// The folder, inside the data folder, that holds the schemas.
@@ -21,11 +21,10 @@ pub const DIR: &str = ".schema";
 /// The schemas of the data folder's files, by name. File `x.yml` uses
 /// schema `x`; user-defined sections use `section`, and `vitae.toml` uses
 /// `vitae`.
-pub const NAMES: [&str; 12] = [
+pub const NAMES: [&str; 11] = [
     "profile",
     "employment",
     "teaching",
-    "presentations",
     "service",
     "advising",
     "grants",
@@ -63,7 +62,6 @@ fn schema(name: &str) -> Option<Schema> {
         "profile" => schema_for!(Profile),
         "employment" => schema_for!(Vec<Position>),
         "teaching" => schema_for!(Vec<Course>),
-        "presentations" => schema_for!(Presentations),
         "service" => schema_for!(Vec<ServiceGroup>),
         "advising" => schema_for!(Advising),
         "grants" => schema_for!(Grants),

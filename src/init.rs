@@ -30,14 +30,16 @@ pub const PLACEHOLDER_NAME: &str = "Your Name";
 /// and any import or write error.
 pub fn init(store: &Store, from: Option<&Path>, name: Option<&str>) -> Result<Cv> {
     ensure_empty(store.dir())?;
-    let (mut cv, bib_text, private) = match from {
+    let (mut cv, bib_text, private, talks_note) = match from {
         Some(src) => {
             let imported = import::from_website(src)?;
-            (imported.cv, imported.bib, imported.private)
+            let note = imported.talks_note;
+            (imported.cv, imported.bib, imported.private, note)
         }
         None => (
             starter(name.unwrap_or(PLACEHOLDER_NAME)),
             String::new(),
+            None,
             None,
         ),
     };
@@ -45,7 +47,7 @@ pub fn init(store: &Store, from: Option<&Path>, name: Option<&str>) -> Result<Cv
     let sections = store.path(custom::DIR);
     fs::create_dir_all(&sections).map_err(|err| Error::io(&sections, err))?;
     let lock = store.lock()?;
-    store.write_text(&lock, SETTINGS_FILE, SETTINGS_TEMPLATE)?;
+    store.write_text(&lock, SETTINGS_FILE, &settings(talks_note.as_deref()))?;
     store.write_text(&lock, ".gitignore", GITIGNORE)?;
     store.write_schemas(&lock)?;
     store.save(&lock, &cv)?;
@@ -56,6 +58,20 @@ pub fn init(store: &Store, from: Option<&Path>, name: Option<&str>) -> Result<Cv
     drop(lock);
     Ok(store.load()?.cv)
 }
+
+/// The `vitae.toml` a new folder starts with: the template, with the talks'
+/// note an import brought set under `[cv]`.
+fn settings(talks_note: Option<&str>) -> String {
+    let Some(note) = talks_note else {
+        return SETTINGS_TEMPLATE.to_owned();
+    };
+    let value = toml::Value::String(note.to_owned());
+    let table = format!("{CV_TABLE}talks_note = {value}\n");
+    SETTINGS_TEMPLATE.replacen(CV_TABLE, &table, 1)
+}
+
+/// The line that opens `[cv]` in [`SETTINGS_TEMPLATE`].
+const CV_TABLE: &str = "\n[cv]\n";
 
 /// An empty CV for `name`.
 fn starter(name: &str) -> Cv {
@@ -127,8 +143,22 @@ mod tests {
                         imported and not yet reviewed (remove `cvreview`)";
         assert_eq!(warnings, [expected]);
         assert_eq!(loaded.cv.views(&Section::Publications).len(), 5);
+        assert_eq!(loaded.cv.views(&Section::Presentations).len(), 2);
         assert_eq!(loaded.cv.views(&Section::Service).len(), 3);
         assert!(store.load_private().unwrap().is_some());
+        let note = "I also present to faculty committees a few times a year.";
+        assert_eq!(loaded.settings.cv.talks_note.as_deref(), Some(note));
+        assert!(!store.path("presentations.yml").exists());
+    }
+
+    #[test]
+    fn test_settings_sets_an_escaped_note_under_cv() {
+        assert_eq!(settings(None), SETTINGS_TEMPLATE);
+        let note = "A \"quoted\" line,\nthen [a table] = 1 \\ more";
+        let text = settings(Some(note));
+        let read: crate::config::Settings = toml::from_str(&text).unwrap();
+        assert_eq!(read.cv.talks_note.as_deref(), Some(note));
+        assert!(text.contains("\n[cv]\ntalks_note = "), "{text}");
     }
 
     #[test]

@@ -116,7 +116,7 @@ fn trim(cv: &mut Cv, period: Period) {
         employment,
         teaching,
         publications,
-        presentations,
+        talks,
         service,
         advising,
         grants,
@@ -129,7 +129,7 @@ fn trim(cv: &mut Cv, period: Period) {
     keep(employment, period);
     trim_courses(teaching, period);
     keep(publications, period);
-    keep(&mut presentations.talks, period);
+    keep(talks, period);
     trim_groups(service, period);
     keep(&mut advising.committees, period);
     advising.other.clear();
@@ -193,7 +193,7 @@ fn mentions(value: &serde_json::Value, needle: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::presentations::{Presentations, Talk};
+    use crate::model::Talk;
     use crate::model::teaching::Offering;
 
     /// From the start of `year` on.
@@ -211,19 +211,9 @@ mod tests {
         views.into_iter().map(|view| view.id).collect()
     }
 
-    /// A talk with this title and date.
+    /// A talk with this title and date, keyed by its title.
     fn talk(title: &str, date: &str) -> Talk {
-        Talk {
-            id: crate::id::base(title, None),
-            kind: "Keynote".into(),
-            speakers: None,
-            title: title.into(),
-            quoted: false,
-            event: "Example Conf".into(),
-            date: crate::date::Date::parse(date).unwrap(),
-            when: None,
-            short: None,
-        }
+        crate::testing::talk(&crate::id::base(title, None), title, date)
     }
 
     /// A CV with three talks.
@@ -234,7 +224,7 @@ mod tests {
             talk("Old News", "2015"),
         ];
         Cv {
-            presentations: Presentations { note: None, talks },
+            talks,
             ..Cv::default()
         }
     }

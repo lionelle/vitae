@@ -66,8 +66,9 @@ pub fn add(store: &Store, section: &str, mut fields: Fields) -> Result<Changed> 
     change(store, section, Edit::Add(fields))
 }
 
-/// Applies `ops` to the entry `id` in `section`. A publication's fields
-/// are its BibTeX fields (see [`papers`]).
+/// Applies `ops` to the entry `id` in `section`. A publication's or talk's
+/// fields are its BibTeX fields (see [`papers`]); changing its `keywords`
+/// can move it between the two.
 ///
 /// # Errors
 ///
@@ -182,13 +183,13 @@ fn change(store: &Store, section: &str, edit: Edit<'_>) -> Result<Changed> {
     let lock = store.lock()?;
     let mut loaded = store.load()?;
     let section = Section::parse(section, &loaded.cv)?;
-    let ids = if section == Section::Publications {
-        change_bib(store, &lock, &mut loaded, edit)?
+    let (section, ids) = if section.is_bib() {
+        change_bib(store, &lock, &mut loaded, &section, edit)?
     } else {
         let id = apply(&mut loaded.cv, &section, edit)?;
         loaded.validate()?;
         store.save_file(&lock, &loaded.cv, &section.file())?;
-        vec![id]
+        (section, vec![id])
     };
     Ok(Changed {
         section: section.name().to_owned(),
@@ -219,45 +220,80 @@ fn no_end(section: &Section) -> Error {
     Error::Usage(format!("{section}: entries have no end date to set"))
 }
 
-/// Makes the change to `publications.bib`, checks the whole folder with
-/// it, writes it, and returns the keys of the entries it added or changed.
+/// Makes the change to `section`'s entries in `publications.bib`, checks
+/// the whole folder with it, writes it, and returns the section the entries
+/// are in now (an edit to `keywords` can move one between publications and
+/// talks) and the keys of the entries it added or changed.
 fn change_bib(
     store: &Store,
     lock: &Lock,
     loaded: &mut Loaded,
+    section: &Section,
     edit: Edit<'_>,
-) -> Result<Vec<String>> {
+) -> Result<(Section, Vec<String>)> {
     let src = crate::fsutil::read_optional(&store.path(bib::FILE))?.unwrap_or_default();
-    let taken = bib::keys(&loaded.cv.publications);
-    let (text, keys) = match edit {
-        Edit::Add(fields) => {
-            let (text, key) = papers::add(&src, &fields, &taken)?;
-            (text, vec![key])
-        }
-        Edit::AddBibtex(entries) => papers::add_all(&src, &entries, &taken)?,
-        Edit::Update(key, ops) => {
-            let (text, key) = papers::update(&src, key, ops)?;
-            (text, vec![key])
-        }
-        Edit::End(..) => return Err(no_end(&Section::Publications)),
-        Edit::Semester(..) => return Err(Error::Internal("publications: no semesters".into())),
-    };
-    let before = std::mem::replace(&mut loaded.cv.publications, read_bib(&text)?);
+    let (text, keys) = edit_bib(&src, &loaded.cv, section, edit)?;
+    let (publications, talks) = read_bib(&text)?;
+    let before = std::mem::replace(&mut loaded.cv.publications, publications);
+    loaded.cv.talks = talks;
     refuse_repeated_dois(&before, &loaded.cv.publications, &keys)?;
     loaded.validate()?;
     store.write_text(lock, bib::FILE, &text)?;
-    Ok(keys)
+    let first = keys.first().map_or("", String::as_str);
+    let now = [Section::Presentations, Section::Publications]
+        .into_iter()
+        .find(|s| holds(&loaded.cv, s, first))
+        .unwrap_or_else(|| section.clone());
+    Ok((now, keys))
 }
 
-/// The publications in the `.bib` text `text`.
+/// The `.bib` text `src` with `edit` made to `section`'s entries (`cv`'s
+/// publications or talks), and the keys of the entries it added or changed.
+fn edit_bib(
+    src: &str,
+    cv: &Cv,
+    section: &Section,
+    edit: Edit<'_>,
+) -> Result<(String, Vec<String>)> {
+    let taken = bib::keys(&cv.publications, &cv.talks);
+    match edit {
+        Edit::Add(fields) => {
+            let (text, key) = papers::add(src, section, &fields, &taken)?;
+            Ok((text, vec![key]))
+        }
+        Edit::AddBibtex(_) if *section != Section::Publications => {
+            Err(Error::Internal(format!("{section}: BibTeX is for papers")))
+        }
+        Edit::AddBibtex(entries) => papers::add_all(src, &entries, &taken),
+        Edit::Update(key, _) if !holds(cv, section, key) => Err(not_found(section, key)),
+        Edit::Update(key, ops) => {
+            let (text, key) = papers::update(src, section, key, ops)?;
+            Ok((text, vec![key]))
+        }
+        Edit::End(..) => Err(no_end(section)),
+        Edit::Semester(..) => Err(Error::Internal(format!("{section}: no semesters"))),
+    }
+}
+
+/// Whether `section` (publications, or talks) of `cv` has an entry with key
+/// `key`.
+fn holds(cv: &Cv, section: &Section, key: &str) -> bool {
+    if section.is_talks() {
+        cv.talks.iter().any(|t| t.key == key)
+    } else {
+        cv.publications.iter().any(|p| p.key == key)
+    }
+}
+
+/// The publications and talks in the `.bib` text `text`.
 ///
 /// # Errors
 ///
 /// [`Error::Invalid`] listing what does not read.
-fn read_bib(text: &str) -> Result<Vec<bib::Publication>> {
+fn read_bib(text: &str) -> Result<(Vec<bib::Publication>, Vec<bib::Talk>)> {
     let parsed = bib::parse(text);
     refuse_errors(&parsed.problems)?;
-    Ok(parsed.publications)
+    Ok((parsed.publications, parsed.talks))
 }
 
 /// Fails when the change made a DOI repeat: one of the entries in `keys`

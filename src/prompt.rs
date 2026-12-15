@@ -208,8 +208,8 @@ pub fn ask_entry(
         pick_course(ask, cv, fields)?;
     } else {
         match Section::parse(section, cv)? {
-            Section::Publications => {
-                return interview(ask, &paper_questions(), fields, required_only);
+            section if section.is_bib() => {
+                return interview(ask, &bib_questions(&section), fields, required_only);
             }
             Section::Service => pick_group(ask, cv, fields)?,
             _ => {}
@@ -224,16 +224,18 @@ pub fn ask_entry(
     interview(ask, &questions, fields, required_only)
 }
 
-/// The questions for a new publication: its kind, then the
-/// [`papers::FIELDS`] `vitae add` asks for.
-fn paper_questions() -> Vec<Question> {
+/// The questions for a new entry of `section`: a publication's kind, then
+/// the [`papers::FIELDS`] `vitae add` asks for; or the
+/// [`papers::TALK_FIELDS`] it asks for a talk.
+fn bib_questions(section: &Section) -> Vec<Question> {
     let kind = Question {
         field: KIND.into(),
         help: PubKind::names(),
         required: true,
         kind: Kind::Text,
     };
-    let fields = papers::FIELDS
+    let kind = (!section.is_talks()).then_some(kind);
+    let fields = papers::fields_of(section)
         .iter()
         .filter(|field| field.asked)
         .map(|field| Question {
@@ -246,7 +248,7 @@ fn paper_questions() -> Vec<Question> {
                 Kind::Text
             },
         });
-    std::iter::once(kind).chain(fields).collect()
+    kind.into_iter().chain(fields).collect()
 }
 
 /// Asks for the fields a paper fetched by DOI does not bring: its venue's
@@ -256,7 +258,7 @@ fn paper_questions() -> Vec<Question> {
 ///
 /// When a question cannot be asked.
 pub fn ask_paper_extras(ask: &mut dyn Ask, fields: &mut Fields) -> Result<()> {
-    let extras = paper_questions().into_iter();
+    let extras = bib_questions(&Section::Publications).into_iter();
     let extras: Vec<Question> = extras
         .filter(|q| [field::VENUESHORT, field::AWARD].contains(&q.field.as_str()))
         .collect();

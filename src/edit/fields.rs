@@ -183,13 +183,13 @@ pub(crate) fn object(value: Value) -> Fields {
 mod tests {
     use super::*;
     use crate::date::Date;
-    use crate::model::presentations::Talk;
+    use crate::model::Story;
     use serde_json::json;
 
-    /// A talk with every required field.
-    fn talk() -> Talk {
+    /// A story with every required field.
+    fn story() -> Story {
         build(&object(json!({
-            "type": "Keynote", "title": "On Tests", "event": "Conf", "date": "2024-03"
+            "title": "On Tests", "url": "/news/", "source": "Gazette", "date": "2024-03"
         })))
         .unwrap()
     }
@@ -235,40 +235,37 @@ mod tests {
 
     #[test]
     fn test_names_follow_struct_order() {
-        let names = names::<Talk>();
-        assert_eq!(names[..4], ["id", "type", "speakers", "title"]);
+        let names = names::<Story>();
+        assert_eq!(names[..4], ["id", "title", "url", "source"]);
     }
 
     #[test]
     fn test_build_reports_missing_and_unknown_fields() {
-        let missing = build::<Talk>(&object(json!({"title": "x"}))).unwrap_err();
-        assert!(missing.contains("missing field `type`"), "{missing}");
-        let unknown = build::<Talk>(&object(json!({"titel": "x"}))).unwrap_err();
-        assert!(unknown.starts_with("no field `titel`; fields are: id, type,"));
-        let bad_date = object(json!({"type": "K", "title": "T", "event": "E", "date": "Fal 2024"}));
-        assert!(build::<Talk>(&bad_date).is_err());
+        let missing = build::<Story>(&object(json!({"title": "x"}))).unwrap_err();
+        assert!(missing.contains("missing field `url`"), "{missing}");
+        let unknown = build::<Story>(&object(json!({"titel": "x"}))).unwrap_err();
+        assert!(unknown.starts_with("no field `titel`; fields are: id, title,"));
+        let bad_date = object(json!({"title": "T", "url": "/", "source": "S", "date": "Fal 2024"}));
+        assert!(build::<Story>(&bad_date).is_err());
     }
 
     #[test]
     fn test_apply_set_unset_and_null() {
-        let with_when = apply(&talk(), &[Op::Set("when".into(), json!("March 3"))]).unwrap();
-        assert_eq!(with_when.when.as_deref(), Some("March 3"));
-        for removal in [
-            Op::Unset("when".into()),
-            Op::Set("when".into(), Value::Null),
-        ] {
-            let removed = apply(&with_when, &[removal]).unwrap();
-            assert_eq!(removed.when, None);
+        let tagged = apply(&story(), &[Op::Set("tag".into(), json!("profile"))]).unwrap();
+        assert_eq!(tagged.tag.as_deref(), Some("profile"));
+        for removal in [Op::Unset("tag".into()), Op::Set("tag".into(), Value::Null)] {
+            let removed = apply(&tagged, &[removal]).unwrap();
+            assert_eq!(removed.tag, None);
         }
-        let dated = apply(&talk(), &[Op::Set("date".into(), json!("2025"))]).unwrap();
-        assert_eq!(dated.date, Date::Year(2025));
+        let dated = apply(&story(), &[Op::Set("date".into(), json!("2025"))]).unwrap();
+        assert_eq!(dated.date, Some(Date::Year(2025)));
     }
 
     #[test]
     fn test_apply_refuses_bad_changes() {
         let cases = [
             (Op::Unset("title".into()), "missing field `title`"),
-            (Op::Set("quoted".into(), json!("yes")), "expected a boolean"),
+            (Op::Set("title".into(), json!(3)), "expected a string"),
             (Op::Set("nope".into(), json!(1)), "no field `nope`"),
             (
                 Op::Push("title".into(), json!("x")),
@@ -276,7 +273,7 @@ mod tests {
             ),
         ];
         for (op, expected) in cases {
-            let err = apply(&talk(), &[op]).unwrap_err();
+            let err = apply(&story(), &[op]).unwrap_err();
             assert!(err.contains(expected), "{err}");
         }
     }
@@ -301,9 +298,9 @@ mod tests {
 
     #[test]
     fn test_op_from_fields_and_field() {
-        let ops = Op::from_fields(object(json!({"title": "x", "when": null})));
+        let ops = Op::from_fields(object(json!({"title": "x", "tag": null})));
         assert_eq!(ops[0], Op::Set("title".into(), json!("x")));
-        assert_eq!(ops[1].field(), "when");
+        assert_eq!(ops[1].field(), "tag");
         assert_eq!(Op::Unset("a".into()).field(), "a");
         assert_eq!(Op::Push("b".into(), json!(1)).field(), "b");
     }
