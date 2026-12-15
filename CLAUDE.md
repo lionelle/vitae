@@ -16,8 +16,11 @@ file — and:
   build;
 - serves an MCP server (`vitae mcp`, rmcp over stdio) for adding and querying.
 
-The design and build order are in `docs/PLAN.md`. **The user's CV data never
-goes in this repo**; test fixtures use made-up people.
+The design and build order are in `docs/PLAN.md`. `CONTRIBUTING.md` is the
+same agreement for people: setup, the gate, the promises tests guard, and
+recipes for the usual changes (a field, a section, a setting, a command or
+MCP tool, a template); keep the two in step. **The user's CV data never goes
+in this repo**; test fixtures use made-up people.
 
 ## Workflow — non-negotiable
 
@@ -27,16 +30,18 @@ goes in this repo**; test fixtures use made-up people.
    `cargo test` is blocked by the memcap hook, and its clippy call is weaker),
    and run its three reviews as one agent (rule 2 under "Machine limits").
 2. **The gate is green or the step isn't done.** `cargo fmt --all -- --check`,
-   `cargo clippy --all-targets --all-features -- -D warnings`,
-   `memcap cargo test --all-features`, and
+   `cargo clippy --all-targets --all-features -- -D warnings` (CI also runs
+   it with `--no-default-features`), `memcap cargo test --all-features`, and
    `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --document-private-items`
    must all pass.
 3. **Small, reviewable commits.** One logical change per commit. Never commit
    with a failing gate or a skipped hook (`--no-verify` is off-limits).
 4. **Tests land with the code.** Unit tests sit next to the code, named
-   `test_<fn>_<scenario>`. Integration tests in `tests/` run against
-   `tests/fixtures/`. Shared setup lives in `src/testing.rs` (unit tests) and
-   `tests/common/` (integration tests, which run the binary through it). No
+   `test_<fn>_<scenario>`. Integration tests in `tests/` run the binary on
+   copies of `samples/` or on new folders; `tests/fixtures/` holds the old
+   website's data (`init --from`'s input) and recorded HTTP. Shared setup
+   lives in `src/testing.rs` (unit tests) and `tests/common/` (integration
+   tests). No
    test touches the user's real data folder, and none touches the network
    except one `#[ignore]`d live-service test that CI never runs; HTTP goes
    through a trait with recorded responses.

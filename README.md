@@ -1,6 +1,6 @@
 # vitae
 
-This project was created because I always struggle at updating both my website and CV, tracking all the info, and finding where I put everything. Its goes is to keep a CV file base that can be used for multiple purposes. Will come back to it a bit later, but if you are interested, let me know.
+This project was created because I always struggle at updating both my website and CV, tracking all the info, and finding where I put everything. Its goal is to keep a CV file base that can be used for multiple purposes. Will come back to it a bit later, but if you are interested, let me know.
 
 ---
 
@@ -15,10 +15,10 @@ publications and talks — and let `vitae` do the rest:
 - run **hooks** after every change (for example, export to your website's repo and commit);
 - serve an **MCP** server so an assistant can add and query entries.
 
-> Status: every command in the plan works: data and checks, editing (by hand, by DOI, from
+> Status: everything below works: data and checks, editing (by hand, by DOI, from
 > OpenAlex), the three CVs (PDF, TeX, HTML or Markdown), export, hooks, the MCP server and
-> the website. Not yet released; see
-> `docs/PLAN.md` and `CHANGELOG.md`.
+> the website. Not yet released; `CHANGELOG.md` lists everything so far, and
+> `CONTRIBUTING.md` is the guide to the code.
 
 ## Install
 
@@ -26,9 +26,13 @@ publications and talks — and let `vitae` do the rest:
 cargo install --path .
 ```
 
-Hooks and MCP registration call `vitae` by name, so it needs to be on your `PATH`.
-Rendering a PDF needs `latexmk` and `xelatex` (`--format tex`, `html` and `md` need neither); the templates use the Libertinus fonts when they
-are installed, and Latin Modern otherwise.
+This needs Rust 1.100 or newer: with rustup, the repository's
+`rust-toolchain.toml` picks the right version for you. Hooks and MCP
+registration call `vitae` by name, so it needs to be on your `PATH`.
+Rendering a PDF needs `latexmk`, `xelatex` and `biber` (`--format tex`,
+`html` and `md` need none of them). `.github/workflows/ci.yml` lists the
+Ubuntu packages. The templates use the Libertinus fonts when they are
+installed, and Latin Modern otherwise.
 
 ## Your data
 
@@ -41,6 +45,49 @@ are installed, and Latin Modern otherwise.
 
 Making the data folder its own private git repository gives you history and backup.
 
+Only `profile.yml` (your name, at least) is required; every other file may be
+missing or empty:
+
+```text
+<data>/
+  vitae.toml        settings: the CVs' order and hidden sections, style, hooks, website, OpenAlex
+  profile.yml       name, headline, summary, website, ORCID and OpenAlex ids, interests, education
+  employment.yml    positions
+  teaching.yml      courses, each with the terms you taught it
+  service.yml       service roles, grouped by where they were held
+  advising.yml      graduate committees and other advising (long CV only)
+  grants.yml        grants, awards and fellowships (long CV only)
+  publications.bib  papers, and talks (entries with keywords = {talk})
+  projects.yml      projects, for a website (on the CVs only when [cv] show names them)
+  news.yml          stories about your work, for a website (likewise)
+  private.yml       phone, email, address: used only by render --contact
+  sections/*.yml    sections of your own: skills, memberships, honors, …
+  templates/        your copies of built-in templates (optional)
+  site/             your website's own pages, files and templates (optional)
+  out/              what vitae writes (vitae init adds it to .gitignore)
+  .schema/          JSON Schemas for your editor (vitae schema --write)
+```
+
+To start your own:
+
+1. Choose the folder once, for example `export VITAE_DIR=~/cv` in your
+   shell's profile (or `data_dir` in `~/.config/vitae/config.toml`), so
+   every command finds it.
+2. Run `vitae init --name "Ada Example"`. It writes a commented
+   `vitae.toml`, your profile and an empty file for each section.
+3. Add entries with `vitae add position`, `vitae add talk` and the rest.
+   Each one asks for the entry's fields.
+4. For a section of your own, such as skills, first run `vitae section new
+   skills --title Skills --layout categories`. Then `vitae add skill`
+   works.
+5. Write `private.yml` by hand (`vitae schema private` shows its fields)
+   and `chmod 600` it. Keep it out of any repository others can read.
+
+`vitae schema employment` prints a YAML file's fields as a JSON Schema; a
+name it doesn't know lists the ones it does. Papers and talks take BibTeX's
+fields instead (see Publications and talks below). The samples show every
+file in use.
+
 ## Try it
 
 `samples/` holds two complete data folders for made-up people (see `samples/README.md`):
@@ -51,6 +98,9 @@ vitae --data samples/academic list talks
 vitae --data samples/academic render long --contact
 vitae --data samples/resume render resume --contact
 ```
+
+`check` warns that the samples' `private.yml` can be read by others: git
+doesn't keep a file's mode. `chmod 600 samples/*/private.yml` quiets it.
 
 ## Commands
 
@@ -80,13 +130,19 @@ vitae --data samples/resume render resume --contact
 | `vitae hooks run [--event change\|render\|export\|site]` | Run the hooks in `vitae.toml` now |
 | `vitae mcp` | Serve the CV to an assistant over MCP (stdio) |
 
-Sections take their names, aliases or singulars: `talk`, `paper`, `position`,
-`role`, `skill`. Values are text as typed, except `true`/`false` and YAML
+### Editing entries
+
+Sections take their names, aliases or singulars: `talk`, `paper`,
+`position`, `role`, or `skill` for a section of your own called `skills`.
+Talks are the `presentations` section (alias `talks`), the name `vitae
+list` prints. Values are text as typed, except `true`/`false` and YAML
 starting with `[`, `{` or a quote: `--set 'bullets=[Leads the lab, Hires]'`.
 New entries go in newest-first order (current positions first), and so do new
 semesters. A service role names its group with `--set group=…`, and changing
 it moves the role. Each change is checked like `vitae check` before anything
 is written, and only the section's own file is rewritten.
+
+### Publications and talks
 
 Publications take their BibTeX field names (`booktitle`, `venueshort`,
 `award`, `cvshort`), plus `kind` (`conference`, `journal`, `abstract`, …),
@@ -141,6 +197,8 @@ The venue `vitae list --json` shows for a paper is its `booktitle` or
 in `presentations.yml`; vitae now ignores that file, and `vitae check`
 warns while it is there.
 
+### Importing from OpenAlex
+
 `pubs import` reads the works OpenAlex lists for the `openalex:` id in
 `profile.yml` (or `--openalex`). A work already among the papers (same
 OpenAlex id, DOI, or title within a year), or made a talk (same OpenAlex id),
@@ -154,6 +212,8 @@ OpenAlex answers without an account, but requests then share a small daily
 budget; a free key (`api_key` under `[openalex]` in `vitae.toml`) gives you
 your own. vitae never prints the key, even in errors.
 
+### Export
+
 `vitae export` holds everything except `private.yml` (never read for it) and
 what you keep off the website: `site: false` on a course, a service role, a
 project or a user-defined section; publications and talks still marked
@@ -166,6 +226,8 @@ when talks moved into the `.bib`: a talk has a `key` instead of an `id`, a
 `quoted`). A
 position's `site_role: {title, org, url}` puts it in the website's list of
 roles (older files say `site:`; `vitae fmt` renames it).
+
+### News, projects and links
 
 `news.yml` keeps stories about your work for a website's news page, newest
 first, with the fields a news list needs: `title`, `url` (a web address,
@@ -492,27 +554,17 @@ back in MCP results, so keep secrets out of hook commands.
 ## Development
 
 `vitae` is a Rust 2024 crate on the toolchain `rust-toolchain.toml` pins
-(rustup installs it on first use). The pre-commit hook runs the first, the
-second, the fourth and the last of these checks; CI runs them all but
-Pandoc's:
-
-```bash
-cargo fmt --all -- --check
-cargo clippy --all-targets --all-features -- -D warnings
-cargo clippy --all-targets --no-default-features -- -D warnings   # without the MCP server
-cargo test --all-features
-cargo test --all-features --test latex -- --ignored   # real PDFs: needs TeX, biber, pdftotext
-cargo test --all-features --test pandoc -- --ignored  # Markdown through seven Pandoc readers
-cargo audit                                            # known vulnerabilities in Cargo.lock
-RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --document-private-items
-```
+(rustup installs it on first use). [CONTRIBUTING.md](CONTRIBUTING.md) is the
+guide: setting up, the checks every commit passes, the rules the code keeps,
+the promises tests guard, and how to make the usual changes (a field, a
+section, a setting, a command or MCP tool, a template).
 
 `scripts/api-docs.sh` builds the code documentation (every module, type
 and function, private ones too) into `docs/api/`; open
 `docs/api/vitae/index.html`. Its front page walks from a data folder to a
 rendered file. The pages are generated, so git ignores them. `CLAUDE.md`
-holds the working agreement (the lint rules, the test layout, and a map of
-the modules), and `docs/PLAN.md` the original plan with notes on what was
+holds the same working agreement for coding assistants, with a map of the
+modules, and `docs/PLAN.md` the original plan with notes on what was
 built.
 
 ## License
