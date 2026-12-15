@@ -1,15 +1,10 @@
 {# One project as a card: its title (linked to its home), description, more
    links, and its role and status. #}
 {% from "macros.html.j2" import linked %}
+{% from "partials/project-parts.html.j2" import project_links, project_meta %}
 <article class="card">
   <h3>{{ linked(project.title, project.url) }}</h3>
 {% if project.description %}
   <p>{{ project.description }}</p>
 {% endif %}
-{% if project.links %}
-  <p class="card-links">{% for link in project.links %}<a href="{{ link.url | url }}">{{ link.label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
-{% endif %}
-{% if project.role or project.status %}
-  <p class="meta">{{ (project.role or "") | capitalize }}{% if project.role and project.status %} · {% endif %}{{ project.status or "" }}</p>
-{% endif %}
-</article>
+  {{ project_links(project) }}{{ project_meta(project) }}</article>

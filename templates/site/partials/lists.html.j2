@@ -3,6 +3,7 @@
    `{{ publication_list(data.publications) }}`. Each prints one HTML block
    with no blank line in it, so a Markdown page keeps it whole. #}
 {% from "macros.html.j2" import linked %}
+{% from "partials/project-parts.html.j2" import project_links, project_meta %}
 {# Publications, numbered down from the number of them unless `numbered`
    is false (a few recent ones on the home page). #}
 {% macro publication_list(pubs, numbered=true) -%}
@@ -71,10 +72,26 @@
 {% endfor %}
 </div>
 {%- endmacro %}
+{# Projects as cards (`partials/project.html.j2`), as the home page shows
+   the highlighted ones. #}
 {% macro project_cards(projects) -%}
 <div class="cards">
 {% for project in projects %}
 {% include "partials/project.html.j2" %}
 {% endfor %}
 </div>
+{%- endmacro %}
+{# Projects as a list, as the projects page shows them: each one's title
+   (linked to its home), description and more links, then its role, status
+   and years. #}
+{% macro project_list(projects) -%}
+<ul class="project-list">
+{% for project in projects %}
+  <li><h3>{{ linked(project.title, project.url) }}</h3>
+{% if project.description %}
+    <p>{{ project.description }}</p>
+{% endif %}
+    {{ project_links(project) }}{{ project_meta(project, years=true) }}</li>
+{% endfor %}
+</ul>
 {%- endmacro %}

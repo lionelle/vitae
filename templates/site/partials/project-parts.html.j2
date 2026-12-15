@@ -1,0 +1,15 @@
+{# Pieces of a project that its card (`partials/project.html.j2`) and the
+   projects page's list (`project_list` in `partials/lists.html.j2`) share.
+   Each prints inline HTML, or nothing, with no newline. #}
+{# A project's more links, between middle dots; nothing without any. #}
+{% macro project_links(project) -%}
+{% if project.links %}<p class="card-links">{% for link in project.links %}<a href="{{ link.url | url }}">{{ link.label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+{%- endmacro %}
+{# A project's role (capitalised), its status and, when `years`, its
+   years, between middle dots; a blank one is left out, and nothing prints
+   when it has none of them. #}
+{% macro project_meta(project, years=false) -%}
+{% set when = span(project.start, project.end) if years and project.start else "" %}
+{% set parts = [(project.role or "") | trim | capitalize, (project.status or "") | trim, when] | select | list %}
+{% if parts %}<p class="meta">{{ parts | join(" · ") }}</p>{% endif %}
+{%- endmacro %}

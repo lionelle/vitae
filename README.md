@@ -177,7 +177,7 @@ leave them out unless `[cv] show = ["news"]` (see Rendering). `vitae init
 --from` imports a `news.yml` it finds with the other files.
 
 `projects.yml` keeps what you lead or helped build, as a website shows it
-(cards on a home page, a projects page): `title`, and optionally
+(cards on the home page, a list on the projects page): `title`, and optionally
 `description`, `url`, more `links` (each a `label` and a `url`), `role`,
 `status` (`active`, `archive`, …), `start` and `end`, `highlight` (feature it
 on the home page), and `site: false` to keep it off the website. Links take

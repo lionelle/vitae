@@ -136,6 +136,114 @@ fn test_build_nav_hide_keeps_the_page_but_not_its_menu_item() {
     assert_eq!(research.menu, None);
 }
 
+/// A site built from three highlighted projects (one with a link, role and
+/// status, a finished one with only a status, a bare one), with `site`
+/// changed by `settings` first.
+fn projects_site(settings: impl FnOnce(&mut settings::SiteSettings)) -> tempfile::TempDir {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    loaded.cv.projects = serde_norway::from_str(
+        "- title: Live\n  url: https://example.org/live/\n  links:\n  - label: Docs\n    url: https://example.org/docs/\n  role: lead\n  status: alpha\n  start: 2021\n  highlight: true\n\
+         - title: Done\n  description: Did it.\n  status: archive\n  start: 2015\n  end: 2018\n  highlight: true\n\
+         - title: Bare\n  highlight: true\n",
+    )
+    .unwrap();
+    settings(&mut loaded.settings.site);
+    let out = tempfile::tempdir().unwrap();
+    build(&store, &loaded, &OPTIONS, out.path()).unwrap();
+    out
+}
+
+#[test]
+fn test_build_projects_page_lists_role_status_and_years() {
+    let out = projects_site(|_| {});
+    let page = read(out.path(), "projects/index.html");
+    let list = page.split(r#"<ul class="project-list">"#).nth(1).unwrap();
+    let list = list.split("</ul>").next().unwrap();
+    for part in [
+        r#"<p class="card-links"><a href="https://example.org/docs/">Docs</a></p><p class="meta">Lead · alpha · 2021 – Current</p></li>"#,
+        "<p>Did it.</p>",
+        r#"<p class="meta">archive · 2015 – 2018</p></li>"#,
+        "<li><h3>Bare</h3>\n    </li>",
+    ] {
+        assert!(list.contains(part), "{part} missing: {list}");
+    }
+    let blank = list.trim().lines().any(|line| line.trim().is_empty());
+    assert!(!blank, "one block, for a Markdown page: {list}");
+    assert!(!page.contains(r#"class="cards""#), "{page}");
+}
+
+#[test]
+fn test_build_home_links_the_projects_page_when_it_is_built() {
+    let out = projects_site(|site| site.nav_hide = vec!["projects".into()]);
+    let home = read(out.path(), "index.html");
+    let card_meta = r#"<p class="meta">Lead · alpha</p></article>"#;
+    let link = r#"<p class="more"><a href="/projects/">All projects &rarr;</a></p>"#;
+    assert!(home.contains(card_meta) && home.contains(link), "{home}");
+    assert!(
+        !home.contains(">Projects</a>") && home.contains(">Research</a>"),
+        "not in the menu: {home}"
+    );
+    let out = projects_site(|site| site.hide = vec!["projects".into()]);
+    let home = read(out.path(), "index.html");
+    assert!(
+        !home.contains("All projects") && home.contains(card_meta),
+        "no page, no link; the cards stay: {home}"
+    );
+}
+
+#[test]
+fn test_build_home_cards_print_only_the_meta_a_project_has() {
+    let out = projects_site(|_| {});
+    let home = read(out.path(), "index.html");
+    let cards = home.split(r#"<div class="cards">"#).nth(1).unwrap();
+    let cards = cards.split("</div>").next().unwrap();
+    let parts = [
+        r#"<p class="meta">archive</p></article>"#,
+        "<h3>Bare</h3>\n  </article>",
+    ];
+    assert!(has_all(cards, &parts), "status alone, no years: {cards}");
+    let blank = cards.trim().lines().any(|line| line.trim().is_empty());
+    assert!(!blank, "{cards}");
+}
+
+#[test]
+fn test_build_own_page_can_list_projects_in_one_block() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    loaded.cv.projects =
+        serde_norway::from_str("- title: Bare\n- title: Done\n  status: archive\n").unwrap();
+    let lab = "# Lab\n\n{% from \"partials/lists.html.j2\" import project_list %}\n\
+               {{ project_list(data.projects) }}\n\nAfter.\n";
+    put(&store, "site/pages/lab.md", lab);
+    let out = tempfile::tempdir().unwrap();
+    build(&store, &loaded, &OPTIONS, out.path()).unwrap();
+    let page = read(out.path(), "lab/index.html");
+    let parts = [
+        r#"<ul class="project-list">"#,
+        "<li><h3>Bare</h3>\n    </li>",
+        r#"<p class="meta">archive</p></li>"#,
+        "<p>After.</p>",
+    ];
+    assert!(has_all(&page, &parts), "{page}");
+    assert!(!page.contains("<pre>"), "one HTML block: {page}");
+}
+
+#[test]
+fn test_build_projects_page_escapes_role_and_status_once_and_drops_blanks() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    loaded.cv.projects = serde_norway::from_str(
+        "- title: X\n  role: '<b>'\n  status: 'R&D'\n- title: Y\n  role: ' '\n  status: archive\n",
+    )
+    .unwrap();
+    let out = tempfile::tempdir().unwrap();
+    build(&store, &loaded, &OPTIONS, out.path()).unwrap();
+    let page = read(out.path(), "projects/index.html");
+    let parts = [
+        r#"<p class="meta">&lt;b&gt; · R&amp;D</p>"#,
+        r#"<p class="meta">archive</p>"#,
+    ];
+    assert!(has_all(&page, &parts), "{page}");
+}
+
 #[test]
 fn test_build_shows_service_notes_only_when_published() {
     let (_dir, store, mut loaded) = crate::testing::loaded();

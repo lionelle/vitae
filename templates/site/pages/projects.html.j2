@@ -1,4 +1,5 @@
-{# The projects page: every project on the website, as cards. #}
-{% from "partials/lists.html.j2" import project_cards %}
+{# The projects page: every project on the website, as a list (the home
+   page shows the highlighted ones as cards). #}
+{% from "partials/lists.html.j2" import project_list %}
 <h1>Projects</h1>
-{{ project_cards(data.projects) }}
+{{ project_list(data.projects) }}

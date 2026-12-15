@@ -1,5 +1,6 @@
 //! `projects.yml`: software, programs and other work you lead or helped
-//! build, as a website shows them (cards on a home page, a projects page).
+//! build, as a website shows them (cards on the home page, a list on the
+//! projects page).
 //! The CVs leave them out unless `[cv] show` names `projects`.
 
 use schemars::JsonSchema;

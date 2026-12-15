@@ -215,6 +215,17 @@ All notable changes to this project are documented here. The format follows
   scheme or a trailing slash (`github.com/a/q`), linked as the title is: a
   link on paper is invisible. A project at a path on the website prints
   no address (the HTML CV still links its title there).
+- The website's projects page lists the projects (title, description and
+  links, then role, status and years) instead of showing them as cards;
+  `project_list` in `partials/lists.html.j2` prints that list for a page of
+  yours, and a copy of `lists.html.j2` in `site/templates/` made before
+  needs it for the projects page. A card and the list share
+  `partials/project-parts.html.j2`. The home page links "All projects →"
+  under the highlighted cards when the site has a projects page, so with
+  `nav_hide = ["projects"]` it is reached from there (highlight at least
+  one project). The home page's "All …" links sit right-aligned, in
+  smaller type, and a blank role or status is left out of a project's
+  card.
 - A project on a CV prints its `status` after its role (`lead · archive`),
   as the website's project cards do; the status alone when it has no role.
 - `presentations.yml` is retired: talks live in `publications.bib` (see

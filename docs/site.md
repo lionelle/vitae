@@ -26,11 +26,11 @@ something in it:
 
 | Page | Address | Shows |
 |---|---|---|
-| home | `/` | Your photo, current roles (positions with `site_role`), interests, your `index.md` as an introduction, highlighted projects, the three latest papers and news stories |
+| home | `/` | Your photo, current roles (positions with `site_role`), interests, your `index.md` as an introduction, highlighted projects as cards (then "All projects →" when the site has a projects page, in the menu or not), the three latest papers and news stories |
 | research | `/research/` | Publications, newest first, then talks, newest first, and `[cv] talks_note` |
 | teaching | `/teaching/` | Every course on the website, as the catalogue lists it, with the terms you taught it (not their notes) |
 | service | `/service/` | Roles by where they are held, with their notes when `[site] service_notes = true` |
-| projects | `/projects/` | Every project on the website, as cards |
+| projects | `/projects/` | Every project on the website, as a list: title, description and links, then role, status and years. `nav_hide = ["projects"]` keeps it out of the menu, reached from the home page's "All projects →" link under the highlighted projects (highlight at least one) |
 | news | `/news/` | Every story |
 | cv | `/cv/` | The PDFs `[site] pdfs` names, and the long CV as a web page: only with `[site] show = ["cv"]` |
 
@@ -112,6 +112,7 @@ The lists in `partials/lists.html.j2` are the ones the built-in pages show:
 | `course_list(courses)` | `data.teaching` |
 | `service_list(groups)` | `data.service` |
 | `project_cards(projects)` | `data.projects`, or a filtered list (`data.projects \| selectattr("highlight") \| list`) |
+| `project_list(projects)` | The same, as the projects page's list |
 
 Each prints one block of HTML with no blank line in it, so a Markdown page
 keeps it whole.
@@ -171,6 +172,7 @@ in the data folder's `templates/` does too, after it. The theme's files:
 | `pages/research.html.j2` … `pages/cv.html.j2`, `pages/404.html.j2` | Each built-in page's body |
 | `partials/lists.html.j2` | The lists |
 | `partials/project.html.j2` | A project's card |
+| `partials/project-parts.html.j2` | A project's links and its role, status and years, shared by its card and the projects page's list |
 | `partials/social.html.j2` | One footer link: its icon, or its name |
 | `cv-sections.html.j2`, `macros.html.j2` | The CV page's sections, shared with `vitae render --format html` |
 

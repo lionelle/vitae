@@ -1,6 +1,7 @@
 {# The home page: the photo, name, current roles and interests; the page's
    own text (an `index.md` of yours) as the introduction; then highlighted
-   projects and the latest publications and news. #}
+   projects (with a link to the projects page when the site has one, in the
+   menu or not) and the latest publications and news. #}
 {% extends "layout.html.j2" %}
 {% from "partials/lists.html.j2" import news_list, project_cards, publication_list %}
 {% block main %}
@@ -29,6 +30,9 @@
 {% if highlighted %}
 <h2>Highlighted Projects</h2>
 {{ project_cards(highlighted) }}
+{% if site.pages.projects %}
+<p class="more"><a href="{{ site.pages.projects }}">All projects &rarr;</a></p>
+{% endif %}
 {% endif %}
 {% if data.publications %}
 <h2>Recent Publications</h2>
