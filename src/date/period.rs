@@ -2,7 +2,8 @@
 //! 2026-06`), and the spans entries cover. An entry is kept when one of its
 //! spans overlaps the period: a talk on its date, a position or a service
 //! role for as long as it ran (an ongoing one from its start on), a course
-//! in each term it was taught.
+//! in each term it was taught. An undated entry is kept only when it is
+//! still going and the period has no end.
 
 use super::{Date, RANGE};
 

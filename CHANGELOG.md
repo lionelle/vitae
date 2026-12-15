@@ -29,10 +29,10 @@ All notable changes to this project are documented here. The format follows
   and refuses one the form never shows. Both go into the file name and fire
   no hooks, in every format and in the MCP `render` tool. A public file
   can no longer be named like a contact one (a section called `contact`).
-- `vitae list --year`, `--from` and `--to` (`--since` is `--from`'s alias):
-  a period across every section when no section is named, also in the MCP
-  `query` tool, whose `section` is now optional.
-
+- `vitae list --year`, `--from` and `--to` (`--since` is `--from`'s alias,
+  and now takes any date): with a period or `--text` and no section, every
+  section's entries that pass, also in the MCP `query` tool, whose
+  `section` is now optional.
 - `vitae site workflow [--branch BRANCH]` adds
   `.github/workflows/vitae-site.yml`: on every push to the repository's
   branch it installs the newest vitae (built once per commit and cached),

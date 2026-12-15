@@ -13,7 +13,8 @@ use crate::model::{Cv, Entry, EntryView, Section};
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Filter {
     /// Keep entries with a span in this period (all of them when it is all
-    /// time); undated entries are dropped otherwise.
+    /// time); undated entries are dropped otherwise, but for one still going
+    /// in a period with no end ([`Period::keeps`]).
     pub period: Period,
     /// Keep entries with this text, ignoring case, in any field.
     pub text: Option<String>,

@@ -1,6 +1,7 @@
 //! Styled text: a citation or a talk line is built once as [`Rich`] text,
-//! then written as TeX for the CVs or as plain text for the export, so both
-//! follow the same formatting rules.
+//! then written as TeX, HTML or Markdown for the CVs (each language's
+//! `rich` filter) or as plain text for the export, so both follow the same
+//! formatting rules.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

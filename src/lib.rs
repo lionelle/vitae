@@ -24,8 +24,9 @@
 //!    every rule about what a form keeps lives there. [`cite`] writes the
 //!    citations and talks as styled text ([`rich`]).
 //! 4. A template fills it in ([`render::tex`] for TeX, [`render::html`]
-//!    for HTML) and a [`render::Format`] finishes the file: a PDF through
-//!    latexmk ([`render::pdf`]), or the TeX or web page itself.
+//!    for HTML, [`render::md`] for Markdown) and a [`render::Format`]
+//!    finishes the file: a PDF through latexmk ([`render::pdf`]), or the
+//!    TeX, web page or Markdown itself.
 //!    [`render::catalog`] lists every choice a render takes: templates,
 //!    formats, forms, looks and palettes.
 //! 5. [`export`] makes the public JSON snapshot instead, and [`site`] a
@@ -48,11 +49,13 @@
 //! # What stays private
 //!
 //! `private.yml` (phone, email, address) is read only for a render with
-//! contact details (and copied in once by `vitae init --from`); that render
-//! writes a file of its own, readable by its owner only, and fires no
-//! hooks. The export never reads it. In templates every value is TeX- or
-//! HTML-escaped ([`render::tex`], [`render::html`]), so no CV text or web
-//! record can run TeX or write HTML into a page.
+//! contact details, and by a site build to make sure no page publishes it
+//! (and copied in once by `vitae init --from`); that render writes a file
+//! of its own, readable by its owner only, and fires no hooks. The export
+//! never reads it. In templates every value is TeX-, HTML- or
+//! Markdown-escaped ([`render::tex`], [`render::html`], [`render::md`]), so
+//! no CV text or web record can run TeX, write HTML into a page or make
+//! Markdown markup.
 //!
 //! # Shared pieces
 //!

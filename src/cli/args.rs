@@ -70,7 +70,9 @@ pub enum Command {
     ///
     /// A period keeps what falls in it: a talk or a paper by its date, a
     /// position or a role while it ran, a course with only the terms taught
-    /// in it; undated entries are left out, and the period heads the CV.
+    /// in it; undated entries are left out (but one still going, such as a
+    /// project with no start, in a period with no end), and the period heads
+    /// the CV.
     Render(RenderArgs),
     /// Import publications from OpenAlex.
     #[command(subcommand)]
@@ -277,9 +279,10 @@ pub struct RenderArgs {
     #[arg(long, value_name = "DIR")]
     pub out: Option<PathBuf>,
     /// Only these sections, in the CV's order, even ones the CV leaves out
-    /// (but none the form never shows: the résumé keeps employment,
-    /// education and user-defined sections): `--section talks,service`.
-    /// Repeat it, or separate names with commas.
+    /// (but none the form never shows: the résumé has only employment,
+    /// education and user-defined sections, and the short CV no advising,
+    /// grants or certifications): `--section talks,service`. Repeat it, or
+    /// separate names with commas.
     #[arg(long = "section", value_name = "SECTION", value_delimiter = ',')]
     pub sections: Vec<String>,
     /// Which time to keep (last, as its own heading in the help).

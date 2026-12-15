@@ -193,7 +193,8 @@ pub trait Entry: Serialize {
         None
     }
 
-    /// Whether the entry is still going (a position or role with no end).
+    /// Whether the entry is still going (a position, role, project or dated
+    /// entry with no end).
     fn ongoing(&self) -> bool {
         false
     }
@@ -227,10 +228,11 @@ pub struct EntryView {
     pub section: String,
     /// The entry's id.
     pub id: String,
-    /// The date it sorts on and lists show.
+    /// The date it sorts on and lists show (in a period, a course's last
+    /// term there).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub date: Option<Date>,
-    /// Still going: a position or role with no end.
+    /// Still going: a position, role, project or dated entry with no end.
     #[serde(skip_serializing_if = "is_false")]
     pub current: bool,
     /// One line describing it.

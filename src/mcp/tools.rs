@@ -453,7 +453,8 @@ pub struct RenderRequest {
     pub contact: bool,
     /// Only these sections (names, aliases or singulars), in the CV's
     /// order, even ones the CV leaves out (but not one the form never shows:
-    /// the résumé keeps employment, education and user-defined sections). The
+    /// the résumé has only employment, education and user-defined sections,
+    /// and the short CV no advising, grants or certifications). The
     /// choice goes into the file name, and the render fires no hooks.
     #[serde(default)]
     pub sections: Vec<String>,

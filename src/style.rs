@@ -65,7 +65,7 @@ impl StyleSettings {
 }
 
 /// One render's own style, over `[style]` in `vitae.toml`: what it sets
-/// wins (see [`StyleSettings::resolve_with`]).
+/// wins, and a palette it names starts from its own colours.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StyleOverride {

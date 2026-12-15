@@ -2,8 +2,9 @@
 //! everything but `private.yml` (which it never reads) and what is marked
 //! to stay off the website: `site: false` courses, roles, projects and
 //! user-defined sections, publications still to review, and service roles'
-//! notes (unless `[site] service_notes` publishes them). Citations and talks come preformatted, both as styled
-//! spans and as plain text, so the website formats them the way the CVs do.
+//! notes (unless `[site] service_notes` publishes them). Citations and
+//! talks come preformatted, both as styled spans and as plain text, so the
+//! website formats them the way the CVs do.
 
 use std::path::Path;
 
@@ -41,7 +42,8 @@ pub fn is_export(text: &str) -> bool {
 /// The JSON `vitae export` writes.
 #[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 pub struct Export {
-    /// The version of this shape: [`SCHEMA_VERSION`].
+    /// The version of this shape (1), raised on any change a reader could
+    /// trip over.
     pub schema_version: u32,
     /// What wrote it (`vitae 0.1.0`).
     pub generator: String,

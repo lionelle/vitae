@@ -103,7 +103,7 @@ impl Server {
 
     /// `query`.
     #[tool(
-        description = "Entries with their ids, dates, summaries and fields: one section's, or every section's that pass the filters. Filter by period (year: 2006; or from and/or to: 2025-07, Fall 2025; since is from as a year) and by text. A period keeps what falls in it: talks and papers by date, positions and roles while they ran, courses by their terms; undated entries are left out.",
+        description = "Entries with their ids, dates, summaries and fields: one section's, or every section's that pass the filters. Filter by period (year: 2006; or from and/or to: 2025-07, Fall 2025; since is from as a year) and by text. A period keeps what falls in it: talks and papers by date, positions and roles while they ran, courses by their terms; undated entries are left out, but for one still going (a project with no start) in a period with no end.",
         annotations(read_only_hint = true)
     )]
     async fn query(&self, Parameters(request): Parameters<QueryRequest>) -> CallToolResult {

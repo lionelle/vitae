@@ -9,13 +9,15 @@ Keep the facts of your CV in one folder — YAML for most sections, BibTeX for
 publications — and let `vitae` do the rest:
 
 - render a **long** and a **short** academic CV, or a one-page **résumé**, to PDF through
-  LaTeX (`latexmk -xelatex`) or as TeX, plain or fancy, in a palette of your choice;
+  LaTeX (`latexmk -xelatex`) or as TeX, one web page or Markdown, plain or fancy, in a
+  palette of your choice, for your whole career or one period;
 - **export** a JSON snapshot for a website, without your private contact details;
 - run **hooks** after every change (for example, export to your website's repo and commit);
 - serve an **MCP** server so an assistant can add and query entries.
 
 > Status: every command in the plan works: data and checks, editing (by hand, by DOI, from
-> OpenAlex), the three CVs, export, hooks and the MCP server. Not yet released; see
+> OpenAlex), the three CVs (PDF, TeX, HTML or Markdown), export, hooks, the MCP server and
+> the website. Not yet released; see
 > `docs/PLAN.md` and `CHANGELOG.md`.
 
 ## Install
@@ -25,7 +27,7 @@ cargo install --path .
 ```
 
 Hooks and MCP registration call `vitae` by name, so it needs to be on your `PATH`.
-Rendering a PDF needs `latexmk` and `xelatex` (`--format tex` needs neither); the templates use the Libertinus fonts when they
+Rendering a PDF needs `latexmk` and `xelatex` (`--format tex`, `html` and `md` need neither); the templates use the Libertinus fonts when they
 are installed, and Latin Modern otherwise.
 
 ## Your data
@@ -108,7 +110,7 @@ your own. vitae never prints the key, even in errors.
 `vitae export` holds everything except `private.yml` (never read for it) and
 what you keep off the website: `site: false` on a course, a service role, a
 project or a user-defined section; publications still marked `cvreview`; and service roles'
-`notes`. Publications and talks carry their citation as the CVs format it,
+`notes` (unless `[site] service_notes = true`). Publications and talks carry their citation as the CVs format it,
 both as styled spans and as plain text. The JSON starts with
 `"schema_version": 1`, raised on any change a reader could trip over. A
 position's `site_role: {title, org, url}` puts it in the website's list of
@@ -229,8 +231,8 @@ started. `--no-hooks` skips them, and they never fire from inside a hook, so
 a hook that runs `vitae` cannot loop. `vitae hooks run` exits with 3 when a
 hook fails. Render hooks fire only for a usual render: not with `--contact`
 (the file holds your private details), and not for a trial with its own
-form or style (see Rendering), which a hook copying the file somewhere
-fixed would otherwise publish.
+form, style, period or sections (see Rendering), which a hook copying the
+file somewhere fixed would otherwise publish.
 
 ## MCP
 
@@ -269,7 +271,8 @@ folder, with shell escape off; `tex` writes the TeX alone, as a `.tex`
 file (`--tex-only` is the same as `--format tex`); `html` writes the CV as
 one web page, its style inside it, in the same look and colours as the PDF
 (templates `NAME.html.j2`, with Jinja's `{{ }}` and `{% %}`, every value
-HTML-escaped, and links limited to web and mail addresses); `md` writes it as
+HTML-escaped, and links limited to web and mail addresses and paths on
+your website); `md` writes it as
 Markdown, to paste into a form or a document or convert with Pandoc
 (templates `NAME.md.j2`; every value escaped so it reads as its own text in
 CommonMark, GitHub, Pandoc, the original Markdown, Python-Markdown and
@@ -280,8 +283,9 @@ It writes `<data>/out/<your-name>-<template>.pdf` (or `.tex`, `.html`,
 `.md`).
 `--contact` adds phone, email and address from `private.yml`, to a file of
 its own (`…-contact.pdf`, readable only by you, like `private.yml`), and
-fires no render hooks, which might publish it. Nothing else ever reads that
-file (but `init --from`, which copies it in).
+fires no render hooks, which might publish it. Nothing else reads that file
+but `vitae site build`, only to check that no page publishes it, and
+`init --from`, which copies it in.
 
 One render can also choose, without touching `vitae.toml`:
 
@@ -311,16 +315,19 @@ annual review, a report, or a list to paste somewhere.
   as the month it starts (Winter January, Spring March, Summer June, Fall
   September), so an academic year (`--from 2025-07 --to 2026-06`) holds
   each term once. Undated entries (advising's, a user-defined section's
-  undated ones, a project with no start) are left out. The period
+  undated ones) are left out, and so is a project with no start, unless it
+  is still going and the period has no end (`--from` alone). The period
   goes under your name; the long CV leaves out the text that sums up a
   whole career (the teaching summary and topics, the talks' closing note),
   and the short CV counts its recent years back from the period's end and
   keeps the positions and roles that ran then.
 - `--section talks,service` (or `--section` repeated) keeps only those
-  sections, in the CV's order, even ones the CV leaves out (`hide`, or news
-  and projects); naming education keeps its certifications, naming
-  certifications alone prints them without the degrees. A section the form
-  never shows (talks on the résumé, advising on the short CV) is an error.
+  sections, in the CV's order, even ones the CV leaves out (`hide`, news
+  and projects, or a user-defined section whose `forms` leave this CV out);
+  naming education keeps its certifications (unless `hide` names them),
+  naming certifications alone prints them without the degrees. A section
+  the form never shows (talks on the résumé, advising on the short CV) is
+  an error.
 
 Both go into the file name and fire no render hooks:
 
@@ -352,13 +359,14 @@ name them otherwise to keep every render's file apart.
   listed in the comment at the top of the built-in template.
 - A DOI or other address that does not fit at the end of a line moves to
   the next one, instead of running into the margin.
-- Template syntax uses `((( value )))`, `((* block *))` and `((= comment =))` so it
-  never clashes with TeX. Every value is TeX-escaped for you, and link
+- TeX templates use `((( value )))`, `((* block *))` and `((= comment =))` so they
+  never clash with TeX (HTML and Markdown templates use Jinja's own). Every value is TeX-escaped for you, and link
   targets are percent-encoded, so text from a web record cannot run TeX.
 - `vitae.toml`'s `[cv]` table sets `self_names` (names bolded in author
   lists, in the CVs and the export; none by default),
   `recent_years`, `order` (section order; the résumé keeps its own) and
-  `hide`, sections left out of every render: `hide = ["grants"]` drops the
+  `hide`, sections left out of every render that does not name them with
+  `--section`: `hide = ["grants"]` drops the
   grants section wherever it would print, while its entries stay in
   `grants.yml` (and in the export), so deleting the line brings it back. A
   name may be any alias (`talks`); `hide = ["certifications"]` keeps the
@@ -411,9 +419,11 @@ highlight = "B22234"
 ## Security
 
 vitae treats what an MCP client sends and what web services return as
-untrusted: every value reaches TeX, HTML and BibTeX escaped, links must be
-web addresses, the MCP tools write only inside the data folder, and nothing
-but a render with `contact` reads `private.yml`. The data folder's own
+untrusted: every value reaches TeX, HTML, Markdown and BibTeX escaped,
+links must be web or mail addresses (or a path on your website), the MCP
+tools write only inside the data folder, and nothing reads `private.yml` but
+a render with `contact` (and a site build, only to check no page publishes
+it). The data folder's own
 `vitae.toml` and `templates/` are trusted, so do not run vitae on a folder
 you did not make or check: its hooks are shell commands that run after
 changes and renders, and its templates can make TeX read any file you can
@@ -433,7 +443,7 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo clippy --all-targets --no-default-features -- -D warnings   # without the MCP server
 cargo test --all-features
 cargo test --all-features --test latex -- --ignored   # real PDFs: needs TeX, biber, pdftotext
-cargo test --all-features --test pandoc -- --ignored  # Markdown through four Pandoc readers
+cargo test --all-features --test pandoc -- --ignored  # Markdown through seven Pandoc readers
 cargo audit                                            # known vulnerabilities in Cargo.lock
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --document-private-items
 ```

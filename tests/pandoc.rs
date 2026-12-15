@@ -1,7 +1,8 @@
 //! The Markdown a render writes, read by Pandoc: no value of the CV may
-//! become markup in Pandoc's own Markdown, `commonmark_x` or GitHub's
-//! (`gfm`), nor a bare link where Pandoc links bare addresses. Ignored by
-//! default (it needs `pandoc`); run it with
+//! become markup in Pandoc's own Markdown, `commonmark_x`, GitHub's
+//! (`gfm`), the original Markdown (`markdown_strict`), PHP Markdown Extra
+//! or `MultiMarkdown`, nor a bare link where Pandoc links bare addresses.
+//! Ignored by default (it needs `pandoc`); run it with
 //!
 //! ```text
 //! memcap cargo test --all-features --test pandoc -- --ignored

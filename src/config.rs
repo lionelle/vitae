@@ -37,7 +37,8 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 #          "presentations", "advising", "grants", "service"]
 
 # Sections to leave out of every render (the long and short CVs and the
-# résumé), by name or alias. Their entries stay in the data and in the
+# résumé) that does not name them with --section, by name or alias. Their
+# entries stay in the data and in the
 # export, so deleting the line brings a section back. Certifications print
 # under education, so hiding education hides them too.
 # hide = ["grants"]
@@ -75,9 +76,10 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 
 [site]
 # The website `vitae site build` makes in out/site/: pages for your
-# sections, your CV with its PDFs, and the pages you write in site/pages/
-# (Markdown or HTML). site/static/ is copied as it is (images, a CNAME), and
-# site/templates/ replaces any file of the theme. Nothing marked
+# sections (and your CV with its PDFs when `show` names "cv"), and the
+# pages you write in site/pages/ (Markdown or HTML). site/static/ is
+# copied as it is (images, a CNAME), and site/templates/ replaces any file
+# of the theme. Nothing marked
 # `site: false` reaches it, nor private.yml. `vitae site serve` previews
 # it at http://127.0.0.1:8080/ while you edit.
 # title = "Ada Example"               # the profile's name by default
@@ -234,8 +236,9 @@ pub struct CvSettings {
     /// Section order in the CV, by section name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub order: Vec<String>,
-    /// Sections left out of every render, by name or alias; their entries
-    /// stay in the data and the export.
+    /// Sections left out of every render that does not name them
+    /// (`--section`), by name or alias; their entries stay in the data and
+    /// the export.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hide: Vec<String>,
     /// Sections the CVs leave out unless named here (projects, news), by

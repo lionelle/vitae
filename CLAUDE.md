@@ -8,9 +8,11 @@ A Rust CLI that keeps the facts of one person's CV in a **data folder** outside
 this repo — YAML files per section, publications in a `.bib` file — and:
 
 - renders long and short academic CVs and a one-page résumé: minijinja
-  templates → `.tex` → `latexmk -xelatex`;
+  templates → `.tex` → `latexmk -xelatex`, or the TeX, one HTML page or
+  Markdown;
 - exports a public JSON snapshot (never `private.yml`) for a website;
-- runs hooks from `vitae.toml` after every change, render and export;
+- runs hooks from `vitae.toml` after every change, render, export and site
+  build;
 - serves an MCP server (`vitae mcp`, rmcp over stdio) for adding and querying.
 
 The design and build order are in `docs/PLAN.md`. **The user's CV data never
@@ -201,7 +203,7 @@ cargo build
 cargo run -- --help
 memcap cargo test --all-features
 memcap cargo test --all-features --test latex -- --ignored   # real PDFs (biber, pdftotext), samples included
-memcap cargo test --all-features --test pandoc -- --ignored  # Markdown read by four Pandoc readers (needs pandoc)
+memcap cargo test --all-features --test pandoc -- --ignored  # Markdown read by seven Pandoc readers (needs pandoc)
 memcap cargo test --all-features --test live -- --ignored    # the real doi.org/Crossref/OpenAlex; never in CI
 cargo lint                                       # clippy, -D warnings
 cargo fmt-check
