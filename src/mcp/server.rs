@@ -268,7 +268,7 @@ result). Publications and talks take BibTeX field names plus `date` and `key`, a
 publication `kind` (a talk's kind is its `type`: Keynote, Panelist). \
 add_paper_from_doi adds a paper by DOI; pubs_import lists (dry_run) or imports the \
 author's new works from OpenAlex, marked `cvreview` and kept off the CVs and the export: once \
-the user has checked one, clear it with update_entry (section publications, set \
+the user has checked one, clear it with update_entry (section publications or talks, set \
 {\"cvreview\": null}). export returns the public JSON snapshot; render builds a CV, as PDF, \
 TeX, HTML or Markdown, in vitae.toml's style or one of its own, for a period or some sections; render_options lists the templates, looks, \
 palettes and colours it takes. site_pages lists the website's pages and site_build builds it \

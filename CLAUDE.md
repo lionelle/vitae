@@ -105,9 +105,10 @@ goes through the same validation and fires the same hooks.
   and the `Period` (`--year`, `--from`, `--to`) that keeps entries by the
   `Span`s they cover (`Entry::spans`); entry ids and slugs.
 - `src/model/` — one file per section; `custom.rs` (user-defined sections),
-  `section.rs` (names and aliases), `private.rs`, `bib.rs` (reading and
-  writing `publications.bib`: papers, and the talks, `bib/talk.rs`, the
-  entries whose `keywords` include `talk`).
+  `section.rs` (names and aliases), `private.rs`, `bib.rs` (reading
+  `publications.bib`: papers, and the talks in `bib/talk.rs`, the entries
+  whose `keywords` include `talk`; `bib/entry.rs` writes one entry as
+  text).
 - `src/store.rs` + `store/write.rs`, `src/fsutil.rs` — load and validate;
   locked writes; optional reads and atomic file writes (`fsutil`).
 - `src/check.rs`, `src/query.rs`, `src/schema.rs` — check, list/query
@@ -119,12 +120,13 @@ goes through the same validation and fires the same hooks.
   file), `fields.rs` (`--set`/`--unset`/`--push` applied through an entry's
   JSON form), `entries.rs` (add/update/end for every YAML section through one
   generic `dispatch`), `papers.rs` (the same for `.bib` entries, papers and
-  talks, spliced in as text through `model/bib/entry.rs`).
+  talks, by BibTeX field name, read-back names such as `event` refused,
+  spliced in as text through `model/bib/entry.rs`).
 - `src/fetch/` — the web: the `Http` trait (`Web` in use, `recorded::Recorded`
   in tests, replaying `tests/fixtures/http/`), doi.org and `crossref.rs` for a
   DOI, `openalex.rs` for an author's works; both map to one `Work`.
-- `src/pubs.rs` — `pubs import`/`sync`: match works to the `.bib`, import the
-  new ones marked `cvreview`.
+- `src/pubs.rs` — `pubs import`/`sync`: match works to the `.bib`'s papers
+  (and talks by OpenAlex id), import the new ones marked `cvreview`.
 - `src/prompt.rs` — questions for `vitae add`, generated from each entry
   type's JSON Schema, behind the `Ask` trait (`Terminal` is dialoguer).
 - `src/rich.rs`, `src/cite.rs` — styled text; citations and talks for the

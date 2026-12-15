@@ -211,9 +211,11 @@ pub struct AddArgs {
 pub struct EditArgs {
     /// The section.
     pub section: String,
-    /// The entry's id (see `vitae list <section>`).
+    /// The entry's id: a paper's or talk's citation key (see
+    /// `vitae list <section>`).
     pub id: String,
-    /// Set a field, as `field=value`.
+    /// Set a field, as `field=value` (papers and talks by BibTeX name:
+    /// `eventtitle`, not `event`).
     #[arg(long, value_name = "FIELD=VALUE", value_parser = parse_assignment)]
     pub set: Vec<(String, serde_json::Value)>,
     /// Remove a field.

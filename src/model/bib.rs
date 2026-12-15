@@ -1,4 +1,4 @@
-//! `publications.bib`: publications as BibTeX/BibLaTeX.
+//! `publications.bib`: publications and talks as BibTeX/BibLaTeX.
 //!
 //! The file stays an ordinary `.bib` a paper can `\addbibresource`. Reading
 //! goes through the `biblatex` crate, which resolves LaTeX (`{\"o}` → `ö`,

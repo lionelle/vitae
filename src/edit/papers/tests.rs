@@ -365,6 +365,19 @@ fn test_update_refuses_the_names_an_entry_reads_back_with() {
 }
 
 #[test]
+fn test_update_refuses_book_and_the_old_quoted() {
+    let talks = &Section::Presentations;
+    let fields = object(json!({"title": "T", "eventtitle": "E", "date": 2024}));
+    let (text, key) = add("", talks, &fields, &HashSet::new()).unwrap();
+    let quoted = [Op::Set("Quoted".into(), json!(true))];
+    let err = update(&text, talks, &key, &quoted).unwrap_err();
+    assert!(err.to_string().contains("`quoted` is gone"), "{err}");
+    let book = [Op::Set("book".into(), json!("B"))];
+    let err = update(SRC, PAPERS, "example2020tests", &book).unwrap_err();
+    assert!(err.to_string().contains("`book` is `booktitle`"), "{err}");
+}
+
+#[test]
 fn test_talk_schema_and_fields_have_no_kind() {
     let talks = &Section::Presentations;
     let of_talks = schema(talks);

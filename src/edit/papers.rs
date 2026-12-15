@@ -5,7 +5,9 @@
 //! that vitae reads itself: a paper's `kind` (which sets the entry type and
 //! `cvtype`), `date` (written as `date` with a day, else `year`/`month`),
 //! and `key` or `id` (the citation key; setting it on an entry renames the
-//! entry). A new talk is `@unpublished` with `keywords = {talk}`.
+//! entry). A new talk is `@unpublished` with `keywords = {talk}`. Names an
+//! entry reads back with (`event`, `speakers`, `venue_short`) are refused,
+//! naming the field to set.
 
 use std::collections::HashSet;
 use std::hash::BuildHasher;
@@ -31,14 +33,16 @@ pub const KEY: &str = "key";
 /// Another name for [`KEY`], as every other section calls it.
 pub const ID: &str = "id";
 
-/// The field giving when a publication appeared, as vitae writes it.
+/// The field giving when a publication appeared or a talk was given, as
+/// vitae writes it.
 pub const DATE: &str = "date";
 
 /// Names an entry reads back with (`vitae list --json`, `vitae query`, the
-/// MCP tools; the first five are also the old `presentations.yml` names)
-/// that are not the BibTeX field to write, with the field each one is:
-/// written as they are, they would sit beside it and change nothing.
-const READ_NAMES: [(&str, &str); 9] = [
+/// MCP tools; `speakers`, `event`, `when` and `short` are also the old
+/// `presentations.yml` names) that are not the BibTeX field to write, with
+/// the field each one is: written as they are, they would sit beside it and
+/// change nothing.
+const READ_NAMES: [(&str, &str); 11] = [
     ("speakers", field::AUTHOR),
     ("event", field::EVENTTITLE),
     ("when", field::EVENTDATES),
@@ -48,19 +52,25 @@ const READ_NAMES: [(&str, &str); 9] = [
     ("review", field::CVREVIEW),
     ("venue_short", field::VENUESHORT),
     ("page_count", "pagetotal"),
+    ("editors", "editor"),
+    ("book", "booktitle"),
 ];
+
+/// A field the old `presentations.yml` had that talks no longer take.
+const QUOTED: &str = "quoted";
 
 /// The fields `date` replaces: a date is written as one of these.
 const DATE_FIELDS: [&str; 3] = [DATE, "year", "month"];
 
-/// A field vitae reads on a publication, besides its kind.
+/// A field vitae reads on a publication or a talk (besides a publication's
+/// kind).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PaperField {
     /// Its BibTeX name.
     pub name: &'static str,
     /// What it holds.
     pub help: &'static str,
-    /// Whether a new publication needs it.
+    /// Whether a new entry needs it.
     pub required: bool,
     /// Whether `vitae add` asks for it; the others are marks an import or a
     /// hand sets.
@@ -113,7 +123,7 @@ pub const FIELDS: [PaperField; 14] = [
     ),
     paper(
         DATE,
-        "When it was published (2026, 2026-03); written as year and month.",
+        "When it was published (2026, 2026-03, 2026-03-15); written as `date` with a day, else year and month.",
         true,
         true,
     ),
@@ -227,7 +237,8 @@ pub fn schema(section: &Section) -> Value {
 /// # Errors
 ///
 /// [`Error::Usage`] when a value is not text, a date is a term (BibTeX has
-/// no form for one), a talk is given a `kind`, or the entry does not read
+/// no form for one), a field is given by its read-back name (`event` for
+/// `eventtitle`), a talk is given a `kind`, or the entry does not read
 /// back as one of `section`: a paper without a title, author or date, a
 /// talk without a title, `eventtitle` or date, or `keywords` that put it in
 /// the other section.
@@ -392,8 +403,9 @@ fn read_back(entry: &BibEntry, section: &Section) -> Result<String> {
 /// # Errors
 ///
 /// [`Error::NotFound`] when there is no such entry, [`Error::Usage`] for a
-/// push, a removed key, a value that is not text, a term as a date or a
-/// talk's `kind`, and [`Error::Format`] when `src` cannot be parsed.
+/// push, a removed key, a value that is not text, a term as a date, a field
+/// given by its read-back name or a talk's `kind`, and [`Error::Format`]
+/// when `src` cannot be parsed.
 pub fn update(src: &str, section: &Section, key: &str, ops: &[Op]) -> Result<(String, String)> {
     let located = entry::locate(src, key);
     let located = located.map_err(|err| Error::format(bib::FILE, err))?;
@@ -461,8 +473,13 @@ fn set(entry: &mut BibEntry, section: &Section, name: &str, text: &str) -> Resul
 }
 
 /// Fails when `name` is how an entry of `section` reads back rather than
-/// the BibTeX field it is written as (`event` for `eventtitle`).
+/// the BibTeX field it is written as (`event` for `eventtitle`), or is the
+/// old talks' `quoted`.
 fn written_name(section: &Section, name: &str) -> Result<()> {
+    if name.eq_ignore_ascii_case(QUOTED) {
+        let message = format!("`{QUOTED}` is gone: a talk's title is always in quotation marks");
+        return Err(usage(section, message));
+    }
     let read = READ_NAMES
         .iter()
         .find(|(read, _)| name.eq_ignore_ascii_case(read));

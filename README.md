@@ -99,13 +99,14 @@ changes.
 
 Talks (invited lectures, keynotes, panels) live in `publications.bib` too:
 an entry whose `keywords` include `talk` is a talk, listed under "Invited
-Lectures and Presentations" and never numbered with the publications. The
-keyword is matched as biblatex matches it, lowercase between commas;
-`vitae check` warns of a `Talk` or an `education; talk`, which stay
-publications. It is
-what Zotero writes for a presentation, so the same file works for LaTeX:
-`\printbibliography[keyword=talk]` lists the talks, and
+Lectures and Presentations" and never numbered with the publications. A
+talk is written as Zotero writes a presentation (`@unpublished` with
+`type`, `eventtitle` and `venue`), and the keyword lets the same file work
+for LaTeX: `\printbibliography[keyword=talk]` lists the talks, and
 `[notkeyword=talk]` leaves them out of a paper that prints the whole file.
+The keyword is matched as biblatex matches it, lowercase between commas;
+`vitae check` warns of a `Talk` or an `education; talk`, which stay
+publications.
 
 ```bibtex
 @unpublished{example2025examples,
@@ -122,18 +123,23 @@ what Zotero writes for a presentation, so the same file works for LaTeX:
 
 `type` is the kind the line starts with (`Presentation` when it is left
 out); `author` lists the speakers (none for a panel), printed like authors
-with `self_names` in bold; `eventtitle` (else `booktitle` or `howpublished`)
-is the event and `venue` the place; `eventdates` reads instead of the date;
-and `cvshort` and `cvreview` work as they do for papers. Edits take these
-BibTeX names, not the names `vitae list --json` shows (`event`,
-`speakers`, `event_dates`, `short`), which are refused with the name to use. A talk's title is
-always in quotation marks. `vitae add talk --set type=Keynote --set title=…
---set eventtitle=… --set date=2025-10-17` writes such an entry, with a key
-from the same scheme (`example2025examples`; with no speaker, the kind
-stands in: `panelist2024generative`). Papers and talks share the file's
-keys. Editing an entry's `keywords` moves it between the two. Talks once lived in
-`presentations.yml`; vitae now ignores that file, and `vitae check` warns
-while it is there.
+with `self_names` in bold; `eventtitle` (else `booktitle` or
+`howpublished`) is the event and `venue` the place; `eventdates` reads
+instead of the date; and `cvshort` and `cvreview` work as they do for
+papers. A talk's title is always in quotation marks. `vitae add talk --set
+type=Keynote --set title=… --set 'author=Example, Ada' --set eventtitle=…
+--set date=2025-10-17` writes such an entry, with a key from the papers'
+scheme (`example2025examples`; with no speaker, the kind stands in:
+`panelist2024generative`). Papers and talks share the file's keys, and
+editing an entry's `keywords` moves it between the two.
+
+Edits to papers and talks take BibTeX field names, not the names `vitae
+list --json` shows: `event`, `speakers`, `event_dates`, `short`, `authors`,
+`venue_short`, `editors` and the like are refused, naming the field to set.
+The venue `vitae list --json` shows for a paper is its `booktitle` or
+`journal`; BibLaTeX's `venue` is where an event was held. Talks once lived
+in `presentations.yml`; vitae now ignores that file, and `vitae check`
+warns while it is there.
 
 `pubs import` reads the works OpenAlex lists for the `openalex:` id in
 `profile.yml` (or `--openalex`). A work already among the papers (same
@@ -155,8 +161,9 @@ project or a user-defined section; publications and talks still marked
 true`). Publications and talks carry their citation as the CVs format it,
 both as styled spans and as plain text. The JSON starts with
 `"schema_version": 2`, raised on any change a reader could trip over (2
-when talks moved into the `.bib`: a talk has a `key`, a `speakers` list, a
-`location` and `event_dates`). A
+when talks moved into the `.bib`: a talk has a `key` instead of an `id`, a
+`speakers` list, `location`, and `event_dates` instead of `when`, and no
+`quoted`). A
 position's `site_role: {title, org, url}` puts it in the website's list of
 roles (older files say `site:`; `vitae fmt` renames it).
 
@@ -231,7 +238,7 @@ With `[site] url` set, pages carry canonical links and the build writes a
 `robots.txt` to `site/static/` if you want one.
 
 Everything on the site comes from what `vitae export` would publish:
-nothing marked `site: false`, no publication still to review, no service
+nothing marked `site: false`, no publication or talk still to review, no service
 role's notes (unless `[site] service_notes = true`), and never
 `private.yml`; a build that would publish one of its values fails and
 writes nothing. The PDFs on the site leave out the same.

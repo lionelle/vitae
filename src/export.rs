@@ -41,7 +41,7 @@ pub fn is_export(text: &str) -> bool {
 /// The JSON `vitae export` writes.
 #[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 pub struct Export {
-    /// The version of this shape (1), raised on any change a reader could
+    /// The version of this shape (2), raised on any change a reader could
     /// trip over.
     pub schema_version: u32,
     /// What wrote it (`vitae 0.1.0`).

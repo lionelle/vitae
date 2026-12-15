@@ -219,7 +219,7 @@ fn since_or_from(since: Option<i32>, from: Option<Date>) -> Result<Option<Date>>
 pub struct EntryRequest {
     /// The section (name, alias or singular).
     pub section: String,
-    /// The entry's id (a publication's citation key).
+    /// The entry's id (a publication's or talk's citation key).
     pub id: String,
 }
 
@@ -268,7 +268,8 @@ pub struct UpdateRequest {
     /// The entry's id.
     pub id: String,
     /// Fields to set; `null` removes a field. Setting a service role's
-    /// `group` moves it; setting a publication's `key` renames it.
+    /// `group` moves it; setting a publication's or talk's `key` renames
+    /// it, and its `keywords` can move it between the two.
     #[serde(default)]
     pub set: Fields,
     /// Values to append to list fields (`bullets`, `notes`, `offerings`).

@@ -9,16 +9,17 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - Talks in `publications.bib`: an entry whose `keywords` include `talk` is a
-  talk, as Zotero writes a presentation (`@unpublished`, `type`,
-  `eventtitle`, `venue`, `eventdates`), so LaTeX can split the same file
-  with `\printbibliography[keyword=talk]` and `[notkeyword=talk]`. Talks are
-  never numbered with the publications, share the file's keys, honour
-  `cvshort` and `cvreview`, and print with their speakers like authors
-  (`self_names` in bold). `vitae add talk` (and the MCP `add_entry`) writes
-  one, `type`, `author`, `eventtitle`, `venue`, `date` and `eventdates`
-  asked for; an edit names a key in its own section, and editing an
-  entry's `keywords` moves it between papers and talks. The line after the
-  talks is `[cv] talks_note` in `vitae.toml`.
+  talk, written as Zotero writes a presentation (`@unpublished`, `type`,
+  `eventtitle`, `venue`; vitae adds `eventdates`), so LaTeX can split the
+  same file with `\printbibliography[keyword=talk]` and `[notkeyword=talk]`.
+  Talks are never numbered with the publications, share the file's keys,
+  honour `cvshort` and `cvreview`, and print with their speakers like
+  authors (`self_names` in bold). `vitae add talk` (and the MCP
+  `add_entry`) writes one; at a terminal it asks for `type`, `title`,
+  `author`, `eventtitle`, `venue`, `date` and `eventdates`. An edit names a
+  key in its own section, and editing an entry's `keywords` moves it
+  between papers and talks. The line after the talks is `[cv] talks_note`
+  in `vitae.toml`.
 - Markdown: `vitae render … --format md` (or `markdown`) writes the CV as
   Markdown, from templates `NAME.md.j2` like the TeX and HTML ones. Every
   value is escaped so it reads as its own text in CommonMark, GitHub,
@@ -155,7 +156,7 @@ All notable changes to this project are documented here. The format follows
   failure is reported without undoing the change. `--no-hooks` skips them,
   `vitae hooks run` runs them by hand, and they never fire inside a hook.
 - `vitae export [--to PATH]`: the public JSON snapshot for a website, with
-  `schema_version` 1 and preformatted citations, leaving out `private.yml`,
+  `schema_version` (2 now; see Changed) and preformatted citations, leaving out `private.yml`,
   `site: false` entries and sections, entries to review, and service notes;
   `vitae schema export` prints its JSON Schema. Integration tests check that
   `private.yml`'s values reach no output but a `--contact` render.
@@ -179,7 +180,7 @@ All notable changes to this project are documented here. The format follows
 - Project scaffold: lint policy, pinned toolchain, pre-commit hooks and CI;
   the global `--data` and `--no-hooks` flags.
 - The data model: `profile.yml`, `employment.yml`, `teaching.yml`,
-  `presentations.yml`, `service.yml`, `advising.yml`, `grants.yml`,
+  `presentations.yml` (since retired; see Changed), `service.yml`, `advising.yml`, `grants.yml`,
   `private.yml`, user-defined `sections/*.yml` (`categories`, `list` and
   `dated` layouts) and `publications.bib`, each validated with errors that
   name the file, entry id and field.
@@ -220,10 +221,13 @@ All notable changes to this project are documented here. The format follows
   `spacing-practice-2026`), in `vitae edit`, hooks' `VITAE_ID` and the MCP
   tools, and its fields go by their BibTeX names: `event` is `eventtitle`,
   `when` is `eventdates`, `speakers` is `author`, `short` is `cvshort` (the
-  old names are refused with the new one). The CVs list talks newest first
-  by date, not in file order. The `talk` keyword is matched as biblatex
-  matches it (lowercase, comma-separated), with a warning for a near
-  miss.
+  old names are refused with the new one). Publications refuse their
+  read-back names too (`authors`, `venue_short`, `editors`, `book`,
+  `review`, `page_count`). The CVs list talks newest first by date, not in
+  file order. The `talk` keyword is matched as biblatex matches it
+  (lowercase, comma-separated), with a warning for a near miss. `pubs
+  import` and `sync` skip a work that was imported as a paper and then made
+  a talk (it keeps its `openalex`).
 - The export's `schema_version` is 2: a talk has a `key` (no `id`), a
   `speakers` list, `location` and `event_dates` (no `when` or `quoted`),
   talks are newest first, and talks still to review are left out.
@@ -277,6 +281,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- A citation key may not contain `..`: it is the entry's id, which hooks
+  get in `VITAE_ID`.
 - `vitae site build` publishes only the public data (`export::public`, PDFs
   included), and fails before writing anything when a page would hold a
   value of `private.yml` the export does not (case, HTML escapes and

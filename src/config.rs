@@ -51,8 +51,8 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 # `order` puts it, else after service, and `hide` still wins.
 # show = ["projects", "news"]
 
-# A line the long CV prints after the talks, and the website after its list
-# of them.
+# A line the long CV prints after the talks, and the website (and the
+# export) after its list of them; not in a period's render.
 # talks_note = "I also present to faculty committees a few times a year."
 
 [style]
