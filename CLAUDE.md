@@ -126,17 +126,19 @@ goes through the same validation and fires the same hooks.
   CVs and the export.
 - `src/latex.rs` — TeX's special characters, shared by templates and BibTeX.
 - `src/render/` + `templates/` — `mod.rs` (render: options, file names, the
-  flow), `format.rs` (the formats, `pdf`, `tex` and `html`, and their
-  template languages), `pdf.rs` (latexmk),
-  `view.rs` (what each form shows: every rule lives here), `tex.rs` and
-  `html.rs` (each language's escaping, styled text and `url` filter),
+  flow, a period's or some sections' render), `format.rs` (the formats,
+  `pdf`, `tex`, `html` and `md`, and their template languages), `pdf.rs`
+  (latexmk),
+  `view.rs` (what each form shows: every rule lives here, a period's and
+  the named sections' too), `tex.rs`, `html.rs` and `md.rs` (each
+  language's escaping, styled text and `url` filter),
   `markup.rs` (the minijinja environment, formatter and override loader
   they share), `catalog.rs` (every choice a render takes, for
   `render --list` and `render_options`); templates `macros`, `cv` (the
-  long/short layout), `long`, `short`, `resume`, each as `.tex.j2` and
-  `.html.j2` (plus `cv-sections.html.j2`, the HTML CV's body the site's CV
-  page shares, and `cv.css.j2`, its style); the website's theme is in
-  `templates/site/`.
+  long/short layout), `long`, `short`, `resume`, each as `.tex.j2`,
+  `.html.j2` and `.md.j2` (plus `cv-sections.html.j2`, the HTML CV's body
+  the site's CV page shares, and `cv.css.j2`, its style); the website's
+  theme is in `templates/site/`.
 - `src/tools.rs` — external programs on `PATH`.
 - `src/link.rs` — what a link may be (web addresses, site paths, `mailto:`),
   for the checks, the TeX and HTML writers and the `url` filters, and what a
@@ -178,13 +180,13 @@ goes through the same validation and fires the same hooks.
   over JSON-RPC and checks a noisy hook stays off stdout. `main.rs` must not
   lock stdout for the whole run: the transport writes to it.
 
-In templates every printed value is escaped for the language, TeX or HTML,
-by one formatter (`render/markup.rs`) that ignores `{% autoescape false %}`;
-only macro output, `| rich` and the site's `icon()` (built-in SVG constants)
-print as TeX or HTML, and `| url` lets only a
-safe link target through (in TeX already escaped, in HTML escaped as it
-prints). Keep it that way: a template must never mark CV data `| safe`
-(both environments remove it, and `tojson`).
+In templates every printed value is escaped for the language, TeX, HTML or
+Markdown, by one formatter (`render/markup.rs`) that ignores `{% autoescape
+false %}`; only macro output, `| rich` and the site's `icon()` (built-in SVG
+constants) print as the language, and `| url` lets only a safe link target
+through (in TeX already escaped, in HTML escaped as it prints, in Markdown
+percent-encoded). Keep it that way: a template must never mark CV data
+`| safe` (every environment removes it, and `tojson`).
 
 In `vitae mcp`, **stdout is the JSON-RPC stream**: nothing else may write to
 it. Hook output comes back in the tool results (and goes to stderr in the
@@ -197,6 +199,7 @@ cargo build
 cargo run -- --help
 memcap cargo test --all-features
 memcap cargo test --all-features --test latex -- --ignored   # real PDFs (biber, pdftotext), samples included
+memcap cargo test --all-features --test pandoc -- --ignored  # Markdown read by four Pandoc readers (needs pandoc)
 memcap cargo test --all-features --test live -- --ignored    # the real doi.org/Crossref/OpenAlex; never in CI
 cargo lint                                       # clippy, -D warnings
 cargo fmt-check

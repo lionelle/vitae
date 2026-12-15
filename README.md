@@ -56,12 +56,12 @@ vitae --data samples/resume render resume --contact
 |---|---|
 | `vitae init [--from DIR] [--name NAME] [--workflow]` | A new data folder, or a one-time import of a website's `data/*.yml`; at a terminal it asks whether to add the GitHub Pages workflow |
 | `vitae check` | Every problem in the folder, and whether LaTeX is installed |
-| `vitae list [SECTION] [--since YEAR] [--text Q] [--json]` | Sections and their entries (`query` is the same) |
+| `vitae list [SECTION] [--year Y \| --from DATE --to DATE] [--text Q] [--json]` | Sections and their entries; with a period or text and no section, every section's matches (`query` is the same) |
 | `vitae fmt` | Rewrite the YAML in canonical form, writing missing ids |
 | `vitae schema NAME` / `vitae schema --write` | JSON Schemas for editor completion |
 | `vitae section new NAME --title T --layout categories\|list\|dated [--forms long,short,resume] [--after S]` | A user-defined section |
 | `vitae section list` | The user-defined sections |
-| `vitae render long\|short\|resume\|NAME [--format pdf\|tex\|html] [--form …] [--look …] [--palette …] [--color NAME=HEX] [--contact] [--out DIR]` | A CV as PDF (or TeX, or a web page), in any style |
+| `vitae render long\|short\|resume\|NAME [--format pdf\|tex\|html\|md] [--form …] [--look …] [--palette …] [--color NAME=HEX] [--year Y \| --from DATE --to DATE] [--section S,…] [--contact] [--out DIR]` | A CV as PDF (or TeX, a web page or Markdown), in any style, for a period or some sections |
 | `vitae render --list` | The templates, formats, forms, looks and palettes `render` takes |
 | `vitae add SECTION [--set FIELD=VALUE]… [--no-prompt]` | Add an entry; at a terminal it asks for the fields not given |
 | `vitae add semester --set course=ID --set term="Fall 2026"` | Add a term to a course |
@@ -243,13 +243,16 @@ claude mcp add vitae -- vitae mcp            # or: vitae --data ~/cv mcp
 ```
 
 Its tools: `check`, `list_sections`, `describe_section` (an entry's fields),
-`query`, `get_entry`, `add_entry`, `update_entry`, `end_entry`,
+`query` (a section's entries, or every section's in a period or with some
+text), `get_entry`, `add_entry`, `update_entry`, `end_entry`,
 `create_section`, `add_paper_from_doi`, `pubs_import` (with `dry_run` to list
 new OpenAlex works first), `pubs_sync`, `render`, `render_options`,
 `export`, `site_pages` (the website's pages) and `site_build` (the website,
 into `[site] out`). `render` (always into `<data>/out/`) takes the same
-choices as the command, with the style as one object (`look`, `palette`,
-and any of the seven `colors`), and `render_options` lists every choice
+choices as the command (a period as `year`, or `from` and `to`; `sections`;
+`md`, whose text comes back with the file), with the style as one object
+(`look`, `palette`, and any of the seven `colors`), and `render_options`
+lists every choice
 with each palette's colours. Changes go
 through the same validation as the CLI and fire the same hooks; a hook's
 output comes back in the tool's result, since stdout carries the protocol.
@@ -265,8 +268,14 @@ folder, with shell escape off; `tex` writes the TeX alone, as a `.tex`
 file (`--tex-only` is the same as `--format tex`); `html` writes the CV as
 one web page, its style inside it, in the same look and colours as the PDF
 (templates `NAME.html.j2`, with Jinja's `{{ }}` and `{% %}`, every value
-HTML-escaped, and links limited to web and mail addresses). It writes
-`<data>/out/<your-name>-<template>.pdf` (or `.tex`, `.html`).
+HTML-escaped, and links limited to web and mail addresses); `md` writes it as
+Markdown, to paste into a form or a document or convert with Pandoc
+(templates `NAME.md.j2`; every value escaped so it reads as its own text in
+CommonMark, GitHub, Pandoc, Python-Markdown and kramdown, never as a link,
+HTML, a list or an attribute; links limited to web and mail addresses; no
+look, so `--look` and the colours change nothing; `markdown` works too).
+It writes `<data>/out/<your-name>-<template>.pdf` (or `.tex`, `.html`,
+`.md`).
 `--contact` adds phone, email and address from `private.yml`, to a file of
 its own (`…-contact.pdf`, readable only by you, like `private.yml`), and
 fires no render hooks, which might publish it. Nothing else ever reads that
@@ -288,6 +297,36 @@ the palette's own (`--form short` adds `-short`). Such a trial fires no
 render hooks. `vitae render --list` shows every template (yours included),
 format, form, look and palette with its colours, and the pieces of the
 built-in templates you replaced with your own.
+
+A render can keep only a stretch of time, or only some sections: for an
+annual review, a report, or a list to paste somewhere.
+
+- `--year 2006`, or `--from` and `--to` with any date vitae reads (`2025`,
+  `2025-07`, `Fall 2025`), keep what falls in that period: a talk or a
+  paper by its date, a position, a service role or a project while it ran
+  (one still going from its start on), a course with only the terms taught
+  in it. A year or a month counts in any period it reaches into, and a term
+  as the month it starts (Winter January, Spring March, Summer June, Fall
+  September), so an academic year (`--from 2025-07 --to 2026-06`) holds
+  each term once. Undated entries (advising's) are left out. The period
+  goes under your name; the long CV leaves out the text that sums up a
+  whole career (the teaching summary and topics, the talks' closing note),
+  and the short CV counts its recent years back from the period's end and
+  keeps the positions and roles that ran then.
+- `--section talks,service` (or `--section` repeated) keeps only those
+  sections, in the CV's order, even ones the CV leaves out (`hide`, or news
+  and projects); naming education keeps its certifications, naming
+  certifications alone prints them without the degrees. A section the form
+  never shows (talks on the résumé, advising on the short CV) is an error.
+
+Both go into the file name and fire no render hooks:
+
+```bash
+vitae render long --format md --year 2006                           # …-long-2006.md
+vitae render long --from 2025-07 --to 2026-06 --section papers,talks
+# …-long-2025-07-to-2026-06-publications-presentations.pdf
+vitae list --year 2006            # the same entries, section by section (--json for scripts)
+```
 
 - **long**: everything. **short**: about two pages: current positions, award
   winners and the last `recent_years` (default 5) of papers and talks.
@@ -377,7 +416,8 @@ back in MCP results, so keep secrets out of hook commands.
 
 `vitae` is a Rust 2024 crate on the toolchain `rust-toolchain.toml` pins
 (rustup installs it on first use). The pre-commit hook runs the first, the
-second, the fourth and the last of these checks; CI runs them all:
+second, the fourth and the last of these checks; CI runs them all but
+Pandoc's:
 
 ```bash
 cargo fmt --all -- --check
@@ -385,6 +425,7 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo clippy --all-targets --no-default-features -- -D warnings   # without the MCP server
 cargo test --all-features
 cargo test --all-features --test latex -- --ignored   # real PDFs: needs TeX, biber, pdftotext
+cargo test --all-features --test pandoc -- --ignored  # Markdown through four Pandoc readers
 cargo audit                                            # known vulnerabilities in Cargo.lock
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --document-private-items
 ```

@@ -8,6 +8,29 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Markdown: `vitae render … --format md` (or `markdown`) writes the CV as
+  Markdown, from templates `NAME.md.j2` like the TeX and HTML ones. Every
+  value is escaped so it reads as its own text in CommonMark, GitHub,
+  Pandoc, Python-Markdown and kramdown (it never makes a link, bare or not,
+  HTML, a heading, a list, emphasis, a table, math, a citation or an
+  attribute list), links are limited to web and mail addresses, and
+  publications keep the CV's numbers. The MCP `render` tool returns the
+  Markdown's text with the file. `tests/pandoc.rs` (ignored; needs pandoc)
+  reads a hostile render with four Pandoc readers.
+- Periods and sections: `vitae render --year 2006` (or `--from DATE --to
+  DATE`, with any date vitae reads, such as an academic year `--from
+  2025-07 --to 2026-06`) keeps what falls in that period: talks and papers
+  by date, positions, roles and projects while they ran, courses with the
+  terms taught in it; the period goes under the name, and the short CV
+  counts its recent years back from the period's end. `--section
+  talks,service` keeps only those sections, even ones the CV leaves out,
+  and refuses one the form never shows. Both go into the file name and fire
+  no hooks, in every format and in the MCP `render` tool. A public file
+  can no longer be named like a contact one (a section called `contact`).
+- `vitae list --year`, `--from` and `--to` (`--since` is `--from`'s alias):
+  a period across every section when no section is named, also in the MCP
+  `query` tool, whose `section` is now optional.
+
 - `vitae site workflow [--branch BRANCH]` adds
   `.github/workflows/vitae-site.yml`: on every push to the repository's
   branch it installs the newest vitae (built once per commit and cached),
