@@ -5,7 +5,8 @@ This file is the contract for how work happens in this repo. Follow it exactly.
 ## What `vitae` is
 
 A Rust CLI that keeps the facts of one person's CV in a **data folder** outside
-this repo — YAML files per section, publications in a `.bib` file — and:
+this repo — YAML files per section, publications and talks in a `.bib`
+file — and:
 
 - renders long and short academic CVs and a one-page résumé: minijinja
   templates → `.tex` → `latexmk -xelatex`, or the TeX, one HTML page or
@@ -105,18 +106,20 @@ goes through the same validation and fires the same hooks.
   `Span`s they cover (`Entry::spans`); entry ids and slugs.
 - `src/model/` — one file per section; `custom.rs` (user-defined sections),
   `section.rs` (names and aliases), `private.rs`, `bib.rs` (reading and
-  writing `publications.bib`).
+  writing `publications.bib`: papers, and the talks, `bib/talk.rs`, the
+  entries whose `keywords` include `talk`).
 - `src/store.rs` + `store/write.rs`, `src/fsutil.rs` — load and validate;
   locked writes; optional reads and atomic file writes (`fsutil`).
 - `src/check.rs`, `src/query.rs`, `src/schema.rs` — check, list/query
   (and `within`, the part of a CV a period keeps) and schema, shared with
   the MCP tools.
-- `src/init.rs`, `src/import.rs` — `init` and the one-time website import.
+- `src/init.rs`, `src/import.rs` — `init` and the one-time website import
+  (`import/talks.rs`: its old `presentations.yml` into talk entries).
 - `src/edit/` — changes: `mod.rs` (lock, load, change, validate, write one
   file), `fields.rs` (`--set`/`--unset`/`--push` applied through an entry's
   JSON form), `entries.rs` (add/update/end for every YAML section through one
-  generic `dispatch`), `papers.rs` (the same for `.bib` entries, spliced in
-  as text through `model/bib/entry.rs`).
+  generic `dispatch`), `papers.rs` (the same for `.bib` entries, papers and
+  talks, spliced in as text through `model/bib/entry.rs`).
 - `src/fetch/` — the web: the `Http` trait (`Web` in use, `recorded::Recorded`
   in tests, replaying `tests/fixtures/http/`), doi.org and `crossref.rs` for a
   DOI, `openalex.rs` for an author's works; both map to one `Work`.

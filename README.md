@@ -6,7 +6,7 @@ This project was created because I always struggle at updating both my website a
 
 
 Keep the facts of your CV in one folder — YAML for most sections, BibTeX for
-publications — and let `vitae` do the rest:
+publications and talks — and let `vitae` do the rest:
 
 - render a **long** and a **short** academic CV, or a one-page **résumé**, to PDF through
   LaTeX (`latexmk -xelatex`) or as TeX, one web page or Markdown, plain or fancy, in a
@@ -90,10 +90,45 @@ is written, and only the section's own file is rewritten.
 
 Publications take their BibTeX field names (`booktitle`, `venueshort`,
 `award`, `cvshort`), plus `kind` (`conference`, `journal`, `abstract`, …),
-which sets the entry type, `date`, written as `year`/`month`, and `key` (or
-`id`), the citation key, which renames the entry:
-`vitae add paper --set kind=journal --set title=… --set 'author=[Ada Example]'
---set date=2026`. Only that entry's text in `publications.bib` changes.
+which sets the entry type, `date`, written as `date` for a day and as
+`year`/`month` otherwise (a term such as `Fall 2024` has no BibTeX form, so
+it is refused), and `key` (or `id`), the citation key, which renames the
+entry: `vitae add paper --set kind=journal --set title=… --set 'author=[Ada
+Example]' --set date=2026`. Only that entry's text in `publications.bib`
+changes.
+
+Talks (invited lectures, keynotes, panels) live in `publications.bib` too:
+an entry whose `keywords` include `talk` is a talk, listed under "Invited
+Lectures and Presentations" and never numbered with the publications. It is
+what Zotero writes for a presentation, so the same file works for LaTeX:
+`\printbibliography[keyword=talk]` lists the talks, and
+`[notkeyword=talk]` leaves them out of a paper that prints the whole file.
+
+```bibtex
+@unpublished{example2025examples,
+  keywords   = {talk},
+  type       = {Opening Keynote},
+  title      = {On Examples},
+  author     = {Example, Ada and Chen, Dana},
+  eventtitle = {Example Conference},
+  venue      = {Springfield},
+  date       = {2025-10-17},
+  eventdates = {October 17--18, 2025},
+}
+```
+
+`type` is the kind the line starts with (`Presentation` when it is left
+out); `author` lists the speakers (none for a panel), printed like authors
+with `self_names` in bold; `eventtitle` (else `booktitle` or `howpublished`)
+is the event and `venue` the place; `eventdates` reads instead of the date;
+and `cvshort` and `cvreview` work as they do for papers. A talk's title is
+always in quotation marks. `vitae add talk --set type=Keynote --set title=…
+--set eventtitle=… --set date=2025-10-17` writes such an entry, with a key
+from the same scheme (`example2025examples`; with no speaker, the kind
+stands in: `panelist2024generative`). Papers and talks share the file's
+keys. Editing an entry's `keywords` moves it between the two. Talks once lived in
+`presentations.yml`; vitae now ignores that file, and `vitae check` warns
+while it is there.
 
 `pubs import` reads the works OpenAlex lists for the `openalex:` id in
 `profile.yml` (or `--openalex`). A work already in the `.bib` (same OpenAlex
@@ -109,10 +144,13 @@ your own. vitae never prints the key, even in errors.
 
 `vitae export` holds everything except `private.yml` (never read for it) and
 what you keep off the website: `site: false` on a course, a service role, a
-project or a user-defined section; publications still marked `cvreview`; and service roles'
-`notes` (unless `[site] service_notes = true`). Publications and talks carry their citation as the CVs format it,
+project or a user-defined section; publications and talks still marked
+`cvreview`; and service roles' `notes` (unless `[site] service_notes =
+true`). Publications and talks carry their citation as the CVs format it,
 both as styled spans and as plain text. The JSON starts with
-`"schema_version": 1`, raised on any change a reader could trip over. A
+`"schema_version": 2`, raised on any change a reader could trip over (2
+when talks moved into the `.bib`: a talk has a `key`, a `speakers` list, a
+`location` and `event_dates`). A
 position's `site_role: {title, org, url}` puts it in the website's list of
 roles (older files say `site:`; `vitae fmt` renames it).
 
@@ -363,7 +401,9 @@ name them otherwise to keep every render's file apart.
   never clash with TeX (HTML and Markdown templates use Jinja's own). Every value is TeX-escaped for you, and link
   targets are percent-encoded, so text from a web record cannot run TeX.
 - `vitae.toml`'s `[cv]` table sets `self_names` (names bolded in author
-  lists, in the CVs and the export; none by default),
+  and speaker lists, in the CVs and the export; none by default),
+  `talks_note` (a line the long CV prints after the talks, and the website
+  after its list of them; not in a period's render),
   `recent_years`, `order` (section order; the résumé keeps its own) and
   `hide`, sections left out of every render that does not name them with
   `--section`: `hide = ["grants"]` drops the

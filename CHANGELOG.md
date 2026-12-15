@@ -8,6 +8,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Talks in `publications.bib`: an entry whose `keywords` include `talk` is a
+  talk, as Zotero writes a presentation (`@unpublished`, `type`,
+  `eventtitle`, `venue`, `eventdates`), so LaTeX can split the same file
+  with `\printbibliography[keyword=talk]` and `[notkeyword=talk]`. Talks are
+  never numbered with the publications, share the file's keys, honour
+  `cvshort` and `cvreview`, and print with their speakers like authors
+  (`self_names` in bold). `vitae add talk` (and the MCP `add_entry`) writes
+  one, `type`, `author`, `eventtitle`, `venue`, `date` and `eventdates`
+  asked for; an edit names a key in its own section, and editing an
+  entry's `keywords` moves it between papers and talks. The line after the
+  talks is `[cv] talks_note` in `vitae.toml`.
 - Markdown: `vitae render … --format md` (or `markdown`) writes the CV as
   Markdown, from templates `NAME.md.j2` like the TeX and HTML ones. Every
   value is escaped so it reads as its own text in CommonMark, GitHub,
@@ -199,6 +210,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- `presentations.yml` is retired: talks live in `publications.bib` (see
+  Added). A leftover file is ignored, with a warning from `vitae check`;
+  `vitae init --from` converts a website's `presentations.yml` into talk
+  entries, and its note into the new `vitae.toml`. A talk's title is always
+  in quotation marks (`quoted` is gone), and a date written as a term is
+  refused for any `.bib` entry, as BibTeX would keep only its year.
+- The export's `schema_version` is 2: a talk has a `key` (no `id`), a
+  `speakers` list, `location` and `event_dates` (no `when` or `quoted`),
+  talks are newest first, and talks still to review are left out.
 - `[site] pdfs` defaults to the long CV only; `pdfs = ["long", "short",
   "resume"]` publishes all three as before.
 - `vitae render` takes only templates (`long`, `short`, `resume`, and your

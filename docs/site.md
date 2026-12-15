@@ -206,7 +206,7 @@ matches your PDFs. `vitae check` checks `[site]` like the rest.
 
 The site is made from what `vitae export` would publish: nothing marked
 `site: false` (courses, service roles, projects, user-defined sections), no
-publication still to review, no service role's notes (unless
+publication or talk still to review, no service role's notes (unless
 `[site] service_notes = true` publishes them, on the service page and in
 `vitae export`), and never `private.yml`. The PDFs on the site leave out the same. If a page would
 publish a value of `private.yml` that the export does not already hold
