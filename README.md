@@ -1,5 +1,10 @@
 # vitae
 
+This project was created because I always struggle at updating both my website and CV, tracking all the info, and finding where I put everything. Its goes is to keep a CV file base that can be used for multiple purposes. Will come back to it a bit later, but if you are interested, let me know.
+
+---
+
+
 Keep the facts of your CV in one folder — YAML for most sections, BibTeX for
 publications — and let `vitae` do the rest:
 
