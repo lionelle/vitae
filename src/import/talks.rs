@@ -12,7 +12,7 @@ use crate::error::{Error, Result};
 use crate::fsutil::read_optional;
 use crate::id;
 use crate::model::Entry;
-use crate::model::bib::entry::NEW_KEY;
+use crate::model::bib::entry::{self, NEW_KEY};
 use crate::model::bib::{self, BibEntry, Talk, field, talk};
 use crate::store::RETIRED_TALKS;
 
@@ -81,6 +81,7 @@ impl LegacyTalk {
     /// The talk as a `.bib` entry with a key not in `taken` (which it
     /// joins), checked by reading it back.
     fn to_bibtex(&self, taken: &mut HashSet<String>) -> Result<String> {
+        entry::bibtex_date(self.date).map_err(|m| self.fail(&format!("`date`: {m}")))?;
         let mut entry = self.entry();
         let read = read_back(&entry.to_bibtex()).map_err(|m| self.fail(&m))?;
         let lost = self.lost_in(&read);
@@ -97,8 +98,8 @@ impl LegacyTalk {
         let mut entry = BibEntry::new(talk::ENTRY_TYPE, NEW_KEY);
         entry.push(field::KEYWORDS, talk::KEYWORD);
         entry.push(field::TYPE, self.kind.as_str());
-        entry.push("title", self.title.as_str());
-        entry.push_opt("author", self.speakers.as_deref());
+        entry.push(field::TITLE, self.title.as_str());
+        entry.push_opt(field::AUTHOR, self.speakers.as_deref());
         entry.push(field::EVENTTITLE, self.event.as_str());
         entry.push_date(self.date);
         entry.push_opt(field::EVENTDATES, self.when.as_deref());
@@ -140,9 +141,6 @@ fn read_back(bibtex: &str) -> std::result::Result<Talk, String> {
     let parsed = bib::parse(bibtex);
     match parsed.talks.into_iter().next() {
         Some(talk) if parsed.problems.is_empty() => Ok(talk),
-        _ => {
-            let problems: Vec<String> = parsed.problems.iter().map(ToString::to_string).collect();
-            Err(problems.join("; "))
-        }
+        _ => Err(bib::describe(&parsed.problems)),
     }
 }

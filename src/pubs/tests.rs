@@ -51,6 +51,22 @@ fn test_candidates_ignore_talks_with_a_work_title() {
 }
 
 #[test]
+fn test_candidates_skip_a_work_made_a_talk() {
+    let (_dir, store) = folder();
+    let talk = "@unpublished{moved, keywords={talk}, title={Testing at Scale, the Talk}, \
+                eventtitle={Expo}, year={2024}, openalex={W4000000001}}\n";
+    let bib = std::fs::read_to_string(store.path("publications.bib")).unwrap();
+    std::fs::write(store.path("publications.bib"), format!("{bib}{talk}")).unwrap();
+    let candidates = candidates(&store, &Recorded::example_author(), None, None).unwrap();
+    let first = &candidates[0];
+    assert_eq!(
+        (first.work.title.as_str(), first.existing.as_deref()),
+        ("Testing Things at Scale", Some("moved"))
+    );
+    assert_eq!(talk_of(&[], &first.work), None);
+}
+
+#[test]
 fn test_candidates_need_an_author_id() {
     let (_dir, store) = folder();
     std::fs::write(store.path("profile.yml"), "name: Ada Example\n").unwrap();

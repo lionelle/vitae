@@ -333,6 +333,38 @@ fn test_add_refuses_a_term_date_that_bibtex_cannot_keep() {
 }
 
 #[test]
+fn test_update_refuses_the_names_an_entry_reads_back_with() {
+    let talks = &Section::Presentations;
+    let fields = object(json!({"title": "T", "eventtitle": "E", "date": 2024}));
+    let (text, key) = add("", talks, &fields, &HashSet::new()).unwrap();
+    for (name, field) in [
+        ("event", "eventtitle"),
+        ("When", "eventdates"),
+        ("short", "cvshort"),
+        ("speakers", "author"),
+    ] {
+        let err = update(&text, talks, &key, &[Op::Set(name.into(), json!("x"))]).unwrap_err();
+        let expected = format!("is `{field}` in the .bib; set `{field}`");
+        assert!(err.to_string().contains(&expected), "{name}: {err}");
+        let err = update(&text, talks, &key, &[Op::Unset(name.into())]).unwrap_err();
+        assert!(err.to_string().contains(&expected), "{name}: {err}");
+    }
+    let with_event = object(json!({"title": "T", "event": "E", "date": 2024}));
+    let err = add("", talks, &with_event, &HashSet::new()).unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "presentations: `event` is `eventtitle` in the .bib; set `eventtitle`"
+    );
+    let err = update(
+        SRC,
+        PAPERS,
+        "example2020tests",
+        &[Op::Set("venue_short".into(), json!("X"))],
+    );
+    assert!(err.unwrap_err().to_string().contains("`venueshort`"));
+}
+
+#[test]
 fn test_talk_schema_and_fields_have_no_kind() {
     let talks = &Section::Presentations;
     let of_talks = schema(talks);

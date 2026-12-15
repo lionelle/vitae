@@ -99,7 +99,10 @@ changes.
 
 Talks (invited lectures, keynotes, panels) live in `publications.bib` too:
 an entry whose `keywords` include `talk` is a talk, listed under "Invited
-Lectures and Presentations" and never numbered with the publications. It is
+Lectures and Presentations" and never numbered with the publications. The
+keyword is matched as biblatex matches it, lowercase between commas;
+`vitae check` warns of a `Talk` or an `education; talk`, which stay
+publications. It is
 what Zotero writes for a presentation, so the same file works for LaTeX:
 `\printbibliography[keyword=talk]` lists the talks, and
 `[notkeyword=talk]` leaves them out of a paper that prints the whole file.
@@ -121,7 +124,9 @@ what Zotero writes for a presentation, so the same file works for LaTeX:
 out); `author` lists the speakers (none for a panel), printed like authors
 with `self_names` in bold; `eventtitle` (else `booktitle` or `howpublished`)
 is the event and `venue` the place; `eventdates` reads instead of the date;
-and `cvshort` and `cvreview` work as they do for papers. A talk's title is
+and `cvshort` and `cvreview` work as they do for papers. Edits take these
+BibTeX names, not the names `vitae list --json` shows (`event`,
+`speakers`, `event_dates`, `short`), which are refused with the name to use. A talk's title is
 always in quotation marks. `vitae add talk --set type=Keynote --set title=…
 --set eventtitle=… --set date=2025-10-17` writes such an entry, with a key
 from the same scheme (`example2025examples`; with no speaker, the kind
@@ -131,8 +136,9 @@ keys. Editing an entry's `keywords` moves it between the two. Talks once lived i
 while it is there.
 
 `pubs import` reads the works OpenAlex lists for the `openalex:` id in
-`profile.yml` (or `--openalex`). A work already in the `.bib` (same OpenAlex
-id, DOI, or title within a year) is skipped, and the preprint and published
+`profile.yml` (or `--openalex`). A work already among the papers (same
+OpenAlex id, DOI, or title within a year), or made a talk (same OpenAlex id),
+is skipped, and the preprint and published
 versions of one paper count once. A new work's BibTeX comes from doi.org when
 it has a DOI (from Crossref's metadata when doi.org has none), else from
 OpenAlex's own record, and is marked `cvreview = {true}`: it stays out of the

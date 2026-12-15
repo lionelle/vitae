@@ -34,6 +34,22 @@ pub const ID: &str = "id";
 /// The field giving when a publication appeared, as vitae writes it.
 pub const DATE: &str = "date";
 
+/// Names an entry reads back with (`vitae list --json`, `vitae query`, the
+/// MCP tools; the first five are also the old `presentations.yml` names)
+/// that are not the BibTeX field to write, with the field each one is:
+/// written as they are, they would sit beside it and change nothing.
+const READ_NAMES: [(&str, &str); 9] = [
+    ("speakers", field::AUTHOR),
+    ("event", field::EVENTTITLE),
+    ("when", field::EVENTDATES),
+    ("short", field::CVSHORT),
+    ("event_dates", field::EVENTDATES),
+    ("authors", field::AUTHOR),
+    ("review", field::CVREVIEW),
+    ("venue_short", field::VENUESHORT),
+    ("page_count", "pagetotal"),
+];
+
 /// The fields `date` replaces: a date is written as one of these.
 const DATE_FIELDS: [&str; 3] = [DATE, "year", "month"];
 
@@ -133,9 +149,9 @@ pub const TALK_FIELDS: [PaperField; 10] = [
         false,
         true,
     ),
-    paper("title", "The title.", true, true),
+    paper(field::TITLE, "The title.", true, true),
     paper(
-        "author",
+        field::AUTHOR,
         "The speakers: `Family, Given and Family, Given`, or a list; none for a panel.",
         false,
         true,
@@ -365,13 +381,7 @@ fn read_back(entry: &BibEntry, section: &Section) -> Result<String> {
     } else {
         parsed.publications.first().map(Entry::id_base)
     };
-    base.ok_or_else(|| {
-        let problems = parsed.problems.iter().map(|p| match &p.field {
-            Some(field) => format!("`{field}` {}", p.message),
-            None => p.message.clone(),
-        });
-        refused(problems.collect::<Vec<_>>().join("; "))
-    })
+    base.ok_or_else(|| refused(bib::describe(&parsed.problems)))
 }
 
 /// Applies `ops` to the entry `key` in the `.bib` text `src`, whichever
@@ -407,6 +417,7 @@ fn apply(entry: &mut BibEntry, section: &Section, key: &str, op: &Op) -> Result<
             format!("`{key}`: the key cannot be removed"),
         )),
         Op::Set(name, Value::Null) | Op::Unset(name) => {
+            written_name(section, name)?;
             unset(entry, name);
             Ok(())
         }
@@ -431,8 +442,10 @@ fn is_key_field(name: &str) -> bool {
 /// replaces any date fields, and refuses a term, which BibTeX could only
 /// keep the year of.
 fn set(entry: &mut BibEntry, section: &Section, name: &str, text: &str) -> Result<()> {
-    if name.eq_ignore_ascii_case("date") {
-        let date = Date::parse(text).map_err(|err| usage(section, err))?;
+    written_name(section, name)?;
+    if name.eq_ignore_ascii_case(DATE) {
+        let date = Date::parse(text).and_then(entry::bibtex_date);
+        let date = date.map_err(|err| usage(section, format!("`{DATE}`: {err}")))?;
         if matches!(date, Date::Term { .. }) {
             let message = format!(
                 "`{DATE}`: a term (`{date}`) has no BibTeX form; give a year, month or day"
@@ -447,9 +460,24 @@ fn set(entry: &mut BibEntry, section: &Section, name: &str, text: &str) -> Resul
     Ok(())
 }
 
+/// Fails when `name` is how an entry of `section` reads back rather than
+/// the BibTeX field it is written as (`event` for `eventtitle`).
+fn written_name(section: &Section, name: &str) -> Result<()> {
+    let read = READ_NAMES
+        .iter()
+        .find(|(read, _)| name.eq_ignore_ascii_case(read));
+    match read {
+        Some((read, field)) => Err(usage(
+            section,
+            format!("`{read}` is `{field}` in the .bib; set `{field}`"),
+        )),
+        None => Ok(()),
+    }
+}
+
 /// Removes the field `name`; `date` removes every date field.
 fn unset(entry: &mut BibEntry, name: &str) {
-    if name.eq_ignore_ascii_case("date") {
+    if name.eq_ignore_ascii_case(DATE) {
         for field in DATE_FIELDS {
             entry.remove(field);
         }

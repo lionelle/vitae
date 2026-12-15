@@ -108,7 +108,10 @@ fn test_from_website_talks_that_would_lose_a_field_fail() {
     let term = "talks:\n- {type: Talk, title: Termly, event: E, date: Fall 2024}\n";
     std::fs::write(source.path(RETIRED_TALKS), term).unwrap();
     let err = from_website(dir.path()).unwrap_err().to_string();
-    assert!(err.contains("`Termly`: lost: date"), "{err}");
+    assert!(
+        err.contains("`Termly`: `date`: a term (`Fall 2024`) has no BibTeX form"),
+        "{err}"
+    );
     let braced =
         "talks:\n- {type: Talk, speakers: '{Barnes and Noble}', title: T, event: E, date: 2024}\n";
     std::fs::write(source.path(RETIRED_TALKS), braced).unwrap();

@@ -223,6 +223,13 @@ mod tests {
             .map(|p| p.name)
             .collect();
         assert_eq!(shown, ["home", "cv"]);
+        let cv = crate::model::Cv {
+            talks: vec![crate::testing::talk("t", "On Talks", "2025")],
+            ..crate::model::Cv::default()
+        };
+        let talks = crate::export::export(&cv, &crate::config::Settings::default());
+        let research = PAGES.iter().find(|p| p.name == "research").unwrap();
+        assert!(research.has_content(&talks));
     }
 
     #[test]

@@ -16,7 +16,7 @@ use crate::error::{Error, Result};
 use crate::fetch::openalex::{self, Query, title_key};
 use crate::fetch::{self, Http, Work};
 use crate::model::bib::entry::NEW_KEY;
-use crate::model::bib::{self, Publication, field};
+use crate::model::bib::{self, Publication, Talk, field};
 use crate::prompt::Ask;
 use crate::store::Store;
 
@@ -31,7 +31,7 @@ pub struct Candidate {
 
 /// The works OpenAlex lists for `author` (or, without one, the `openalex`
 /// id in `profile.yml`) published in `since` or later, newest first, each
-/// matched against the `.bib`.
+/// matched against the `.bib`: its papers, and its talks by OpenAlex id.
 ///
 /// # Errors
 ///
@@ -57,12 +57,21 @@ pub fn candidates(
         api_key: settings.api_key.as_deref(),
     };
     let works = openalex::works(http, &query)?;
-    let publications = &loaded.cv.publications;
+    let cv = &loaded.cv;
     let candidates = works.into_iter().map(|work| Candidate {
-        existing: existing(publications, &work),
+        existing: existing(&cv.publications, &work).or_else(|| talk_of(&cv.talks, &work)),
         work,
     });
     Ok(candidates.collect())
+}
+
+/// The key of the talk that is `work` by its OpenAlex id: a work imported
+/// as a paper and then made a talk. Titles are not matched, since a talk
+/// often shares a paper's title.
+fn talk_of(talks: &[Talk], work: &Work) -> Option<String> {
+    let id = work.openalex.as_deref()?;
+    let talk = talks.iter().find(|t| t.openalex.as_deref() == Some(id));
+    talk.map(|t| t.key.clone())
 }
 
 /// The new works among `candidates`.

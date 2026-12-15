@@ -180,7 +180,7 @@ impl LegacyPublication {
     /// A message when `date` is not a date, or disagrees with `year`: the
     /// import must not quietly drop the month or day.
     fn when(&self) -> std::result::Result<Date, String> {
-        let date = Date::parse(&self.date)?;
+        let date = Date::parse(&self.date).and_then(bib::entry::bibtex_date)?;
         if date.year() == self.year {
             Ok(date)
         } else {
@@ -264,10 +264,7 @@ impl LegacyPublication {
             ("authors", read.authors == self.authors),
             ("type", read.kind == kind),
             ("date", read.date.sort_key() == date.sort_key()),
-            (
-                field::VENUE,
-                read.venue.as_deref() == Some(self.venue.as_str()),
-            ),
+            ("venue", read.venue.as_deref() == Some(self.venue.as_str())),
             ("venue_short", read.venue_short == self.venue_short),
             ("doi", read.doi == self.doi.as_deref().map(bib::bare_doi)),
             ("award", read.award == self.award),

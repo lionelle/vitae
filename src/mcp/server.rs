@@ -130,7 +130,7 @@ impl Server {
 
     /// `update_entry`.
     #[tool(
-        description = "Change an entry: `set` fields (null removes one), `push` onto list fields. Validated before it is written; fires the hooks.",
+        description = "Change an entry: `set` fields (null removes one), `push` onto list fields. Publications and talks take their BibTeX field names (eventtitle, eventdates, author, cvshort), not the names query returns them with (event, event_dates, speakers, short). Validated before it is written; fires the hooks.",
         annotations(read_only_hint = false, destructive_hint = true)
     )]
     async fn update_entry(&self, Parameters(request): Parameters<UpdateRequest>) -> CallToolResult {

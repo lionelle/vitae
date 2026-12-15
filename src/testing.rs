@@ -71,6 +71,7 @@ pub(crate) fn talk(key: &str, title: &str, date: &str) -> crate::model::Talk {
         event_dates: None,
         short: None,
         review: false,
+        openalex: None,
     }
 }
 

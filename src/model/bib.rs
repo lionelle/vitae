@@ -53,6 +53,10 @@ pub mod field {
     pub const OPENALEX: &str = "openalex";
     /// The DOI (a standard field, named here because vitae matches on it).
     pub const DOI: &str = "doi";
+    /// The title.
+    pub const TITLE: &str = "title";
+    /// The authors (a talk's speakers).
+    pub const AUTHOR: &str = "author";
     /// BibLaTeX's keywords; `talk` among them makes the entry a talk.
     pub const KEYWORDS: &str = "keywords";
     /// What kind of work (BibLaTeX's `type`): a talk's kind (`Panelist`).
@@ -281,13 +285,31 @@ fn read_into(parsed: &mut Parsed, entry: &biblatex::Entry, kind: &str) {
         key: entry.key.as_str(),
     };
     let mut check = Checker::new(FILE, &mut parsed.problems);
-    if fields.is_talk() {
+    let keywords = fields.text(field::KEYWORDS).unwrap_or_default();
+    if talk::is_talk(&keywords) {
         parsed.talks.extend(talk::read(&fields, &mut check));
-    } else {
-        parsed
-            .publications
-            .extend(read_entry(&fields, kind, &mut check));
+        return;
     }
+    if talk::is_almost_talk(&keywords) {
+        let message = "has `talk` in another case or after a `;`, which biblatex's \
+                       keyword=talk does not match: write `talk` between commas to make it a talk";
+        check.field_warning(fields.key, field::KEYWORDS, message);
+    }
+    parsed
+        .publications
+        .extend(read_entry(&fields, kind, &mut check));
+}
+
+/// `problems`, each as its field and message (`` `title` is missing ``),
+/// in one line: for an entry vitae is writing, whose file and key the
+/// message gives already.
+#[must_use]
+pub fn describe(problems: &[Problem]) -> String {
+    let each = problems.iter().map(|p| match &p.field {
+        Some(field) => format!("`{field}` {}", p.message),
+        None => p.message.clone(),
+    });
+    each.collect::<Vec<_>>().join("; ")
 }
 
 /// Records what in the file could change what BibTeX reads, beyond what
@@ -386,14 +408,11 @@ fn line_of(src: &str, offset: usize) -> usize {
 fn read_entry(fields: &Fields<'_>, kind: &str, check: &mut Checker<'_>) -> Option<Publication> {
     let key = fields.key;
     let kind = fields.kind(kind, check);
-    let title = fields.text("title");
-    let authors = fields.authors();
     let date = fields.date(check);
-    if title.is_none() {
-        check.error(key, "title", "is missing");
-    }
+    let title = fields.required(field::TITLE, check);
+    let authors = fields.authors();
     if authors.is_empty() {
-        check.error(key, "author", "is missing");
+        check.error(key, field::AUTHOR, "is missing");
     }
     let (title, date) = (title?, date?);
     let authors = (!authors.is_empty()).then_some(authors)?;
@@ -426,6 +445,16 @@ impl Fields<'_> {
     /// Where the event was held.
     fn place(&self) -> Option<String> {
         self.first(&PLACE_FIELDS)
+    }
+
+    /// The field `name` as [`Fields::text`] reads it, recording an error
+    /// when it is missing.
+    fn required(&self, name: &str, check: &mut Checker<'_>) -> Option<String> {
+        let value = self.text(name);
+        if value.is_none() {
+            check.error(self.key, name, "is missing");
+        }
+        value
     }
 
     /// Whether the entry is a talk: its `keywords` include `talk`.

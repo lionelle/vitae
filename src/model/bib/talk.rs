@@ -59,15 +59,26 @@ pub struct Talk {
     /// Imported and not yet checked: left out of the CV and the export.
     #[serde(skip_serializing_if = "is_false")]
     pub review: bool,
+    /// The OpenAlex work id (`W…`) of a work imported as a paper and then
+    /// made a talk, so `vitae pubs sync` does not import it again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub openalex: Option<String>,
 }
 
-/// Whether `keywords` (BibLaTeX's list, split on commas or semicolons)
-/// holds [`KEYWORD`], in any case.
+/// Whether `keywords` (BibLaTeX's comma-separated list) holds [`KEYWORD`]
+/// exactly, as biblatex's `keyword=talk` matches it, so a LaTeX document
+/// sorts the file the way vitae does.
 #[must_use]
 pub fn is_talk(keywords: &str) -> bool {
-    keywords
-        .split([',', ';'])
-        .any(|word| word.trim().eq_ignore_ascii_case(KEYWORD))
+    keywords.split(',').any(|word| word.trim() == KEYWORD)
+}
+
+/// Whether `keywords` is not a talk's but holds [`KEYWORD`] in another case
+/// or after a `;` (`Talk`, `education; talk`): meant as one, most likely.
+#[must_use]
+pub fn is_almost_talk(keywords: &str) -> bool {
+    let near = |word: &str| word.trim().eq_ignore_ascii_case(KEYWORD);
+    !is_talk(keywords) && keywords.split([',', ';']).any(near)
 }
 
 /// Whether the first entry of `bibtex` is a talk (its `keywords`, LaTeX
@@ -87,14 +98,11 @@ pub fn is_talk_entry(bibtex: &str) -> bool {
 /// it lacks a title, an event or a date.
 pub(super) fn read(fields: &Fields<'_>, check: &mut Checker<'_>) -> Option<Talk> {
     let key = fields.key;
-    let title = fields.text("title");
-    let event = fields.first(&EVENT_FIELDS);
     let date = fields.date(check);
+    let title = fields.required(field::TITLE, check);
+    let event = fields.first(&EVENT_FIELDS);
     let short = fields.flag(field::CVSHORT, check);
     let review = fields.flag(field::CVREVIEW, check).unwrap_or(false);
-    if title.is_none() {
-        check.error(key, "title", "is missing");
-    }
     if event.is_none() {
         check.error(key, field::EVENTTITLE, "is missing");
     }
@@ -111,6 +119,7 @@ pub(super) fn read(fields: &Fields<'_>, check: &mut Checker<'_>) -> Option<Talk>
         event_dates: fields.text(field::EVENTDATES),
         short,
         review,
+        openalex: fields.text(field::OPENALEX),
     })
 }
 

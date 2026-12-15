@@ -102,7 +102,9 @@ impl BibEntry {
         field.map(|(_, value)| value.as_str())
     }
 
-    /// Adds `date` as `year` (and `month`), or as `date` for a full day.
+    /// Adds `date` as `year` (and `month`), or as `date` for a full day; a
+    /// term keeps only its year, so callers refuse one first
+    /// ([`bibtex_date`]).
     pub fn push_date(&mut self, date: Date) {
         match date {
             Date::Day { .. } => self.push("date", date.to_string()),
@@ -170,6 +172,21 @@ impl BibEntry {
         }
         out.push_str("}\n");
         out
+    }
+}
+
+/// `date`, when BibTeX can hold it: a year, a month or a day, not a term
+/// (`Fall 2024`), of which it would keep only the year.
+///
+/// # Errors
+///
+/// A message naming the term.
+pub fn bibtex_date(date: Date) -> Result<Date, String> {
+    match date {
+        Date::Term { .. } => Err(format!(
+            "a term (`{date}`) has no BibTeX form; give a year, month or day"
+        )),
+        date => Ok(date),
     }
 }
 

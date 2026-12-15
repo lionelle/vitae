@@ -180,7 +180,7 @@ fn test_add_refuses_a_talk_kind_and_entries_in_the_wrong_section() {
         "presentations: the new entry: a talk's `keywords` must include `talk`"
     );
     let paper =
-        serde_json::json!({"keywords": "Talk", "title": "T", "author": "A B", "date": 2025});
+        serde_json::json!({"keywords": "talk", "title": "T", "author": "A B", "date": 2025});
     assert_eq!(
         refused("paper", paper),
         "publications: the new entry: its `keywords` include `talk`, which makes it a talk"

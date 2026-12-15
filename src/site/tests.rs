@@ -61,6 +61,26 @@ fn test_build_makes_the_built_in_pages_the_data_fills() {
 }
 
 #[test]
+fn test_build_research_page_lists_talks_and_their_note() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    loaded.settings.cv.talks_note = Some("I also give seminars.".into());
+    loaded.cv.talks[1].review = true;
+    let out = tempfile::tempdir().unwrap();
+    build(&store, &loaded, &OPTIONS, out.path()).unwrap();
+    let research = read(out.path(), "research/index.html");
+    let parts = [
+        r#"<ul class="talks">"#,
+        "Spacing in Practice",
+        "I also give seminars.",
+    ];
+    assert!(has_all(&research, &parts), "{research}");
+    assert!(
+        !research.contains("Bridge Programs"),
+        "a talk to review: {research}"
+    );
+}
+
+#[test]
 fn test_build_makes_the_cv_page_only_when_shown_and_no_pdfs_without_it() {
     let (_dir, store, mut loaded) = crate::testing::loaded();
     let with_pdfs = Options {

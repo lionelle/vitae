@@ -215,7 +215,15 @@ All notable changes to this project are documented here. The format follows
   `vitae init --from` converts a website's `presentations.yml` into talk
   entries, and its note into the new `vitae.toml`. A talk's title is always
   in quotation marks (`quoted` is gone), and a date written as a term is
-  refused for any `.bib` entry, as BibTeX would keep only its year.
+  refused for any `.bib` entry, as BibTeX would keep only its year. A
+  talk's id is its citation key now (`example2026spacing`, not
+  `spacing-practice-2026`), in `vitae edit`, hooks' `VITAE_ID` and the MCP
+  tools, and its fields go by their BibTeX names: `event` is `eventtitle`,
+  `when` is `eventdates`, `speakers` is `author`, `short` is `cvshort` (the
+  old names are refused with the new one). The CVs list talks newest first
+  by date, not in file order. The `talk` keyword is matched as biblatex
+  matches it (lowercase, comma-separated), with a warning for a near
+  miss.
 - The export's `schema_version` is 2: a talk has a `key` (no `id`), a
   `speakers` list, `location` and `event_dates` (no `when` or `quoted`),
   talks are newest first, and talks still to review are left out.

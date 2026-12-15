@@ -15,7 +15,7 @@ const SAMPLE: &str = r"
 }
 
 @unpublished{example2025keynote,
-  keywords   = {education, Talk},
+  keywords   = {education, talk},
   type       = {Opening Keynote},
   title      = {On Examples},
   author     = {Example, Ada and Chen, Dana},
@@ -101,19 +101,29 @@ fn test_read_reports_what_is_missing_and_skips_the_talk() {
 }
 
 #[test]
-fn test_is_talk_reads_the_keyword_list() {
-    for yes in [
-        "talk",
-        "Talk",
-        " TALK ",
-        "talk, education",
-        "education; talk",
-    ] {
-        assert!(is_talk(yes), "{yes}");
+fn test_is_talk_matches_as_biblatex_does() {
+    for yes in ["talk", " talk ", "talk, education", "education,talk"] {
+        assert!(is_talk(yes) && !is_almost_talk(yes), "{yes}");
+    }
+    for near in ["Talk", " TALK ", "education; talk", "talk;education"] {
+        assert!(!is_talk(near) && is_almost_talk(near), "{near}");
     }
     for no in ["", "talks", "small talk", "education", "talk-show"] {
-        assert!(!is_talk(no), "{no}");
+        assert!(!is_talk(no) && !is_almost_talk(no), "{no}");
     }
+}
+
+#[test]
+fn test_parse_warns_of_a_talk_keyword_biblatex_misses() {
+    let src = "@misc{a, keywords={Talk}, title={T}, author={A B}, year={2020}}";
+    let parsed = parse(src);
+    assert_eq!((parsed.talks.len(), parsed.publications.len()), (0, 1));
+    let warned: Vec<String> = parsed.problems.iter().map(ToString::to_string).collect();
+    assert_eq!(warned.len(), 1, "{warned:?}");
+    assert!(
+        warned[0].contains("biblatex's keyword=talk does not match"),
+        "{warned:?}"
+    );
 }
 
 #[test]
@@ -162,7 +172,7 @@ fn test_read_takes_the_place_from_location_or_address() {
 #[test]
 fn test_is_talk_entry_resolves_macros_and_reads_the_first_entry_only() {
     assert!(is_talk_entry(
-        "@string{kw = \"Talk\"}\n@misc{a, keywords = kw, title = {T}}"
+        "@string{kw = \"talk\"}\n@misc{a, keywords = kw, title = {T}}"
     ));
     assert!(is_talk_entry("@misc{a, keywords = {education, {talk}}}"));
     let paper_then_talk = "@misc{a, title={P}}\n@misc{b, keywords={talk}}";
