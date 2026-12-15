@@ -1,0 +1,58 @@
+{# The CV page's style. Colours come from the CV's style (doc.style), so the
+   page matches the PDF: plain keeps a light header and uses the accent and
+   muted colours only; fancy puts the name and the contact details on bands
+   of their own colours and marks section titles with the highlight. #}
+{% set c = doc.style.colors %}
+:root {
+  --name: #{{ c.name }};
+  --name-text: #{{ c.name_text }};
+  --contact: #{{ c.contact }};
+  --contact-text: #{{ c.contact_text }};
+  --accent: #{{ c.accent }};
+  --highlight: #{{ c.highlight }};
+  --muted: #{{ c.muted }};
+  --ink: #1d2327;
+  --measure: 52rem;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  line-height: 1.55;
+  color: var(--ink);
+  background: #fff;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: var(--accent); text-underline-offset: 0.15em; }
+a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.page { max-width: var(--measure); margin: 0 auto; padding: 2rem 1.25rem 3rem; }
+.cv-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem 2rem; align-items: flex-end; }
+.cv-header h1 { font-size: 2rem; margin: 0; color: var(--accent); line-height: 1.2; }
+.headline { margin: 0.2rem 0 0; color: var(--muted); }
+.cv-contact { list-style: none; margin: 0; padding: 0; text-align: right; font-size: 0.92rem; }
+.look-fancy .cv-header { gap: 0; align-items: stretch; margin: -2rem -1.25rem 0; }
+.look-fancy .cv-name { flex: 1 1 20rem; background: var(--name); color: var(--name-text); padding: 1.5rem 1.25rem; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.look-fancy .cv-name h1, .look-fancy .headline { color: var(--name-text); }
+.look-fancy .cv-contact { flex: 0 1 auto; background: var(--contact); color: var(--contact-text); padding: 1.5rem 1.25rem; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.look-fancy .cv-contact a { color: var(--contact-text); }
+.summary { margin: 1.5rem 0 0; }
+h2 { font-size: 1.15rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); margin: 2rem 0 0.75rem; padding-bottom: 0.25rem; border-bottom: 1px solid var(--accent); }
+.look-fancy h2 { border-bottom-color: var(--highlight); padding-left: 0.6rem; border-left: 4px solid var(--highlight); }
+h3 { font-size: 1rem; color: var(--accent); margin: 1.1rem 0 0.4rem; }
+.entry { display: flex; justify-content: space-between; gap: 0.25rem 1rem; flex-wrap: wrap; margin-top: 0.6rem; }
+.when { color: var(--muted); white-space: nowrap; }
+.label { color: var(--muted); }
+.place { display: block; color: var(--muted); }
+.bullets { margin: 0.2rem 0 0; padding-left: 1.25rem; }
+.details { margin: 0.2rem 0 0; }
+.pubs { padding-left: 2.6rem; }
+.pubs li { margin-bottom: 0.45rem; }
+.pubs li::marker { color: var(--muted); }
+.talks p, .categories p { margin: 0 0 0.45rem; }
+.award { color: var(--accent); font-weight: 700; text-transform: uppercase; font-size: 0.85em; }
+.note { color: var(--muted); font-style: italic; }
+@media print {
+  .page { max-width: none; padding: 0; }
+  .look-fancy .cv-header { margin: 0; }
+  a { color: inherit; text-decoration: none; }
+}
+@media (max-width: 40rem) {
+  .cv-contact { text-align: left; }
+}

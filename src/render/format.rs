@@ -1,10 +1,10 @@
 //! What a render produces. A [`Format`] names the template [`Language`] its
 //! templates are written in and finishes the filled-in template into the
-//! file: a PDF is that TeX built with latexmk ([`pdf`]); TeX is the
-//! filled-in template itself. Another format (HTML, say) is another variant
-//! here, with a language of its own when its templates differ: a variant of
-//! [`Language`] with its environment and built-in templates, which the
-//! catalog then lists too.
+//! file: a PDF is that TeX built with latexmk ([`pdf`]); TeX and HTML are
+//! the filled-in template itself. A new format is another variant here,
+//! with a language of its own when its templates differ: a variant of
+//! [`Language`] with its markup (`render/markup.rs`) and built-in templates,
+//! which the catalog then lists too.
 
 use std::path::PathBuf;
 
@@ -12,7 +12,7 @@ use minijinja::Environment;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{pdf, tex};
+use super::{html, markup, pdf, tex};
 use crate::error::Result;
 use crate::tools::LATEXMK;
 
@@ -25,11 +25,13 @@ pub enum Format {
     Pdf,
     /// The TeX alone (no LaTeX needed).
     Tex,
+    /// One web page, its style inside it.
+    Html,
 }
 
 impl Format {
     /// Every format.
-    pub const ALL: [Self; 2] = [Self::Pdf, Self::Tex];
+    pub const ALL: [Self; 3] = [Self::Pdf, Self::Tex, Self::Html];
 
     /// The format's name, as `--format` takes it.
     #[must_use]
@@ -37,6 +39,7 @@ impl Format {
         match self {
             Self::Pdf => "pdf",
             Self::Tex => "tex",
+            Self::Html => "html",
         }
     }
 
@@ -51,6 +54,7 @@ impl Format {
     pub fn language(self) -> Language {
         match self {
             Self::Pdf | Self::Tex => Language::Tex,
+            Self::Html => Language::Html,
         }
     }
 
@@ -63,7 +67,7 @@ impl Format {
     pub fn finish(self, source: &str) -> Result<Vec<u8>> {
         match self {
             Self::Pdf => pdf::build(LATEXMK, source),
-            Self::Tex => Ok(source.as_bytes().to_vec()),
+            Self::Tex | Self::Html => Ok(source.as_bytes().to_vec()),
         }
     }
 }
@@ -75,11 +79,13 @@ impl Format {
 pub enum Language {
     /// TeX: templates `NAME.tex.j2`, every value TeX-escaped ([`tex`]).
     Tex,
+    /// HTML: templates `NAME.html.j2`, every value HTML-escaped ([`html`]).
+    Html,
 }
 
 impl Language {
     /// Every language.
-    pub const ALL: [Self; 1] = [Self::Tex];
+    pub const ALL: [Self; 2] = [Self::Tex, Self::Html];
 
     /// The extension of its files: templates are `NAME.<extension>.j2`, and a
     /// failed build keeps the source as `NAME.<extension>`.
@@ -87,6 +93,7 @@ impl Language {
     pub fn extension(self) -> &'static str {
         match self {
             Self::Tex => "tex",
+            Self::Html => "html",
         }
     }
 
@@ -102,12 +109,11 @@ impl Language {
         format!("{name}{}", self.template_suffix())
     }
 
-    /// The templates built in, by the names `render` takes.
+    /// The templates built in, by the names `render` takes: the same in
+    /// every language.
     #[must_use]
     pub fn built_in(self) -> &'static [&'static str] {
-        match self {
-            Self::Tex => &tex::TEMPLATES,
-        }
+        &markup::TEMPLATES
     }
 
     /// Whether `file` is the name of one of its built-in template files
@@ -116,6 +122,7 @@ impl Language {
     pub fn has_built_in_file(self, file: &str) -> bool {
         match self {
             Self::Tex => tex::built_in(file).is_some(),
+            Self::Html => html::built_in(file).is_some(),
         }
     }
 
@@ -131,6 +138,7 @@ impl Language {
     ) -> std::result::Result<Environment<'static>, minijinja::Error> {
         match self {
             Self::Tex => tex::environment(overrides),
+            Self::Html => html::environment(overrides),
         }
     }
 }

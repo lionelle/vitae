@@ -149,6 +149,17 @@ fn test_main_render_takes_a_style_of_its_own() {
 }
 
 #[test]
+fn test_main_render_writes_a_web_page() {
+    let dir = common::new_folder();
+    let stdout = common::succeed(dir.path(), &["render", "resume", "--format", "html"]).stdout;
+    let stdout = String::from_utf8(stdout).unwrap();
+    let path = stdout.trim().strip_prefix("Wrote ").unwrap();
+    assert!(path.ends_with("ada-example-resume.html"), "{path}");
+    let html = std::fs::read_to_string(path).unwrap();
+    assert!(html.starts_with("<!doctype html>") && html.contains("<h1>Ada Example</h1>"));
+}
+
+#[test]
 fn test_main_render_rejects_unknown_choices_and_says_why() {
     let dir = common::new_folder();
     let color = |pair| vec!["render", "long", "--format", "tex", "--color", pair];
@@ -182,8 +193,9 @@ fn test_main_render_list_shows_every_choice() {
     let listed = common::succeed(dir.path(), &["render", "--list"]).stdout;
     let listed = String::from_utf8(listed).unwrap();
     for line in [
-        "templates   long, short, resume, mine (yours)",
-        "formats     pdf, tex",
+        "templates   tex   long, short, resume, mine (yours)",
+        "            html  long, short, resume",
+        "formats     pdf, tex, html",
         "looks       plain, fancy",
         "palettes    name name_text contact contact_text accent highlight muted",
         "  crimson   7A1F2B FFFFFF 5E6469 FFFFFF 7A1F2B 9B2335 5E5E5E",

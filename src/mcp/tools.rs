@@ -382,7 +382,8 @@ pub struct RenderRequest {
     /// `long`, `short`, `resume`, or a template in the data folder's
     /// `templates/` (`render_options` lists them).
     pub template: String,
-    /// What to produce: `pdf` (the default) or `tex` (no LaTeX needed).
+    /// What to produce: `pdf` (the default), `tex` (no LaTeX needed) or
+    /// `html` (one web page, its style inside it).
     #[serde(default)]
     pub format: Format,
     /// The CV the template gets: `long`, `short` or `resume`. Left out, the

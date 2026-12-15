@@ -140,13 +140,15 @@ fn test_export_and_list_never_hold_private_details() {
     assert_private(&vitae(dir.path(), &["check"]), "check");
 }
 
-/// The `.tex` `vitae render <template> --tex-only [extra]` writes.
-fn tex(data: &Path, template: &str, extra: &[&str]) -> String {
-    let out_dir: PathBuf = data.join("out-tex");
+/// The file `vitae render <template> --format <format> [extra]` writes
+/// (TeX or HTML), as text.
+fn rendered(data: &Path, template: &str, format: &str, extra: &[&str]) -> String {
+    let out_dir: PathBuf = data.join("out-rendered");
     let mut args = vec![
         "render",
         template,
-        "--tex-only",
+        "--format",
+        format,
         "--out",
         out_dir.to_str().unwrap(),
     ];
@@ -162,10 +164,13 @@ fn test_render_holds_contact_details_only_with_contact() {
     for look in ["plain", "fancy"] {
         let settings = format!("[style]\nlook = \"{look}\"\n");
         std::fs::write(dir.path().join("vitae.toml"), settings).unwrap();
-        for template in ["long", "short", "resume"] {
-            let what = format!("{template} ({look})");
-            assert_private(&tex(dir.path(), template, &[]), &what);
-            let with = tex(dir.path(), template, &["--contact"]);
+        for (template, format) in ["long", "short", "resume"]
+            .into_iter()
+            .flat_map(|t| [(t, "tex"), (t, "html")])
+        {
+            let what = format!("{template} as {format} ({look})");
+            assert_private(&rendered(dir.path(), template, format, &[]), &what);
+            let with = rendered(dir.path(), template, format, &["--contact"]);
             let [phone, ..] = SENTINELS;
             assert!(
                 with.contains(phone),
@@ -187,6 +192,9 @@ fn test_render_style_and_form_flags_hold_no_contact_details() {
         "resume",
     ];
     for template in ["long", "short", "resume"] {
-        assert_private(&tex(dir.path(), template, &flags), template);
+        for format in ["tex", "html"] {
+            let what = format!("{template} as {format}");
+            assert_private(&rendered(dir.path(), template, format, &flags), &what);
+        }
     }
 }

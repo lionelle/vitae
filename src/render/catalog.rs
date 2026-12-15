@@ -18,9 +18,11 @@ use crate::style::{Colors, Look, Palette, Style, StyleSettings};
 pub struct Catalog {
     /// The templates `render` takes, built-in ones first.
     pub templates: Vec<Template>,
-    /// The pieces the built-in templates share (`cv`, `macros`) that the
-    /// data folder replaces with its own. A copy older than a feature (the
-    /// styles, say) leaves that feature out.
+    /// The pieces the built-in templates share that the data folder
+    /// replaces with its own, by file name without `.j2` (`cv.tex`,
+    /// `macros.html`, `cv.css`).
+    /// A copy older than a feature (the styles, say) leaves that feature
+    /// out.
     pub pieces: Vec<String>,
     /// What a render can produce.
     pub formats: Vec<FormatChoice>,
@@ -126,25 +128,45 @@ pub(crate) fn templates(store: &Store) -> Result<(Vec<Template>, Vec<String>)> {
     let mut pieces = Vec::new();
     for path in read_dir_optional(&store.path(TEMPLATE_DIR))? {
         let file = file_name(&path);
-        let Some((name, language)) = Language::ALL.iter().find_map(|&language| {
-            let name = file.strip_suffix(&language.template_suffix())?;
-            Some((name, language))
-        }) else {
-            continue;
-        };
-        if !is_slug(name) || !path.is_file() {
+        if !path.is_file() {
             continue;
         }
+        if let Some(piece) = piece(&file) {
+            pieces.push(piece);
+            continue;
+        }
+        let Some((name, language)) = template_name(&file) else {
+            continue;
+        };
         match found
             .iter_mut()
             .find(|t| t.name == name && t.language == language)
         {
             Some(built) => built.origin = Origin::Override,
-            None if language.has_built_in_file(&file) => pieces.push(name.to_owned()),
             None => found.push(template(name, language, Origin::Own)),
         }
     }
     Ok((found, pieces))
+}
+
+/// The piece `file` replaces, without `.j2` (`macros.tex`, `cv.css`), when
+/// it has the name of a built-in file that is not a template `render`
+/// takes.
+fn piece(file: &str) -> Option<String> {
+    let is_piece = Language::ALL.into_iter().any(|language| {
+        let takes = |name: &&str| language.template_file(name) == file;
+        language.has_built_in_file(file) && !language.built_in().iter().any(takes)
+    });
+    is_piece.then(|| file.strip_suffix(".j2").unwrap_or(file).to_owned())
+}
+
+/// The template `file` holds and its language, when it is a name `render`
+/// takes (`mine.tex.j2`); `None` for anything else.
+fn template_name(file: &str) -> Option<(&str, Language)> {
+    Language::ALL.into_iter().find_map(|language| {
+        let name = file.strip_suffix(&language.template_suffix())?;
+        is_slug(name).then_some((name, language))
+    })
 }
 
 /// A template entry.

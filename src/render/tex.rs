@@ -12,19 +12,16 @@
 use std::path::PathBuf;
 
 use minijinja::syntax::SyntaxConfig;
-use minijinja::value::{Serde, Value};
-use minijinja::{AutoEscape, Environment, ErrorKind, UndefinedBehavior};
+use minijinja::value::Value;
+use minijinja::{AutoEscape, Environment};
 
-use crate::fsutil::read_optional;
+use super::markup::{self, Markup};
+
 use crate::link;
 use crate::rich::{Rich, Style};
 
 /// The auto-escape mode's name; the formatter does the escaping.
 const TEX: &str = "tex";
-
-/// The built-in templates `render` takes, by name; the others in
-/// [`BUILT_IN`] are pieces they share.
-pub const TEMPLATES: [&str; 3] = ["long", "short", "resume"];
 
 /// The built-in templates, by file name. `cv.tex.j2` is the layout `long`
 /// and `short` share; `macros.tex.j2` holds the macros `cv.tex.j2` and
@@ -124,16 +121,6 @@ pub fn rich(rich: &Rich) -> String {
         .collect()
 }
 
-/// The `rich` filter: styled text as TeX. Anything that is not styled text
-/// (a plain string, an unknown style) is an error, not silence.
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "minijinja passes filter arguments by value"
-)]
-fn rich_filter(value: Serde<Rich>) -> Value {
-    Value::from_safe_string(rich(&value))
-}
-
 /// The `url` filter: a link target for `\href{…}`; empty (a link to
 /// nothing) for anything but a web or mail address, which `vitae check`
 /// refuses before a render could get one.
@@ -146,24 +133,6 @@ fn url_filter(value: &str) -> Value {
     Value::from_safe_string(target)
 }
 
-/// Prints a value: nothing for none, TeX as is, anything else escaped.
-fn formatter(
-    out: &mut minijinja::Output<'_>,
-    _: &mut minijinja::State<'_, '_>,
-    value: &Value,
-) -> Result<(), minijinja::Error> {
-    if value.is_none() {
-        return Ok(());
-    }
-    let text = if value.is_safe() {
-        value.to_string()
-    } else {
-        escape(&value.to_string())
-    };
-    std::fmt::Write::write_str(out, &text)
-        .map_err(|_| minijinja::Error::new(ErrorKind::WriteFailure, "write failed"))
-}
-
 /// The template environment. Templates are looked up in `overrides` first,
 /// then among the built-in ones.
 ///
@@ -171,7 +140,6 @@ fn formatter(
 ///
 /// Returns an error when the delimiter configuration is invalid (it is not).
 pub fn environment(overrides: Option<PathBuf>) -> Result<Environment<'static>, minijinja::Error> {
-    let mut env = Environment::new();
     let syntax = SyntaxConfig::builder()
         .block_delimiters("((*", "*))")
         .variable_delimiters("(((", ")))")
@@ -180,40 +148,20 @@ pub fn environment(overrides: Option<PathBuf>) -> Result<Environment<'static>, m
         .lstrip_blocks(true)
         .keep_trailing_newline(true)
         .build()?;
-    env.set_syntax(syntax);
-    env.set_auto_escape_callback(|_| AutoEscape::Custom(TEX.into()));
-    env.set_formatter(formatter);
-    env.set_undefined_behavior(UndefinedBehavior::SemiStrict);
-    env.add_filter("rich", rich_filter);
-    env.add_filter("url", url_filter);
-    // Both would print a value unescaped, even in a template of the user's,
-    // and so let text from a web record run TeX.
-    env.remove_filter("safe");
-    env.remove_filter("tojson");
-    env.set_loader(move |name| load(overrides.as_ref(), name));
-    Ok(env)
-}
-
-/// The template `name`: the override in `overrides` if there is one, else
-/// the built-in one. An override that exists but cannot be read is an
-/// error, never a silent fall-back.
-fn load(overrides: Option<&PathBuf>, name: &str) -> Result<Option<String>, minijinja::Error> {
-    if let Some(dir) = overrides {
-        let found = read_optional(&dir.join(name))
-            .map_err(|err| minijinja::Error::new(ErrorKind::InvalidOperation, err.to_string()))?;
-        if found.is_some() {
-            return Ok(found);
-        }
-    }
-    Ok(built_in(name).map(str::to_owned))
+    let markup = Markup {
+        syntax,
+        auto_escape: AutoEscape::Custom(TEX.into()),
+        escape,
+        rich,
+        url: url_filter,
+        files: &BUILT_IN,
+    };
+    Ok(markup::environment(markup, overrides))
 }
 
 /// The built-in template file `name`, if there is one.
 pub(super) fn built_in(name: &str) -> Option<&'static str> {
-    BUILT_IN
-        .iter()
-        .find(|(file, _)| *file == name)
-        .map(|(_, text)| *text)
+    markup::find(&BUILT_IN, name)
 }
 
 #[cfg(test)]

@@ -727,13 +727,14 @@ fn test_render_list_marks_overrides_and_fires_no_hooks() {
     std::fs::write(templates.join("long.tex.j2"), "x").unwrap();
     std::fs::write(templates.join("cv.tex.j2"), "x").unwrap();
     let out = ok(dir.path(), "render;--list");
-    let first = "templates   long (yours, over the built-in one), short, resume\n";
+    let first = "templates   tex   long (yours, over the built-in one), short, resume\n\
+                 \x20           html  long, short, resume\n";
     assert!(out.starts_with(first), "{out}");
     assert!(
-        out.contains("\npieces      cv (yours, over the built-in ones)\n"),
+        out.contains("\npieces      cv.tex (yours, over the built-in ones)\n"),
         "{out}"
     );
-    let lines = 6 + crate::style::Palette::ALL.len() + 1;
+    let lines = 7 + crate::style::Palette::ALL.len() + 1;
     assert_eq!(out.lines().count(), lines, "{out}");
     assert_eq!(hook_log(dir.path()), Vec::<String>::new());
 }

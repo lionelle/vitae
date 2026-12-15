@@ -575,7 +575,7 @@ fn test_render_request_rejects_unknown_fields_and_defaults_the_rest() {
         json!({"template": "long", "tex_only": true}),
         json!({"template": "long", "style": {"font": "serif"}}),
         json!({"template": "long", "style": {"colors": {"background": "FFFFFF"}}}),
-        json!({"template": "long", "format": "html"}),
+        json!({"template": "long", "format": "docx"}),
         json!({"template": "long", "form": "medium"}),
     ] {
         assert!(

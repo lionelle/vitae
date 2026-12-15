@@ -23,8 +23,8 @@ use crate::problem::plural;
 use crate::prompt::Ask;
 use crate::pubs::Outcome;
 use crate::query::{self, Filter, SectionSummary};
-use crate::render::Format;
 use crate::render::catalog::{Catalog, Origin, catalog};
+use crate::render::{Format, Language};
 use crate::store::Store;
 use crate::style::{ColorChoices, Colors, StyleOverride};
 use crate::{check, export, init, prompt, pubs, render, schema};
@@ -382,18 +382,9 @@ fn options_from(args: &RenderArgs) -> Result<render::Options, Error> {
 /// What `render` takes, one choice to a line; a palette's colours in the
 /// order the header names them.
 fn print_catalog(catalog: &Catalog, out: &mut dyn Write) -> std::io::Result<()> {
-    let templates: Vec<String> = catalog
-        .templates
-        .iter()
-        .map(|t| match t.origin {
-            Origin::BuiltIn => t.name.clone(),
-            Origin::Own => format!("{} (yours)", t.name),
-            Origin::Override => format!("{} (yours, over the built-in one)", t.name),
-        })
-        .collect();
+    print_templates(catalog, out)?;
     let formats: Vec<&str> = catalog.formats.iter().map(|f| f.name).collect();
     let names = Colors::NAMES.join(" ");
-    writeln!(out, "templates   {}", templates.join(", "))?;
     if !catalog.pieces.is_empty() {
         let pieces = catalog.pieces.join(", ");
         writeln!(out, "pieces      {pieces} (yours, over the built-in ones)")?;
@@ -408,6 +399,26 @@ fn print_catalog(catalog: &Catalog, out: &mut dyn Write) -> std::io::Result<()> 
     let (look, palette) = (catalog.style.look.name(), catalog.palette);
     let colors = hexes(&catalog.style.colors);
     writeln!(out, "vitae.toml  {look}, {palette}: {colors}")
+}
+
+/// The catalog's templates, one line for each template language.
+fn print_templates(catalog: &Catalog, out: &mut dyn Write) -> std::io::Result<()> {
+    for (i, language) in Language::ALL.into_iter().enumerate() {
+        let templates: Vec<String> = catalog
+            .templates
+            .iter()
+            .filter(|t| t.language == language)
+            .map(|t| match t.origin {
+                Origin::BuiltIn => t.name.clone(),
+                Origin::Own => format!("{} (yours)", t.name),
+                Origin::Override => format!("{} (yours, over the built-in one)", t.name),
+            })
+            .collect();
+        let head = if i == 0 { "templates" } else { "" };
+        let language = language.extension();
+        writeln!(out, "{head:<12}{language:<6}{}", templates.join(", "))?;
+    }
+    Ok(())
 }
 
 /// `colors` as hex, in [`Colors::named`] order.

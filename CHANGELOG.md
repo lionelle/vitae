@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- HTML: `vitae render long --format html` (and `short`, `resume`, the MCP
+  `render` tool's `format: "html"`) writes the CV as one web page, its
+  style inside it, in the same look and colours as the PDF. Templates are
+  `NAME.html.j2`, with Jinja's own delimiters, every value HTML-escaped and
+  links limited to web and mail addresses; a file in `<data>/templates/`
+  replaces a built-in one as for TeX. `render --list` shows the templates
+  of each language, and replaced pieces carry theirs (`cv.tex`).
 - Projects: `projects.yml` keeps what you lead or helped build (`title`,
   and optionally `description`, `url`, `links`, `role`, `status`, `start`,
   `end`, `highlight`, `site`), with `vitae add project`, `vitae end`, the
@@ -154,6 +161,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- Templates, TeX and HTML alike, print every value escaped through one
+  formatter, even inside `autoescape false`, and may not load a file from
+  outside the templates folder (`{% include "../private.yml" %}` is an
+  error), so a theme or template from someone else cannot print CV text
+  raw or read the data folder.
 - Link targets in a rendered CV (a paper's DOI or URL, a website) are
   percent-encoded. Before, TeX's `^^` notation got through: `^^7d` is a
   closing brace to TeX, so a link from a Crossref or OpenAlex record could

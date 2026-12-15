@@ -213,7 +213,7 @@ impl Server {
 
     /// `render`.
     #[tool(
-        description = "Render a CV (long, short, resume, or a custom template) as PDF or TeX into the data folder's out/, and return the file. form gives a template another CV's data; style overrides vitae.toml's look, palette and any of the seven colours for this render only (render_options lists every choice). contact=true adds phone, email and address, to a file of its own. Hooks fire only for a usual render: not with contact, nor with its own form or style.",
+        description = "Render a CV (long, short, resume, or a custom template) as PDF, TeX or one HTML page into the data folder's out/, and return the file. form gives a template another CV's data; style overrides vitae.toml's look, palette and any of the seven colours for this render only (render_options lists every choice). contact=true adds phone, email and address, to a file of its own. Hooks fire only for a usual render: not with contact, nor with its own form or style.",
         annotations(read_only_hint = false, destructive_hint = false)
     )]
     async fn render(&self, Parameters(request): Parameters<RenderRequest>) -> CallToolResult {

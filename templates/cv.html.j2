@@ -1,0 +1,137 @@
+{# The CV as one web page, its style inside it. Every form uses this page:
+   the document holds only what its form shows (the rules are in vitae's
+   code, src/render/view.rs). The style is in cv.css.j2 and the macros in
+   macros.html.j2. #}
+{% from "macros.html.j2" import bullets, entry, linked %}
+{% set person = doc.person %}
+{% set full_name = person.name ~ (", " ~ person.suffix if person.suffix else "") %}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ full_name }}: {{ "Résumé" if doc.form == "resume" else "Curriculum Vitae" }}</title>
+<style>
+{% include "cv.css.j2" %}
+</style>
+</head>
+<body class="look-{{ doc.style.look }}">
+<div class="page">
+<header class="cv-header">
+  <div class="cv-name">
+    <h1>{{ full_name }}</h1>
+{% for line in person.headline %}
+    <p class="headline">{{ line }}</p>
+{% endfor %}
+  </div>
+{% if person.contact_lines %}
+  <ul class="cv-contact">
+{% for line in person.contact_lines %}
+    <li>{{ line | rich }}</li>
+{% endfor %}
+  </ul>
+{% endif %}
+</header>
+<main>
+{% if person.summary %}
+<p class="summary">{{ person.summary }}</p>
+{% endif %}
+{% for s in doc.sections %}
+<section class="cv-{{ s.kind }}">
+<h2>{{ s.title }}</h2>
+{% if s.note and s.kind != "presentations" %}
+<p class="note">{{ s.note }}</p>
+{% endif %}
+{% if s.kind == "education" %}
+{% for d in s.degrees %}
+<div class="entry">
+  <div class="what"><strong>{{ d.degree }}</strong>, {{ d.field }}, {{ d.school }}</div>
+  <div class="when">{{ d.when }}</div>
+</div>
+{{ bullets(d.details) }}
+{% endfor %}
+{% if s.certifications %}
+<h3>Certifications</h3>
+{% for c in s.certifications %}
+{{ entry(c) }}
+{% endfor %}
+{% endif %}
+{% elif s.kind == "employment" %}
+{% for p in s.positions %}
+<div class="entry">
+  <div class="what"><strong>{{ p.title }}</strong><span class="place">{{ p.place }}</span></div>
+  <div class="when">{{ p.when }}</div>
+</div>
+{{ bullets(p.bullets) }}
+{% endfor %}
+{% elif s.kind == "teaching" %}
+{% if s.summary %}
+<p>{{ s.summary }}</p>
+{% endif %}
+{% if s.topics %}
+<p><strong>Teaching topics:</strong> {{ s.topics }}</p>
+{% endif %}
+{% for school in s.schools %}
+{% if doc.form == "long" %}
+<h3>{{ school.school }}</h3>
+{% for c in school.courses %}
+{{ entry({"title": (c.label ~ " – " if c.label else "") ~ c.title, "details": c.details}, strong=true) }}
+{% endfor %}
+{% else %}
+<p><strong>{{ school.school }}:</strong> {% for c in school.courses %}{% if c.label %}{{ c.label }} {% endif %}{{ c.title }}{% if not loop.last %}; {% endif %}{% endfor %}</p>
+{% endif %}
+{% endfor %}
+{% elif s.kind == "publications" %}
+<ol class="pubs" reversed>
+{% for p in s.items %}
+  <li value="{{ p.number }}">{{ p.citation | rich }}</li>
+{% endfor %}
+</ol>
+{% elif s.kind == "presentations" %}
+<div class="talks">
+{% for t in s.talks %}
+<p>{{ t | rich }}</p>
+{% endfor %}
+</div>
+{% if s.note %}
+<p class="note">{{ s.note }}</p>
+{% endif %}
+{% elif s.kind == "advising" %}
+{{ bullets(s.items) }}
+{% elif s.kind in ["grants", "news"] %}
+{% for r in s.items %}
+{{ entry(r, strong=(s.kind == "grants")) }}
+{% endfor %}
+{% elif s.kind == "projects" %}
+{% for r in s.items %}
+{{ entry({"title": r.title, "url": r.url, "label": r.label, "when": r.when}, strong=true, sep=" · ") }}
+{% for line in r.details %}
+<p class="details">{{ line }}</p>
+{% endfor %}
+{% endfor %}
+{% elif s.kind == "service" %}
+{% for g in s.groups %}
+<h3>{{ g.group }}</h3>
+{% for r in g.roles %}
+{{ entry(r) }}
+{% endfor %}
+{% endfor %}
+{% elif s.kind == "custom" %}
+{% if s.layout == "categories" %}
+<div class="categories">
+{% for e in s.entries %}
+<p><strong>{{ linked(e.label, e.url) }}:</strong> {{ e.title }}</p>
+{% endfor %}
+</div>
+{% else %}
+{% for e in s.entries %}
+{{ entry(e, strong=(s.layout == "dated"), sep=(" · " if s.layout == "dated" else ", ")) }}
+{% endfor %}
+{% endif %}
+{% endif %}
+</section>
+{% endfor %}
+</main>
+</div>
+</body>
+</html>

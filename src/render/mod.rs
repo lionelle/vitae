@@ -3,17 +3,20 @@
 //! The data becomes a [`view::Document`] (every rule about what a form
 //! shows, and the style settled from `vitae.toml` and the render's own
 //! [`StyleOverride`]). A template in the format's language fills it in
-//! ([`tex`] for TeX), and the format finishes the file
-//! ([`format`](mod@format)): a PDF is that TeX built by latexmk in a
-//! temporary folder ([`pdf`]). The
-//! built-in templates are `long`, `short` and `resume`; `long` and `short`
-//! share the layout in `cv.tex.j2`. A file with the same name in
-//! `<data>/templates/` overrides a built-in one, and any other `NAME.tex.j2`
-//! there is a template of its own, given the long CV's data unless the
-//! render names another form. [`catalog`] lists every choice.
+//! ([`tex`] for TeX, [`html`] for HTML, sharing `markup.rs`), and the format
+//! finishes the file ([`format`](mod@format)): a PDF is that TeX built by
+//! latexmk in a temporary folder ([`pdf`]). The built-in templates are
+//! `long`, `short` and `resume` in each language; `long` and `short` share
+//! the layout in `cv.tex.j2`, and all three the page in `cv.html.j2`. A file
+//! with the same name in `<data>/templates/` overrides a built-in one, and
+//! any other `NAME.tex.j2` or `NAME.html.j2` there is a template of its own,
+//! given the long CV's data unless the render names another form.
+//! [`catalog`] lists every choice.
 
 pub mod catalog;
 pub mod format;
+pub mod html;
+mod markup;
 pub mod pdf;
 pub mod tex;
 pub mod view;
@@ -45,7 +48,7 @@ pub const CONTACT_SUFFIX: &str = "-contact";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Options {
     /// The template: `long`, `short`, `resume`, or the name of one in
-    /// `<data>/templates/` (without `.tex.j2`).
+    /// `<data>/templates/` (without `.tex.j2` or `.html.j2`).
     pub template: String,
     /// What to produce.
     pub format: Format,
@@ -125,7 +128,8 @@ pub fn form_of(template: &str) -> Form {
     named.unwrap_or(Form::Long)
 }
 
-/// The filled-in template: the CV in the format's template language (TeX).
+/// The filled-in template: the CV in the format's template language (TeX or
+/// HTML).
 ///
 /// # Errors
 ///

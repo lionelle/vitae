@@ -1,0 +1,29 @@
+{# Macros the built-in HTML templates import. Macro output is HTML already,
+   so it prints as is; the values inside it are escaped as always. #}
+{# `text`, linked to `url` when it is one the `url` filter lets through
+   (web and mail addresses, paths on the site); plain text otherwise. #}
+{% macro linked(text, url) -%}
+{% set href = url | url if url else "" %}
+{% if href %}<a href="{{ href }}">{{ text }}</a>{% else %}{{ text }}{% endif %}
+{%- endmacro %}
+{# A list of lines, or nothing when there are none. #}
+{% macro bullets(items) -%}
+{% if items %}
+<ul class="bullets">
+{% for item in items %}
+  <li>{{ item }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{%- endmacro %}
+{# A row as an entry: its title (in bold when `strong`, linked when it has
+   a url) and label on the left, its dates on the right, then its details. #}
+{% macro entry(row, strong=false, sep=", ") -%}
+<div class="entry">
+  <div class="what">{% if strong %}<strong>{{ linked(row.title, row.url) }}</strong>{% else %}{{ linked(row.title, row.url) }}{% endif %}{% if row.label %}{{ sep }}<span class="label">{{ row.label }}</span>{% endif %}</div>
+{% if row.when %}
+  <div class="when">{{ row.when }}</div>
+{% endif %}
+</div>
+{{ bullets(row.details) }}
+{%- endmacro %}

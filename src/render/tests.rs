@@ -12,6 +12,14 @@ fn options(template: &str, contact: bool) -> Options {
     }
 }
 
+/// Options for `template`, as one web page in 2026.
+fn html_options(template: &str) -> Options {
+    Options {
+        format: Format::Html,
+        ..options(template, false)
+    }
+}
+
 #[test]
 fn test_form_of_templates() {
     assert_eq!(form_of("long"), Form::Long);
@@ -117,6 +125,130 @@ fn test_to_source_prints_projects_when_shown() {
         "{tex}"
     );
     assert!(tex.contains(r"{\small 50\% faster.\par}"));
+}
+
+#[test]
+fn test_to_source_html_every_template_is_a_whole_page() {
+    let (_dir, store, loaded) = crate::testing::loaded();
+    for template in ["long", "short", "resume"] {
+        let html = to_source(&store, &loaded, &html_options(template)).unwrap();
+        assert!(html.starts_with("<!doctype html>"), "{template}");
+        assert!(html.trim_end().ends_with("</html>"), "{template}");
+        assert!(html.contains("<h1>Ada Example"), "{template}");
+        assert!(!html.contains("{{") && !html.contains("{%"), "{template}");
+    }
+    let long = to_source(&store, &loaded, &html_options("long")).unwrap();
+    for part in [
+        "<h2>Publications</h2>",
+        r#"<ol class="pubs" reversed>"#,
+        r#"<li value="4">"#,
+        r#"<span class="award">"#,
+        "<h2>Employment History</h2>",
+        r#"<body class="look-plain">"#,
+    ] {
+        assert!(long.contains(part), "{part} missing");
+    }
+}
+
+#[test]
+fn test_to_source_html_escapes_hostile_data() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    let hostile = r#"<script>alert("x")</script>"#;
+    loaded.cv.employment[0].title = hostile.into();
+    loaded.cv.projects = serde_norway::from_str(&format!(
+        "- title: '{hostile}'\n  url: 'javascript:alert(1)'\n- title: Ok\n  url: /p/\n"
+    ))
+    .unwrap();
+    loaded.settings.cv.show = vec!["projects".into()];
+    let html = to_source(&store, &loaded, &html_options("long")).unwrap();
+    assert!(
+        !html.contains("<script>") && !html.contains("javascript:"),
+        "{html}"
+    );
+    assert!(html.contains("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;"));
+    assert!(
+        !html.contains(r#"href="/p/""#),
+        "the CV links web addresses only"
+    );
+}
+
+#[test]
+fn test_to_source_html_renders_every_custom_layout() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    loaded.cv.custom = every_layout();
+    for template in ["long", "resume"] {
+        let html = to_source(&store, &loaded, &html_options(template)).unwrap();
+        let parts = [
+            "<p><strong>Languages:</strong> Rust, C</p>",
+            r#"<div class="what">Mentor &amp; Lead, <span class="label">ACM</span></div>"#,
+            r#"<div class="what"><strong>Mentor &amp; Lead</strong> · <span class="label">ACM</span></div>"#,
+            r#"<div class="when">2012</div>"#,
+        ];
+        for part in parts {
+            assert!(html.contains(part), "{template}: {part} missing");
+        }
+    }
+}
+
+#[test]
+fn test_to_source_html_shows_each_section_kind() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    loaded.cv.news = serde_norway::from_str(
+        "- title: On TV\n  url: https://example.org/tv/\n  source: Weekly\n  date: 2025\n  tag: profile\n",
+    )
+    .unwrap();
+    loaded.cv.projects = serde_norway::from_str(
+        "- title: Tool\n  description: Does it.\n  url: https://example.org/t/\n  role: lead\n  start: 2021\n",
+    )
+    .unwrap();
+    loaded.settings.cv.show = vec!["news".into(), "projects".into()];
+    let long = to_source(&store, &loaded, &html_options("long")).unwrap();
+    for part in [
+        r#"<a href="https://example.org/tv/">On TV</a>, <span class="label">Weekly (profile)</span>"#,
+        r#"<strong><a href="https://example.org/t/">Tool</a></strong> · <span class="label">lead</span>"#,
+        r#"<p class="details">Does it.</p>"#,
+        "<h3>Example University</h3>",
+        r#"<p class="note">My role does not include primary advising.</p>"#,
+        r#"<div class="when">2021 – Current</div>"#,
+    ] {
+        assert!(long.contains(part), "{part} missing");
+    }
+}
+
+#[test]
+fn test_to_source_html_short_cv_lists_a_school_on_one_line() {
+    let (_dir, store, loaded) = crate::testing::loaded();
+    let short = to_source(&store, &loaded, &html_options("short")).unwrap();
+    let teaching = short
+        .split(r#"<section class="cv-teaching">"#)
+        .nth(1)
+        .unwrap();
+    let teaching = teaching.split("</section>").next().unwrap();
+    assert!(
+        teaching.contains("<p><strong>Example University:</strong> "),
+        "{teaching}"
+    );
+    assert!(!teaching.contains("<h3>"), "one line a school: {teaching}");
+}
+
+#[test]
+fn test_to_source_html_takes_the_style() {
+    let (_dir, store, loaded) = crate::testing::loaded();
+    let fancy = Options {
+        style: StyleOverride {
+            look: Some(Look::Fancy),
+            palette: Some(Palette::Crimson),
+            colors: ColorChoices::default(),
+        },
+        ..html_options("long")
+    };
+    let html = to_source(&store, &loaded, &fancy).unwrap();
+    let accent = Palette::Crimson.colors().accent;
+    assert!(html.contains(r#"<body class="look-fancy">"#));
+    assert!(
+        html.contains(&format!("--accent: #{};", accent.as_str())),
+        "{html}"
+    );
 }
 
 #[test]
@@ -509,7 +641,7 @@ fn bare_headings(tex: &str) -> Vec<String> {
 #[test]
 fn test_to_source_every_template_takes_every_form() {
     let (_dir, store, loaded) = crate::testing::loaded();
-    for template in tex::TEMPLATES {
+    for template in markup::TEMPLATES {
         for form in Form::ALL {
             let options = Options {
                 form: Some(form),

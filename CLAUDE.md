@@ -123,13 +123,15 @@ goes through the same validation and fires the same hooks.
   CVs and the export.
 - `src/latex.rs` — TeX's special characters, shared by templates and BibTeX.
 - `src/render/` + `templates/` — `mod.rs` (render: options, file names, the
-  flow), `format.rs` (the formats, `pdf` and `tex`, and their template
-  languages: where a new format such as HTML goes), `pdf.rs` (latexmk),
-  `view.rs` (what each form shows: every rule lives here), `tex.rs`
-  (escaping, the minijinja environment, overrides), `catalog.rs` (every
-  choice a render takes, for `render --list` and `render_options`);
-  templates `macros`, `cv` (the long/short layout), `long`, `short`,
-  `resume`.
+  flow), `format.rs` (the formats, `pdf`, `tex` and `html`, and their
+  template languages), `pdf.rs` (latexmk),
+  `view.rs` (what each form shows: every rule lives here), `tex.rs` and
+  `html.rs` (each language's escaping, styled text and `url` filter),
+  `markup.rs` (the minijinja environment, formatter and override loader
+  they share), `catalog.rs` (every choice a render takes, for
+  `render --list` and `render_options`); templates `macros`, `cv` (the
+  long/short layout), `long`, `short`, `resume`, each as `.tex.j2` and
+  `.html.j2` (plus `cv.css.j2`, the web page's style).
 - `src/tools.rs` — external programs on `PATH`.
 - `src/link.rs` — what a link may be (web addresses, site paths, `mailto:`),
   for the checks, the TeX writer and the `url` filter.
@@ -149,9 +151,12 @@ goes through the same validation and fires the same hooks.
   over JSON-RPC and checks a noisy hook stays off stdout. `main.rs` must not
   lock stdout for the whole run: the transport writes to it.
 
-In templates every printed value is TeX-escaped (auto-escape is on in a TeX
-mode of its own); only macro output, `| rich` and `| url` print as TeX. Keep
-it that way: a template must never mark CV data `| safe`.
+In templates every printed value is escaped for the language, TeX or HTML,
+by one formatter (`render/markup.rs`) that ignores `{% autoescape false %}`;
+only macro output and `| rich` print as TeX or HTML, and `| url` lets only a
+safe link target through (in TeX already escaped, in HTML escaped as it
+prints). Keep it that way: a template must never mark CV data `| safe`
+(both environments remove it, and `tojson`).
 
 In `vitae mcp`, **stdout is the JSON-RPC stream**: nothing else may write to
 it. Hook output comes back in the tool results (and goes to stderr in the

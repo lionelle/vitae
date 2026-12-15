@@ -56,7 +56,7 @@ vitae --data samples/resume render resume --contact
 | `vitae schema NAME` / `vitae schema --write` | JSON Schemas for editor completion |
 | `vitae section new NAME --title T --layout categories\|list\|dated [--forms long,short,resume] [--after S]` | A user-defined section |
 | `vitae section list` | The user-defined sections |
-| `vitae render long\|short\|resume\|NAME [--format pdf\|tex] [--form …] [--look …] [--palette …] [--color NAME=HEX] [--contact] [--out DIR]` | A CV as PDF (or TeX), in any style |
+| `vitae render long\|short\|resume\|NAME [--format pdf\|tex\|html] [--form …] [--look …] [--palette …] [--color NAME=HEX] [--contact] [--out DIR]` | A CV as PDF (or TeX, or a web page), in any style |
 | `vitae render --list` | The templates, formats, forms, looks and palettes `render` takes |
 | `vitae add SECTION [--set FIELD=VALUE]… [--no-prompt]` | Add an entry; at a terminal it asks for the fields not given |
 | `vitae add semester --set course=ID --set term="Fall 2026"` | Add a term to a course |
@@ -181,8 +181,11 @@ only a `.json` file inside the data folder.
 A render fills in a template and finishes the file in one **format**:
 `pdf` (the default) builds the TeX through `latexmk -xelatex` in a temporary
 folder, with shell escape off; `tex` writes the TeX alone, as a `.tex`
-file (`--tex-only` is the same as `--format tex`). It writes
-`<data>/out/<your-name>-<template>.pdf`.
+file (`--tex-only` is the same as `--format tex`); `html` writes the CV as
+one web page, its style inside it, in the same look and colours as the PDF
+(templates `NAME.html.j2`, with Jinja's `{{ }}` and `{% %}`, every value
+HTML-escaped, and links limited to web and mail addresses). It writes
+`<data>/out/<your-name>-<template>.pdf` (or `.tex`, `.html`).
 `--contact` adds phone, email and address from `private.yml`, to a file of
 its own (`…-contact.pdf`, readable only by you, like `private.yml`), and
 fires no render hooks, which might publish it. Nothing else ever reads that
@@ -280,8 +283,8 @@ highlight = "B22234"
 ## Security
 
 vitae treats what an MCP client sends and what web services return as
-untrusted: every value reaches TeX and BibTeX escaped, links must be web
-addresses, the MCP tools write only inside the data folder, and nothing
+untrusted: every value reaches TeX, HTML and BibTeX escaped, links must be
+web addresses, the MCP tools write only inside the data folder, and nothing
 but a render with `contact` reads `private.yml`. The data folder's own
 `vitae.toml` and `templates/` are trusted, so do not run vitae on a folder
 you did not make or check: its hooks are shell commands that run after
