@@ -26,7 +26,8 @@ All notable changes to this project are documented here. The format follows
   with an introduction, a page of its own and a photo.
 - `vitae site build`: a static website of the CV, from the same data and in
   the `[style]` colours: home (photo, roles, interests, highlighted
-  projects, latest papers and news), research, teaching, service, projects,
+  projects, latest papers and news), research, teaching (each course with
+  the terms it was taught), service, projects,
   news, and (with `[site] show = ["cv"]`, as a whole site is a CV already)
   a CV page with the long CV and its PDFs. Pages of your own go in
   `site/pages/` (Markdown or HTML with front matter, each a template that

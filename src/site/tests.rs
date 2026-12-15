@@ -51,6 +51,12 @@ fn test_build_makes_the_built_in_pages_the_data_fills() {
         "{research}"
     );
     assert!(read(out.path(), "css/site.css").contains("--accent: #"));
+    let teaching = read(out.path(), "teaching/index.html");
+    assert!(
+        teaching.contains("Example University · Taught Fall 2023, Spring 2024")
+            && !teaching.contains("40 students"),
+        "the terms, without their notes: {teaching}"
+    );
     assert!(built.written.changed > 0 && out.path().join(write::MANIFEST).exists());
 }
 

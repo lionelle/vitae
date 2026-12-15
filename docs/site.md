@@ -28,7 +28,7 @@ something in it:
 |---|---|---|
 | home | `/` | Your photo, current roles (positions with `site_role`), interests, your `index.md` as an introduction, highlighted projects, the three latest papers and news stories |
 | research | `/research/` | Publications, newest first, then talks |
-| teaching | `/teaching/` | Every course on the website, as the catalogue lists it |
+| teaching | `/teaching/` | Every course on the website, as the catalogue lists it, with the terms you taught it (not their notes) |
 | service | `/service/` | Roles by where they are held |
 | projects | `/projects/` | Every project on the website, as cards |
 | news | `/news/` | Every story |

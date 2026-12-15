@@ -30,18 +30,22 @@
 {% endfor %}
 </ul>
 {%- endmacro %}
+{# Courses, each catalogue listing with its description, its school and
+   the terms it was taught, in the order the CV lists them (only the
+   terms: an offering's note, such as a class size, stays on the CV). #}
 {% macro course_list(courses) -%}
 <ul class="courses">
 {% for course in courses %}
+{% set terms = course.offerings | map(attribute="term") | join(", ") %}
 {% for listing in course.courses %}
   <li><h3>{{ listing.code }}: {{ listing.name }}</h3>
 {% if listing.description %}
     <p>{{ listing.description }}</p>
 {% endif %}
-    <p class="meta">{{ course.school }}</p></li>
+    <p class="meta">{{ course.school }}{% if terms %} · Taught {{ terms }}{% endif %}</p></li>
 {% else %}
   <li><h3>{% if course.cv_code %}{{ course.cv_code }}: {% endif %}{{ course.title }}</h3>
-    <p class="meta">{{ course.school }}</p></li>
+    <p class="meta">{{ course.school }}{% if terms %} · Taught {{ terms }}{% endif %}</p></li>
 {% endfor %}
 {% endfor %}
 </ul>
