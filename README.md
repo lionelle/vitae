@@ -432,10 +432,11 @@ name them otherwise to keep every render's file apart.
   projects and news: `show = ["projects", "news"]` adds "Projects" and "In
   the News" (each title linked) to the long CV, all of them, and to the
   short CV, the current projects and the dated stories from the last
-  `recent_years`; never to the résumé. A project whose `url` is a web
-  address also prints it under its title, without `https://`, since a link
-  on paper is invisible. A shown section goes where `order` puts it, else
-  after service, and `hide` still wins.
+  `recent_years`; never to the résumé. A project prints its `status` after
+  its role (`lead · archive`), and when its `url` is a web address, that
+  address under its title, without `https://`, since a link on paper is
+  invisible. A shown section goes where `order` puts it, else after service,
+  and `hide` still wins.
 
 ### Styles
 

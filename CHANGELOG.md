@@ -215,6 +215,8 @@ All notable changes to this project are documented here. The format follows
   scheme or a trailing slash (`github.com/a/q`), linked as the title is: a
   link on paper is invisible. A project at a path on the website prints
   no address (the HTML CV still links its title there).
+- A project on a CV prints its `status` after its role (`lead · archive`),
+  as the website's project cards do; the status alone when it has no role.
 - `presentations.yml` is retired: talks live in `publications.bib` (see
   Added). A leftover file is ignored, with a warning from `vitae check`;
   `vitae init --from` converts a website's `presentations.yml` into talk

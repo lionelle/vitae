@@ -123,13 +123,13 @@ fn test_to_source_links_user_defined_entries_in_every_layout() {
 #[test]
 fn test_to_source_prints_projects_when_shown() {
     let (_dir, store, mut loaded) = crate::testing::loaded();
-    let yaml = "- title: Q & A Tool\n  description: 50% faster.\n  url: https://example.org/q?a=1&b=2\n  role: lead\n  start: 2021\n";
+    let yaml = "- title: Q & A Tool\n  description: 50% faster.\n  url: https://example.org/q?a=1&b=2\n  role: lead\n  status: archived\n  start: 2021\n";
     loaded.cv.projects = serde_norway::from_str(yaml).unwrap();
     let tex = to_source(&store, &loaded, &options("long", false)).unwrap();
     assert!(!tex.contains(r"\section{Projects}"), "left out by default");
     loaded.settings.cv.show = vec!["projects".into()];
     let tex = to_source(&store, &loaded, &options("long", false)).unwrap();
-    let expected = r"\entry{\textbf{\href{https://example.org/q?a=1\&b=2}{Q \& A Tool}}\newline lead}{2021 – Current}";
+    let expected = r"\entry{\textbf{\href{https://example.org/q?a=1\&b=2}{Q \& A Tool}}\newline lead · archived}{2021 – Current}";
     assert!(
         tex.contains(r"\section{Projects}") && tex.contains(expected),
         "{tex}"

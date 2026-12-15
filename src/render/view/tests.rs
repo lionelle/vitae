@@ -694,8 +694,8 @@ fn test_order_places_shown_news_and_unanchored_sections_follow_it() {
     assert_eq!(names.get(..2), Some(&head[..]));
 }
 
-/// A project row as the tests compare it: title, role, when, url and the
-/// printed address's label.
+/// A project row as the tests compare it: title, label (role and status),
+/// when, url and the printed address's label.
 type ProjectFields = (
     String,
     Option<String>,
@@ -709,8 +709,8 @@ type ProjectFields = (
 fn project_rows(form: Form, show: bool) -> Option<Vec<ProjectFields>> {
     let mut cv = cv();
     cv.projects = serde_norway::from_str(
-        "- title: Live\n  description: Does things.\n  url: https://example.org/live/\n  role: lead\n  start: 2021\n\
-         - title: Done\n  url: /projects/done/\n  start: 2015\n  end: 2018\n\
+        "- title: Live\n  description: Does things.\n  url: https://example.org/live/\n  role: lead\n  status: alpha\n  start: 2021\n\
+         - title: Done\n  url: /projects/done/\n  status: archived\n  start: 2015\n  end: 2018\n\
          - title: Idea\n",
     )
     .unwrap();
@@ -740,7 +740,7 @@ fn test_projects_shown_long_all_short_current_resume_none() {
     let some = |text: &str| Some(text.to_owned());
     let live = (
         "Live".to_owned(),
-        some("lead"),
+        some("lead · alpha"),
         some("2021 – Current"),
         some("https://example.org/live/"),
         some("example.org/live"),
@@ -752,7 +752,7 @@ fn test_projects_shown_long_all_short_current_resume_none() {
             live.clone(),
             (
                 "Done".to_owned(),
-                None,
+                some("archived"),
                 some("2015 – 2018"),
                 some("/projects/done/"),
                 None
@@ -763,6 +763,27 @@ fn test_projects_shown_long_all_short_current_resume_none() {
     assert_eq!(project_rows(Form::Short, true).unwrap(), [live, idea]);
     assert_eq!(project_rows(Form::Resume, true), None);
     assert_eq!(project_rows(Form::Long, false), None, "left out by default");
+}
+
+#[test]
+fn test_role_and_status_joins_what_is_present_and_skips_blanks() {
+    let label = |yaml: &str| {
+        let project: Project = serde_norway::from_str(&format!("title: Q\n{yaml}")).unwrap();
+        role_and_status(&project)
+    };
+    assert_eq!(
+        label("role: lead\nstatus: archive\n").as_deref(),
+        Some("lead · archive")
+    );
+    assert_eq!(label("role: lead\n").as_deref(), Some("lead"));
+    assert_eq!(label("status: archive\n").as_deref(), Some("archive"));
+    assert_eq!(label(""), None);
+    assert_eq!(
+        label("role: ''\nstatus: archive\n").as_deref(),
+        Some("archive")
+    );
+    assert_eq!(label("role: lead\nstatus: ' '\n").as_deref(), Some("lead"));
+    assert_eq!(label("role: ' '\nstatus: ''\n"), None);
 }
 
 #[test]

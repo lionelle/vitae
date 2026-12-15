@@ -23,6 +23,10 @@ const SHORT_BULLETS: usize = 3;
 /// The separator between items on the contact line.
 const CONTACT_SEPARATOR: &str = "  |  ";
 
+/// Between a project's role and its status (`lead · archive`), as the
+/// website's project cards print them.
+const ROLE_STATUS_SEPARATOR: &str = " · ";
+
 /// Everything one rendering needs.
 #[derive(Clone, Copy, Debug)]
 pub struct Inputs<'a> {
@@ -159,8 +163,9 @@ pub enum Block {
     Projects {
         /// Heading.
         title: String,
-        /// Projects: `label` is the role, `details` the description, `url`
-        /// the project's home, and `address` that home as the CV prints it.
+        /// Projects: `label` is the role and status, `details` the
+        /// description, `url` the project's home, and `address` that home as
+        /// the CV prints it.
         items: Vec<ProjectRow>,
     },
     /// News stories.
@@ -908,13 +913,25 @@ fn project_row(project: &Project) -> ProjectRow {
     ProjectRow {
         row: Row {
             title: project.title.clone(),
-            label: project.role.clone(),
+            label: role_and_status(project),
             when: project.start.map(|start| span_label(start, project.end)),
             details: project.description.iter().cloned().collect(),
             url: project.url.clone(),
         },
         address,
     }
+}
+
+/// `project`'s role and status as a CV prints them (`lead · archive`), or
+/// whichever of the two it has; a blank one counts as missing, as on the
+/// website's cards.
+fn role_and_status(project: &Project) -> Option<String> {
+    let parts: Vec<&str> = [project.role.as_deref(), project.status.as_deref()]
+        .into_iter()
+        .flatten()
+        .filter(|part| !part.trim().is_empty())
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(ROLE_STATUS_SEPARATOR))
 }
 
 /// News, when `[cv] show` names it: every story in the long CV, dated ones
