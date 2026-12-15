@@ -34,10 +34,8 @@ fn hidden() -> Cv {
          @misc{todo, title={To Review}, author={A B}, year={2025}, cvreview={true}}\n",
     );
     cv.publications = parsed.publications;
-    let section = |name: &str, site: bool| CustomSection {
-        name: name.into(),
-        site,
-        ..yaml("title: T\nlayout: list\n")
+    let section = |name: &str, site: bool| {
+        crate::testing::custom_section(name, &format!("title: T\nlayout: list\nsite: {site}\n"))
     };
     cv.custom = vec![section("shown", true), section("hidden", false)];
     cv

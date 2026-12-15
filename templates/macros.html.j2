@@ -17,10 +17,11 @@
 {% endif %}
 {%- endmacro %}
 {# A row as an entry: its title (in bold when `strong`, linked when it has
-   a url) and label on the left, its dates on the right, then its details. #}
-{% macro entry(row, strong=false, sep=", ") -%}
+   a url) and its label, after a comma or, when `stacked`, on a line of its
+   own, on the left; its dates on the right; then its details. #}
+{% macro entry(row, strong=false, stacked=false) -%}
 <div class="entry">
-  <div class="what">{% if strong %}<strong>{{ linked(row.title, row.url) }}</strong>{% else %}{{ linked(row.title, row.url) }}{% endif %}{% if row.label %}{{ sep }}<span class="label">{{ row.label }}</span>{% endif %}</div>
+  <div class="what">{% if strong %}<strong>{{ linked(row.title, row.url) }}</strong>{% else %}{{ linked(row.title, row.url) }}{% endif %}{% if row.label and stacked %}<span class="place">{{ row.label }}</span>{% elif row.label %}, <span class="label">{{ row.label }}</span>{% endif %}</div>
 {% if row.when %}
   <div class="when">{{ row.when }}</div>
 {% endif %}

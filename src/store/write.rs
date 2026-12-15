@@ -72,8 +72,8 @@ impl Store {
             service::FILE => to_yaml(file, &cv.service)?,
             advising::FILE => to_yaml(file, &cv.advising)?,
             grants::FILE => to_yaml(file, &cv.grants)?,
-            news::FILE => to_yaml(file, &cv.news)?,
             projects::FILE => to_yaml(file, &cv.projects)?,
+            news::FILE => to_yaml(file, &cv.news)?,
             _ => match cv.custom.iter().find(|s| s.file() == file) {
                 Some(section) => to_yaml(file, section)?,
                 None => return Err(Error::Usage(format!("`{file}` is not a CV file"))),

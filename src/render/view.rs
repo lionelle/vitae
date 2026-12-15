@@ -7,30 +7,15 @@ use serde::Serialize;
 use crate::cite::{self, Length};
 use crate::config::Settings;
 use crate::date::span_label;
-use crate::link::{self, MAILTO};
+use crate::link::MAILTO;
 use crate::model::custom::{CustomEntry, CustomSection, Form, Layout};
 use crate::model::profile::Degree;
-use crate::model::{Course, Cv, Entry, Private, Project, Publication, Section, Story};
+use crate::model::{Course, Cv, Entry, Link, Private, Project, Publication, Section, Story};
 use crate::rich::Rich;
 use crate::style::Style;
 
-/// Built-in sections in academic CV order (projects and news only when
-/// `[cv] show` names them).
-const ACADEMIC_ORDER: [&str; 10] = [
-    "education",
-    "employment",
-    "teaching",
-    "publications",
-    "presentations",
-    "advising",
-    "grants",
-    "service",
-    "projects",
-    "news",
-];
-
 /// Built-in sections in résumé order (user-defined ones go in between).
-const RESUME_ORDER: [&str; 2] = ["employment", "education"];
+const RESUME_ORDER: [Section; 2] = [Section::Employment, Section::Education];
 
 /// The bullets a position keeps in the short CV.
 const SHORT_BULLETS: usize = 3;
@@ -96,8 +81,6 @@ pub struct Person {
     /// The same on one line (the plain résumé's header).
     pub contact_line: Rich,
 }
-
-pub use crate::model::projects::Link;
 
 /// One section of the document, tagged by `kind` for the template.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -265,17 +248,20 @@ pub struct Row {
     pub when: Option<String>,
     /// Detail lines.
     pub details: Vec<String>,
-    /// Where the title (a category's label) links to: a web address, never
-    /// a site path (which means nothing in a PDF).
+    /// Where the title (a category's label) links to, as `vitae check`
+    /// passed it: a web address or a path on the website. Each language's
+    /// `url` filter decides what it links: TeX only a web address (a site
+    /// path means nothing in a PDF), HTML both.
     pub url: Option<String>,
 }
 
 /// Builds the document for `inputs.form`.
 #[must_use]
 pub fn document(inputs: &Inputs<'_>) -> Document {
-    let sections = order(inputs)
+    let left_out = inputs.settings.cv.left_out(inputs.cv);
+    let sections = order(inputs, &left_out)
         .iter()
-        .filter_map(|name| block(inputs, name))
+        .filter_map(|section| block(inputs, section, &left_out))
         .collect();
     Document {
         form: inputs.form,
@@ -285,41 +271,43 @@ pub fn document(inputs: &Inputs<'_>) -> Document {
     }
 }
 
-/// Section names in the order this form shows them, each once, without
-/// the ones `[cv]` leaves out (`hide`, and projects and news unless `show`
-/// names them).
-fn order(inputs: &Inputs<'_>) -> Vec<String> {
-    let base: Vec<String> = match inputs.form {
-        Form::Resume => RESUME_ORDER.iter().map(|s| (*s).to_owned()).collect(),
+/// Built-in sections in academic CV order: every built-in one but
+/// certifications, which print under education (projects and news are
+/// there too, and left out unless `[cv] show` names them).
+fn academic_order() -> impl Iterator<Item = Section> {
+    Section::built_ins().filter(|section| *section != Section::Certifications)
+}
+
+/// The sections this form shows, in order, each once, without the ones in
+/// `left_out`.
+fn order(inputs: &Inputs<'_>, left_out: &[Section]) -> Vec<Section> {
+    let base: Vec<Section> = match inputs.form {
+        Form::Resume => RESUME_ORDER.to_vec(),
         _ => configured_order(&inputs.settings.cv.order, inputs.cv),
     };
-    let mut names: Vec<String> = Vec::new();
-    for name in base {
-        if !names.contains(&name) {
-            names.push(name);
+    let mut sections: Vec<Section> = Vec::new();
+    for section in base {
+        if !sections.contains(&section) {
+            sections.push(section);
         }
     }
     let pending: Vec<&CustomSection> = inputs
         .cv
         .custom
         .iter()
-        .filter(|s| s.forms.contains(&inputs.form) && !names.contains(&s.name))
+        .filter(|s| s.forms.contains(&inputs.form) && !sections.contains(&s.section()))
         .collect();
-    place_custom(&mut names, pending, inputs);
-    let left_out = inputs.settings.cv.left_out(inputs.cv);
-    names.retain(|name| !left_out.iter().any(|section| section.name() == name));
-    names
+    place_custom(&mut sections, pending, inputs);
+    sections.retain(|section| !left_out.contains(section));
+    sections
 }
 
-/// `order` (canonical names; user-defined sections included), then the
-/// academic sections it leaves out, in their default order.
-fn configured_order(order: &[String], cv: &Cv) -> Vec<String> {
-    let configured = Section::parse_known(order, cv)
-        .filter(|section| *section != Section::Certifications)
-        .map(|section| section.name().to_owned());
-    configured
-        .chain(ACADEMIC_ORDER.iter().map(|name| (*name).to_owned()))
-        .collect()
+/// `order` (user-defined sections included), then the academic sections it
+/// leaves out, in their default order.
+fn configured_order(order: &[String], cv: &Cv) -> Vec<Section> {
+    let configured =
+        Section::parse_known(order, cv).filter(|section| *section != Section::Certifications);
+    configured.chain(academic_order()).collect()
 }
 
 /// Inserts each pending user-defined section after the section its `after`
@@ -327,32 +315,36 @@ fn configured_order(order: &[String], cv: &Cv) -> Vec<String> {
 /// whatever the file order. Sections after the same anchor keep file order.
 /// Whatever has no usable anchor goes at the end (before education on the
 /// résumé).
-fn place_custom(names: &mut Vec<String>, mut pending: Vec<&CustomSection>, inputs: &Inputs<'_>) {
-    let mut placed: Vec<String> = Vec::new();
+fn place_custom(
+    sections: &mut Vec<Section>,
+    mut pending: Vec<&CustomSection>,
+    inputs: &Inputs<'_>,
+) {
+    let mut placed: Vec<Section> = Vec::new();
     loop {
         let before = pending.len();
-        pending.retain(|section| !try_place(names, &mut placed, section, inputs.cv));
+        pending.retain(|section| !try_place(sections, &mut placed, section, inputs.cv));
         if pending.len() == before {
             break;
         }
     }
     for section in pending {
         let at = match inputs.form {
-            Form::Resume => names
+            Form::Resume => sections
                 .iter()
-                .position(|n| n == "education")
-                .unwrap_or(names.len()),
-            _ => names.len(),
+                .position(|s| *s == Section::Education)
+                .unwrap_or(sections.len()),
+            _ => sections.len(),
         };
-        names.insert(at, section.name.clone());
+        sections.insert(at, section.section());
     }
 }
 
 /// Places `section` after its anchor, past sections already placed there;
 /// returns whether it could.
 fn try_place(
-    names: &mut Vec<String>,
-    placed: &mut Vec<String>,
+    sections: &mut Vec<Section>,
+    placed: &mut Vec<Section>,
     section: &CustomSection,
     cv: &Cv,
 ) -> bool {
@@ -360,15 +352,15 @@ fn try_place(
         .after
         .as_deref()
         .and_then(|a| Section::parse(a, cv).ok());
-    let Some(anchor) = after.and_then(|a| names.iter().position(|n| n == a.name())) else {
+    let Some(anchor) = after.and_then(|a| sections.iter().position(|s| *s == a)) else {
         return false;
     };
     let mut at = anchor + 1;
-    while names.get(at).is_some_and(|n| placed.contains(n)) {
+    while sections.get(at).is_some_and(|s| placed.contains(s)) {
         at += 1;
     }
-    names.insert(at, section.name.clone());
-    placed.push(section.name.clone());
+    sections.insert(at, section.section());
+    placed.push(section.section());
     true
 }
 
@@ -481,23 +473,24 @@ fn strip_scheme(url: &str) -> String {
     rest.trim_end_matches('/').to_owned()
 }
 
-/// The block for section `name`, or `None` when this form leaves it out or
-/// it would be empty.
-fn block(inputs: &Inputs<'_>, name: &str) -> Option<Block> {
-    let block = match name {
-        "education" => Some(education(inputs)),
-        "employment" => Some(employment(inputs)),
-        "teaching" => teaching(inputs),
-        "publications" => publications(inputs),
-        "presentations" => presentations(inputs),
-        "advising" => advising(inputs),
-        "grants" => grants(inputs),
-        "projects" => projects(inputs),
-        "news" => news(inputs),
-        "service" => service(inputs),
-        custom => inputs
+/// The block for `section`, or `None` when this form leaves it out or it
+/// would be empty. Certifications print under education, never alone.
+fn block(inputs: &Inputs<'_>, section: &Section, left_out: &[Section]) -> Option<Block> {
+    let block = match section {
+        Section::Education => Some(education(inputs, left_out)),
+        Section::Certifications => None,
+        Section::Employment => Some(employment(inputs)),
+        Section::Teaching => teaching(inputs),
+        Section::Publications => publications(inputs),
+        Section::Presentations => presentations(inputs),
+        Section::Advising => advising(inputs),
+        Section::Grants => grants(inputs),
+        Section::Service => service(inputs),
+        Section::Projects => projects(inputs),
+        Section::News => news(inputs),
+        Section::Custom(name) => inputs
             .cv
-            .custom_section(custom)
+            .custom_section(name)
             .and_then(|s| custom_block(inputs, s)),
     }?;
     (!is_empty(&block)).then_some(block)
@@ -537,8 +530,9 @@ fn recent(inputs: &Inputs<'_>, year: i32) -> bool {
 }
 
 /// Education: degrees (with thesis details in the long CV) and, outside the
-/// short CV and unless `[cv] hide` names them, certifications.
-fn education(inputs: &Inputs<'_>) -> Block {
+/// short CV and unless `[cv] hide` names them (they are in `left_out`),
+/// certifications.
+fn education(inputs: &Inputs<'_>, left_out: &[Section]) -> Block {
     let profile = &inputs.cv.profile;
     let long = inputs.form == Form::Long;
     let degrees = profile.education.iter().map(|d| DegreeRow {
@@ -548,11 +542,7 @@ fn education(inputs: &Inputs<'_>) -> Block {
         when: d.date.to_string(),
         details: if long { degree_details(d) } else { Vec::new() },
     });
-    let hidden = inputs
-        .settings
-        .cv
-        .left_out(inputs.cv)
-        .contains(&Section::Certifications);
+    let hidden = left_out.contains(&Section::Certifications);
     let certifications = profile
         .certifications
         .iter()
@@ -561,8 +551,7 @@ fn education(inputs: &Inputs<'_>) -> Block {
         title: c.name.clone(),
         label: Some(c.issuer.clone()),
         when: Some(c.date.to_string()),
-        details: Vec::new(),
-        url: None,
+        ..Row::default()
     });
     Block::Education {
         title: "Education".to_owned(),
@@ -644,7 +633,7 @@ fn schools(courses: &[Course], long: bool) -> Vec<SchoolRow> {
             } else {
                 Vec::new()
             },
-            url: None,
+            ..Row::default()
         };
         match schools.iter_mut().find(|s| s.school == course.school) {
             Some(school) => school.courses.push(row),
@@ -763,7 +752,7 @@ fn grants(inputs: &Inputs<'_>) -> Option<Block> {
         label: None,
         when: Some(g.year.to_string()),
         details: g.bullets.clone(),
-        url: None,
+        ..Row::default()
     });
     let title = "Grants, Awards, and Fellowships".to_owned();
     Some(Block::Grants {
@@ -785,7 +774,7 @@ fn projects(inputs: &Inputs<'_>) -> Option<Block> {
         label: project.role.clone(),
         when: project.start.map(|start| span_label(start, project.end)),
         details: project.description.iter().cloned().collect(),
-        url: web_link(project.url.as_deref()),
+        url: project.url.clone(),
     });
     Some(Block::Projects {
         title: "Projects".to_owned(),
@@ -810,8 +799,8 @@ fn news(inputs: &Inputs<'_>) -> Option<Block> {
             None => story.source.clone(),
         }),
         when: story.date.map(|date| date.to_string()),
-        details: Vec::new(),
-        url: web_link(Some(&story.url)),
+        url: Some(story.url.clone()),
+        ..Row::default()
     });
     Some(Block::News {
         title: "In the News".to_owned(),
@@ -835,7 +824,7 @@ fn service(inputs: &Inputs<'_>) -> Option<Block> {
                 label: None,
                 when: Some(span_label(r.start, r.end)),
                 details: if long { r.notes.clone() } else { Vec::new() },
-                url: None,
+                ..Row::default()
             })
             .collect();
         (!roles.is_empty()).then(|| GroupRow {
@@ -865,13 +854,6 @@ fn custom_block(inputs: &Inputs<'_>, section: &CustomSection) -> Option<Block> {
     })
 }
 
-/// The link a row prints: `url` when it is a web address. A path on the
-/// website means nothing in a PDF, and `vitae check` refuses anything else.
-fn web_link(url: Option<&str>) -> Option<String> {
-    url.filter(|url| link::is_web_address(url))
-        .map(str::to_owned)
-}
-
 /// One entry of a user-defined section as a row.
 fn custom_row(layout: Layout, entry: &CustomEntry) -> Row {
     let when = match (entry.date, entry.start) {
@@ -883,16 +865,16 @@ fn custom_row(layout: Layout, entry: &CustomEntry) -> Row {
         Layout::Categories => Row {
             title: entry.items.join(", "),
             label: entry.label.clone(),
-            when: None,
             details: entry.details.clone(),
-            url: web_link(entry.url.as_deref()),
+            url: entry.url.clone(),
+            ..Row::default()
         },
         Layout::List | Layout::Dated => Row {
             title: entry.title.clone().unwrap_or_default(),
             label: entry.org.clone(),
             when,
             details: entry.details.clone(),
-            url: web_link(entry.url.as_deref()),
+            url: entry.url.clone(),
         },
     }
 }

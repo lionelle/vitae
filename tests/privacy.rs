@@ -60,6 +60,9 @@ fn assert_private(text: &str, what: &str) {
     }
 }
 
+/// The text formats a render writes, so their content can be searched.
+const FORMATS: [&str; 2] = ["tex", "html"];
+
 /// Text that is in the data but marked to stay off the website.
 const HIDDEN: [&str; 5] = [
     "NOTE-SENTINEL",
@@ -166,7 +169,7 @@ fn test_render_holds_contact_details_only_with_contact() {
         std::fs::write(dir.path().join("vitae.toml"), settings).unwrap();
         for (template, format) in ["long", "short", "resume"]
             .into_iter()
-            .flat_map(|t| [(t, "tex"), (t, "html")])
+            .flat_map(|t| FORMATS.map(|format| (t, format)))
         {
             let what = format!("{template} as {format} ({look})");
             assert_private(&rendered(dir.path(), template, format, &[]), &what);
@@ -192,7 +195,7 @@ fn test_render_style_and_form_flags_hold_no_contact_details() {
         "resume",
     ];
     for template in ["long", "short", "resume"] {
-        for format in ["tex", "html"] {
+        for format in FORMATS {
             let what = format!("{template} as {format}");
             assert_private(&rendered(dir.path(), template, format, &flags), &what);
         }

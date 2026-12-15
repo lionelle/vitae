@@ -119,29 +119,33 @@ pub struct Named {
 /// The public snapshot of `cv`, citations formatted with `settings`.
 #[must_use]
 pub fn export(cv: &Cv, settings: &Settings) -> Export {
+    // Every field, so a new section left out of the export does not compile.
+    let Cv {
+        profile,
+        employment,
+        teaching,
+        publications: _,
+        presentations: _,
+        service,
+        advising,
+        grants,
+        projects,
+        news,
+        custom: _,
+    } = cv;
     Export {
         schema_version: SCHEMA_VERSION,
         generator: GENERATOR.to_owned(),
-        profile: cv.profile.clone(),
-        employment: cv.employment.clone(),
-        teaching: cv
-            .teaching
-            .iter()
-            .filter(|c| c.on_site())
-            .cloned()
-            .collect(),
-        publications: publications(cv, settings),
+        profile: profile.clone(),
+        employment: employment.clone(),
+        teaching: teaching.iter().filter(|c| c.on_site()).cloned().collect(),
+        publications: self::publications(cv, settings),
         presentations: talks(cv),
-        service: service(&cv.service),
-        advising: cv.advising.clone(),
-        grants: cv.grants.clone(),
-        projects: cv
-            .projects
-            .iter()
-            .filter(|p| p.on_site())
-            .cloned()
-            .collect(),
-        news: cv.news.clone(),
+        service: self::service(service),
+        advising: advising.clone(),
+        grants: grants.clone(),
+        projects: projects.iter().filter(|p| p.on_site()).cloned().collect(),
+        news: news.clone(),
         sections: sections(cv),
     }
 }

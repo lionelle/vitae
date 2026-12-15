@@ -60,10 +60,10 @@ pub struct Cv {
     pub advising: Advising,
     /// `grants.yml`.
     pub grants: Grants,
-    /// `news.yml`.
-    pub news: Vec<Story>,
     /// `projects.yml`.
     pub projects: Vec<Project>,
+    /// `news.yml`.
+    pub news: Vec<Story>,
     /// `sections/*.yml`, sorted by file name.
     pub custom: Vec<CustomSection>,
 }
@@ -86,17 +86,31 @@ impl Cv {
 
     /// Records everything wrong across the CV in `found`.
     pub fn check(&self, found: &mut Vec<Problem>) {
-        self.profile.check(found);
-        employment::check(&self.employment, found);
-        teaching::check(&self.teaching, found);
-        bib::check(&self.publications, found);
-        self.presentations.check(found);
-        service::check(&self.service, found);
-        self.advising.check(found);
-        self.grants.check(found);
-        news::check(&self.news, found);
-        projects::check(&self.projects, found);
-        for section in &self.custom {
+        // Every field, so a new section that is not checked does not compile.
+        let Self {
+            profile,
+            employment,
+            teaching,
+            publications,
+            presentations,
+            service,
+            advising,
+            grants,
+            projects,
+            news,
+            custom,
+        } = self;
+        profile.check(found);
+        employment::check(employment, found);
+        teaching::check(teaching, found);
+        bib::check(publications, found);
+        presentations.check(found);
+        service::check(service, found);
+        advising.check(found);
+        grants.check(found);
+        projects::check(projects, found);
+        news::check(news, found);
+        for section in custom {
             section.check(found);
             self.check_placement(section, found);
         }
@@ -128,18 +142,31 @@ impl Cv {
     /// Gives every entry without an id one, and returns how many were
     /// assigned. Publications always have one: their citation key.
     pub fn assign_ids(&mut self) -> usize {
-        assign_ids(&mut self.profile.education)
-            + assign_ids(&mut self.profile.certifications)
-            + assign_ids(&mut self.employment)
-            + assign_ids(&mut self.teaching)
-            + assign_ids(&mut self.presentations.talks)
-            + assign_ids(service::roles_mut(&mut self.service))
-            + assign_ids(&mut self.advising.committees)
-            + assign_ids(&mut self.grants.items)
-            + assign_ids(&mut self.news)
-            + assign_ids(&mut self.projects)
-            + self
-                .custom
+        // Every field, so a new section left without ids does not compile.
+        let Self {
+            profile,
+            employment,
+            teaching,
+            publications: _,
+            presentations,
+            service,
+            advising,
+            grants,
+            projects,
+            news,
+            custom,
+        } = self;
+        assign_ids(&mut profile.education)
+            + assign_ids(&mut profile.certifications)
+            + assign_ids(employment)
+            + assign_ids(teaching)
+            + assign_ids(&mut presentations.talks)
+            + assign_ids(service::roles_mut(service))
+            + assign_ids(&mut advising.committees)
+            + assign_ids(&mut grants.items)
+            + assign_ids(projects)
+            + assign_ids(news)
+            + custom
                 .iter_mut()
                 .map(|s| assign_ids(&mut s.entries))
                 .sum::<usize>()
@@ -263,6 +290,32 @@ pub(crate) fn is_true(value: &bool) -> bool {
 /// For `#[serde(default = ...)]`: a flag that is on unless turned off.
 pub(crate) fn yes() -> bool {
     true
+}
+
+/// A labelled link: a project's extra links, and the header's website and
+/// ORCID on a CV.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Link {
+    /// What the link says (`Documentation`, `Install: cargo install q`).
+    pub label: String,
+    /// Where it goes: a web address, or a path on your website.
+    pub url: String,
+}
+
+/// Records an error when an optional span is wrong: `end` before `start`
+/// ([`check_range`]), or an `end` with no `start`.
+pub(crate) fn check_span(
+    check: &mut crate::problem::Checker<'_>,
+    id: &str,
+    start: Option<Date>,
+    end: Option<Date>,
+) {
+    match (start, end) {
+        (Some(start), end) => check_range(check, id, start, end),
+        (None, Some(_)) => check.error(id, "end", "an end needs a start"),
+        (None, None) => {}
+    }
 }
 
 /// Records an error when `end` is before `start` (at the precision both

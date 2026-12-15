@@ -29,7 +29,7 @@ pub const LOCK_FILE: &str = ".vitae.lock";
 
 /// The YAML files of the CV at the top of a data folder (`private.yml` is
 /// read separately).
-const CV_FILES: [&str; 9] = [
+pub(crate) const CV_FILES: [&str; 9] = [
     profile::FILE,
     employment::FILE,
     teaching::FILE,
@@ -37,8 +37,8 @@ const CV_FILES: [&str; 9] = [
     service::FILE,
     advising::FILE,
     grants::FILE,
-    news::FILE,
     projects::FILE,
+    news::FILE,
 ];
 
 /// A data folder.
@@ -230,8 +230,8 @@ impl Store {
             service: self.read_yaml(service::FILE, found),
             advising: self.read_yaml(advising::FILE, found),
             grants: self.read_yaml(grants::FILE, found),
-            news: self.read_yaml(news::FILE, found),
             projects: self.read_yaml(projects::FILE, found),
+            news: self.read_yaml(news::FILE, found),
             custom: self.read_custom(found),
         }
     }

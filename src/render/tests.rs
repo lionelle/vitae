@@ -1,4 +1,4 @@
-//! Tests for turning a data folder into TeX, and for privacy.
+//! Tests for turning a data folder into TeX or HTML, and for privacy.
 
 use super::*;
 use crate::model::Private;
@@ -167,9 +167,11 @@ fn test_to_source_html_escapes_hostile_data() {
     );
     assert!(html.contains("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;"));
     assert!(
-        !html.contains(r#"href="/p/""#),
-        "the CV links web addresses only"
+        html.contains(r#"href="/p/""#),
+        "a web page links site paths"
     );
+    let tex = to_source(&store, &loaded, &options("long", false)).unwrap();
+    assert!(!tex.contains("/p/") && tex.contains("Ok"), "a PDF does not");
 }
 
 #[test]
@@ -181,7 +183,7 @@ fn test_to_source_html_renders_every_custom_layout() {
         let parts = [
             "<p><strong>Languages:</strong> Rust, C</p>",
             r#"<div class="what">Mentor &amp; Lead, <span class="label">ACM</span></div>"#,
-            r#"<div class="what"><strong>Mentor &amp; Lead</strong> · <span class="label">ACM</span></div>"#,
+            r#"<div class="what"><strong>Mentor &amp; Lead</strong><span class="place">ACM</span></div>"#,
             r#"<div class="when">2012</div>"#,
         ];
         for part in parts {
@@ -204,8 +206,8 @@ fn test_to_source_html_shows_each_section_kind() {
     loaded.settings.cv.show = vec!["news".into(), "projects".into()];
     let long = to_source(&store, &loaded, &html_options("long")).unwrap();
     for part in [
-        r#"<a href="https://example.org/tv/">On TV</a>, <span class="label">Weekly (profile)</span>"#,
-        r#"<strong><a href="https://example.org/t/">Tool</a></strong> · <span class="label">lead</span>"#,
+        r#"<a href="https://example.org/tv/">On TV</a><span class="place">Weekly (profile)</span>"#,
+        r#"<strong><a href="https://example.org/t/">Tool</a></strong><span class="place">lead</span>"#,
         r#"<p class="details">Does it.</p>"#,
         "<h3>Example University</h3>",
         r#"<p class="note">My role does not include primary advising.</p>"#,

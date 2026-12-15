@@ -5,7 +5,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{Entry, check_range, entry_id, is_false, span_date};
+use super::{Entry, Link, check_span, entry_id, is_false, span_date};
 use crate::date::Date;
 use crate::id;
 use crate::problem::{Checker, Problem};
@@ -52,17 +52,6 @@ pub struct Project {
     pub site: Option<bool>,
 }
 
-/// A labelled link: a project's extra links, and the header's website and
-/// ORCID on a CV.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Link {
-    /// What the link says (`Documentation`, `Install: cargo install q`).
-    pub label: String,
-    /// Where it goes: a web address, or a path on your website.
-    pub url: String,
-}
-
 /// Records everything wrong with `projects` in `found`.
 pub fn check(projects: &[Project], found: &mut Vec<Problem>) {
     let mut check = Checker::new(FILE, found);
@@ -74,11 +63,7 @@ pub fn check(projects: &[Project], found: &mut Vec<Problem>) {
             check.non_empty(id, &format!("links[{i}].label"), &link.label);
             check.site_link(id, &format!("links[{i}].url"), Some(&link.url));
         }
-        match (project.start, project.end) {
-            (Some(start), end) => check_range(&mut check, id, start, end),
-            (None, Some(_)) => check.error(id, "end", "an end needs a start"),
-            (None, None) => {}
-        }
+        check_span(&mut check, id, project.start, project.end);
     }
     check.unique_ids("id", projects.iter().map(Entry::id));
 }
@@ -148,9 +133,7 @@ mod tests {
 
     /// The problems `check` finds in `projects`, as text.
     fn problems(projects: &[Project]) -> Vec<String> {
-        let mut found = Vec::new();
-        check(projects, &mut found);
-        found.iter().map(ToString::to_string).collect()
+        crate::testing::problems(|found| check(projects, found))
     }
 
     #[test]

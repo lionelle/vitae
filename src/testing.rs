@@ -6,7 +6,24 @@ use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 
+use crate::model::CustomSection;
+use crate::problem::Problem;
 use crate::store::Store;
+
+/// What `check` records, each problem as `vitae check` prints it.
+pub(crate) fn problems(check: impl FnOnce(&mut Vec<Problem>)) -> Vec<String> {
+    let mut found = Vec::new();
+    check(&mut found);
+    found.iter().map(ToString::to_string).collect()
+}
+
+/// A user-defined section named `name`, read from `yaml` (which needs a
+/// `title` and a `layout`).
+pub(crate) fn custom_section(name: &str, yaml: &str) -> CustomSection {
+    let mut section: CustomSection = serde_norway::from_str(yaml).unwrap();
+    section.name = name.into();
+    section
+}
 
 /// `rel`, inside this project (such as `samples/academic`).
 pub(crate) fn project(rel: &str) -> PathBuf {

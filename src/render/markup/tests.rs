@@ -1,7 +1,43 @@
 //! Tests for what every template language shares.
 
 use super::*;
-use crate::render::{html, tex};
+use crate::render::{Language, html, tex};
+
+/// `expr` printed, in `language`'s delimiters.
+fn printed(language: Language, expr: &str) -> String {
+    match language {
+        Language::Tex => format!("((( {expr} )))"),
+        Language::Html => format!("{{{{ {expr} }}}}"),
+    }
+}
+
+#[test]
+fn test_templates_are_the_forms() {
+    let forms = crate::model::custom::Form::ALL.map(crate::model::custom::Form::name);
+    assert_eq!(TEMPLATES, forms);
+}
+
+#[test]
+fn test_environment_parses_every_built_in_file() {
+    for language in Language::ALL {
+        let env = language.environment(None).unwrap();
+        for (file, _) in language.files() {
+            assert!(env.get_template(file).is_ok(), "{file}");
+        }
+    }
+}
+
+#[test]
+fn test_environment_has_no_filter_that_skips_escaping() {
+    let x = minijinja::context! { x => "</script>^^5cinput{/etc/passwd}" };
+    for language in Language::ALL {
+        let env = language.environment(None).unwrap();
+        for expr in ["x | safe", "x | tojson", "x | rich"] {
+            let source = printed(language, expr);
+            assert!(env.render_str(&source, &x).is_err(), "{source}");
+        }
+    }
+}
 
 /// A built-in file for the loader tests.
 const FILES: &BuiltIn = &[("t.j2", "built in")];

@@ -29,8 +29,8 @@ pub const NAMES: [&str; 12] = [
     "service",
     "advising",
     "grants",
-    "news",
     "projects",
+    "news",
     "private",
     "section",
     "vitae",
@@ -67,8 +67,8 @@ fn schema(name: &str) -> Option<Schema> {
         "service" => schema_for!(Vec<ServiceGroup>),
         "advising" => schema_for!(Advising),
         "grants" => schema_for!(Grants),
-        "news" => schema_for!(Vec<Story>),
         "projects" => schema_for!(Vec<Project>),
+        "news" => schema_for!(Vec<Story>),
         "private" => schema_for!(Private),
         "section" => schema_for!(CustomSection),
         "vitae" => schema_for!(Settings),
@@ -129,17 +129,10 @@ mod tests {
         assert_eq!(for_file("sections/skills.yml"), "section");
         assert_eq!(for_file("employment.yml"), "employment");
         assert_eq!(for_file("private.yml"), "private");
-        for file in [
-            "profile.yml",
-            "teaching.yml",
-            "presentations.yml",
-            "service.yml",
-            "advising.yml",
-            "grants.yml",
-            "news.yml",
-            "projects.yml",
-        ] {
-            assert!(NAMES.contains(&for_file(file)), "{file}");
+        for file in crate::store::CV_FILES {
+            let name = for_file(file);
+            assert!(NAMES.contains(&name), "{file}");
+            assert!(schema(name).is_some(), "{file}");
         }
     }
 

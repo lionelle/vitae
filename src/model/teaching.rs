@@ -70,8 +70,8 @@ pub fn check(courses: &[Course], found: &mut Vec<Problem>) {
     for course in courses {
         check.non_empty(&course.id, "title", &course.title);
         check.non_empty(&course.id, "school", &course.school);
-        for listing in &course.courses {
-            check.non_empty(&course.id, "courses.code", &listing.code);
+        for (i, listing) in course.courses.iter().enumerate() {
+            check.non_empty(&course.id, &format!("courses[{i}].code"), &listing.code);
         }
     }
     check.unique_ids("id", courses.iter().map(Entry::id));
@@ -156,7 +156,7 @@ mod tests {
         let mut found = Vec::new();
         check(&courses, &mut found);
         assert_eq!(found.len(), 1);
-        assert_eq!(found[0].field.as_deref(), Some("courses.code"));
+        assert_eq!(found[0].field.as_deref(), Some("courses[0].code"));
     }
 
     #[test]

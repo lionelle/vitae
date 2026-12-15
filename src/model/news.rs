@@ -22,7 +22,7 @@ pub struct Story {
     pub id: String,
     /// The headline.
     pub title: String,
-    /// Where the story is: a web address.
+    /// Where the story is: a web address, or a path on your website.
     pub url: String,
     /// Who published it (`College News`).
     pub source: String,
@@ -40,7 +40,7 @@ pub fn check(stories: &[Story], found: &mut Vec<Problem>) {
     for story in stories {
         check.non_empty(&story.id, "title", &story.title);
         check.non_empty(&story.id, "source", &story.source);
-        check.web_address(&story.id, "url", Some(&story.url));
+        check.site_link(&story.id, "url", Some(&story.url));
     }
     check.unique_ids("id", stories.iter().map(Entry::id));
 }
@@ -84,9 +84,7 @@ mod tests {
 
     /// The problems `check` finds in `stories`, as text.
     fn problems(stories: &[Story]) -> Vec<String> {
-        let mut found = Vec::new();
-        check(stories, &mut found);
-        found.iter().map(ToString::to_string).collect()
+        crate::testing::problems(|found| check(stories, found))
     }
 
     #[test]

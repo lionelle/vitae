@@ -39,9 +39,6 @@
 {% for s in doc.sections %}
 <section class="cv-{{ s.kind }}">
 <h2>{{ s.title }}</h2>
-{% if s.note and s.kind != "presentations" %}
-<p class="note">{{ s.note }}</p>
-{% endif %}
 {% if s.kind == "education" %}
 {% for d in s.degrees %}
 <div class="entry">
@@ -97,14 +94,24 @@
 <p class="note">{{ s.note }}</p>
 {% endif %}
 {% elif s.kind == "advising" %}
+{% if s.note %}
+<p class="note">{{ s.note }}</p>
+{% endif %}
 {{ bullets(s.items) }}
-{% elif s.kind in ["grants", "news"] %}
+{% elif s.kind == "grants" %}
+{% if s.note %}
+<p class="note">{{ s.note }}</p>
+{% endif %}
 {% for r in s.items %}
-{{ entry(r, strong=(s.kind == "grants")) }}
+{{ entry(r, strong=true) }}
+{% endfor %}
+{% elif s.kind == "news" %}
+{% for r in s.items %}
+{{ entry(r, stacked=true) }}
 {% endfor %}
 {% elif s.kind == "projects" %}
 {% for r in s.items %}
-{{ entry({"title": r.title, "url": r.url, "label": r.label, "when": r.when}, strong=true, sep=" · ") }}
+{{ entry({"title": r.title, "url": r.url, "label": r.label, "when": r.when}, strong=true, stacked=true) }}
 {% for line in r.details %}
 <p class="details">{{ line }}</p>
 {% endfor %}
@@ -125,7 +132,7 @@
 </div>
 {% else %}
 {% for e in s.entries %}
-{{ entry(e, strong=(s.layout == "dated"), sep=(" · " if s.layout == "dated" else ", ")) }}
+{{ entry(e, strong=(s.layout == "dated"), stacked=(s.layout == "dated")) }}
 {% endfor %}
 {% endif %}
 {% endif %}

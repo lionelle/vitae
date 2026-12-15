@@ -75,9 +75,9 @@ fn custom(name: &str, forms: Vec<Form>, after: Option<&str>) -> CustomSection {
 #[test]
 fn test_long_form_has_every_section_in_academic_order() {
     let doc = doc(&cv(), Form::Long);
-    let opt_in = [Section::Projects.name(), Section::News.name()];
-    let shown = ACADEMIC_ORDER.iter().filter(|name| !opt_in.contains(name));
-    assert_eq!(kinds(&doc), shown.copied().collect::<Vec<_>>());
+    let shown = academic_order().filter(|section| !section.is_opt_in());
+    let names: Vec<String> = shown.map(|section| section.name().to_owned()).collect();
+    assert_eq!(kinds(&doc), names);
     let Block::Publications { items, title } = block(&doc, "publications") else {
         panic!()
     };
@@ -446,22 +446,16 @@ fn test_resume_never_builds_academic_only_sections() {
         private: None,
         style: &style,
     };
-    for name in [
-        "teaching",
-        "publications",
-        "presentations",
-        "advising",
-        "grants",
-        "service",
-    ] {
-        assert_eq!(super::block(&inputs, name), None, "{name}");
+    for section in Section::built_ins().filter(|s| !RESUME_ORDER.contains(s)) {
+        assert_eq!(super::block(&inputs, &section, &[]), None, "{section}");
     }
     let short = Inputs {
         form: Form::Short,
         ..inputs
     };
-    assert_eq!(super::block(&short, "advising"), None);
-    assert_eq!(super::block(&short, "grants"), None);
+    assert_eq!(super::block(&short, &Section::Advising, &[]), None);
+    assert_eq!(super::block(&short, &Section::Grants, &[]), None);
+    assert_eq!(super::block(&short, &Section::Certifications, &[]), None);
 }
 
 #[test]
@@ -633,7 +627,7 @@ fn test_news_shown_long_all_short_recent() {
         news_rows(Form::Long),
         [
             recent.clone(),
-            ("Old".to_owned(), some("Weekly"), None),
+            ("Old".to_owned(), some("Weekly"), some("/news/old/")),
             (
                 "Undated".to_owned(),
                 some("Weekly"),
@@ -707,7 +701,12 @@ fn test_projects_shown_long_all_short_current_resume_none() {
         project_rows(Form::Long, true).unwrap(),
         [
             live.clone(),
-            ("Done".to_owned(), None, some("2015 – 2018"), None),
+            (
+                "Done".to_owned(),
+                None,
+                some("2015 – 2018"),
+                some("/projects/done/")
+            ),
             idea.clone()
         ]
     );

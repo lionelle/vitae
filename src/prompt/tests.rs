@@ -176,13 +176,10 @@ fn test_ask_entry_paper_asks_bibtex_fields() {
 #[test]
 fn test_ask_entry_custom_section_uses_its_entry_fields() {
     let mut cv = cv();
-    cv.custom = serde_norway::from_str::<Vec<crate::model::CustomSection>>("[]").unwrap();
-    let skills: crate::model::CustomSection =
-        serde_norway::from_str("title: Skills\nlayout: categories\n").unwrap();
-    cv.custom.push(crate::model::CustomSection {
-        name: "skills".into(),
-        ..skills
-    });
+    cv.custom = vec![crate::testing::custom_section(
+        "skills",
+        "title: Skills\nlayout: categories\n",
+    )];
     let mut script = Script::new(&["Languages", "Rust", "", "", "", "", "", "", "", ""]);
     let mut fields = Fields::new();
     ask_entry(&mut script, &cv, "skill", &mut fields, false).unwrap();

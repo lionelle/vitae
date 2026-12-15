@@ -23,7 +23,8 @@
 ((= `text`, linked to `url` when there is one (the `url` filter passes
     web and mail addresses only). =))
 ((* macro linked(text, url) -*))
-((* if url *))\href{((( url | url )))}{((( text )))}((* else *))((( text )))((* endif *))
+((* set href = url | url if url else "" *))
+((* if href *))\href{((( href )))}{((( text )))}((* else *))((( text )))((* endif *))
 ((*- endmacro *))
 ((= A row as a dated entry: its title in bold (linked when it has a url),
     its label on the next line, its dates on the right. =))

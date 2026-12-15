@@ -122,6 +122,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- `vitae check` names the sections there are when `[cv] order`, `hide` or
+  `show` names one that is not; a news story's `url` may be a path on your
+  website, like a project's; a user-defined dated entry with an `end` and
+  no `start` is an error, as a project's is; and a blank course code names
+  its place (`courses[1].code`). A row's site path (`/projects/x/`) is now
+  a link on the HTML CV; the PDF still links web addresses only.
 - `news`, `press`, `stories` and `story` now name the built-in news
   section, and `projects`, `project` and `software` the built-in projects
   section, so a user-defined section of one of those names (such as

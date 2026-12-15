@@ -11,7 +11,6 @@
 
 use std::path::PathBuf;
 
-use minijinja::syntax::SyntaxConfig;
 use minijinja::value::Value;
 use minijinja::{AutoEscape, Environment};
 
@@ -115,10 +114,7 @@ fn span(text: &str, style: Style, url: Option<&str>) -> String {
 /// `rich` as TeX.
 #[must_use]
 pub fn rich(rich: &Rich) -> String {
-    rich.0
-        .iter()
-        .map(|s| span(&s.text, s.style, s.url.as_deref()))
-        .collect()
+    markup::rich(rich, span)
 }
 
 /// The `url` filter: a link target for `\href{…}`; empty (a link to
@@ -140,28 +136,15 @@ fn url_filter(value: &str) -> Value {
 ///
 /// Returns an error when the delimiter configuration is invalid (it is not).
 pub fn environment(overrides: Option<PathBuf>) -> Result<Environment<'static>, minijinja::Error> {
-    let syntax = SyntaxConfig::builder()
-        .block_delimiters("((*", "*))")
-        .variable_delimiters("(((", ")))")
-        .comment_delimiters("((=", "=))")
-        .trim_blocks(true)
-        .lstrip_blocks(true)
-        .keep_trailing_newline(true)
-        .build()?;
     let markup = Markup {
-        syntax,
+        delimiters: Some([("((*", "*))"), ("(((", ")))"), ("((=", "=))")]),
         auto_escape: AutoEscape::Custom(TEX.into()),
         escape,
-        rich,
+        span,
         url: url_filter,
         files: &BUILT_IN,
     };
-    Ok(markup::environment(markup, overrides))
-}
-
-/// The built-in template file `name`, if there is one.
-pub(super) fn built_in(name: &str) -> Option<&'static str> {
-    markup::find(&BUILT_IN, name)
+    markup::environment(markup, overrides)
 }
 
 #[cfg(test)]

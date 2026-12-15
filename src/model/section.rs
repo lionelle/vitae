@@ -136,12 +136,16 @@ impl Section {
         file.to_owned()
     }
 
+    /// The built-in sections, in CV order.
+    pub fn built_ins() -> impl Iterator<Item = Self> {
+        BUILT_IN.iter().map(|(section, _, _)| section.clone())
+    }
+
     /// Every section in `cv`: the built-in ones, then user-defined ones.
     #[must_use]
     pub fn all(cv: &Cv) -> Vec<Self> {
-        let built_in = BUILT_IN.iter().map(|(section, _, _)| section.clone());
-        built_in
-            .chain(cv.custom.iter().map(|s| Self::Custom(s.name.clone())))
+        Self::built_ins()
+            .chain(cv.custom.iter().map(super::CustomSection::section))
             .collect()
     }
 
@@ -211,19 +215,10 @@ fn views<'a, E: Entry + 'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::custom::{CustomSection, Layout};
 
     /// A CV with one user-defined section named `skills`.
     fn cv_with_skills() -> Cv {
-        let skills = CustomSection {
-            name: "skills".into(),
-            title: "Skills".into(),
-            layout: Layout::List,
-            forms: vec![],
-            after: None,
-            site: true,
-            entries: vec![],
-        };
+        let skills = crate::testing::custom_section("skills", "title: Skills\nlayout: list\n");
         Cv {
             custom: vec![skills],
             ..Cv::default()

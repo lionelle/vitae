@@ -132,15 +132,6 @@ fn test_macro_output_is_not_escaped_again() {
 }
 
 #[test]
-fn test_rich_filter_rejects_plain_strings() {
-    let env = environment(None).unwrap();
-    assert!(
-        env.render_str("((( x | rich )))", minijinja::context! { x => "plain" })
-            .is_err()
-    );
-}
-
-#[test]
 fn test_url_filter_escapes_only_url_specials() {
     let ctx = minijinja::context! { u => "https://a.edu/~ada_e?q=1%20#x" };
     assert_eq!(
@@ -179,42 +170,6 @@ fn test_block_tags_on_their_own_lines_leave_no_blank_lines() {
 }
 
 #[test]
-fn test_overrides_win_over_built_in_templates() {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("long.tex.j2"), "mine").unwrap();
-    let env = environment(Some(dir.path().to_path_buf())).unwrap();
-    assert_eq!(
-        env.get_template("long.tex.j2").unwrap().render(()).unwrap(),
-        "mine"
-    );
-    assert!(
-        env.get_template("short.tex.j2")
-            .unwrap()
-            .source()
-            .contains("include \"cv.tex.j2\"")
-    );
-    assert!(env.get_template("nope.tex.j2").is_err());
-    assert!(env.get_template("macros.tex.j2").is_ok());
-}
-
-#[test]
-fn test_every_built_in_template_parses() {
-    let env = environment(None).unwrap();
-    for (name, _) in BUILT_IN {
-        env.get_template(name).unwrap();
-    }
-}
-
-#[test]
-fn test_unreadable_override_is_an_error_not_a_fallback() {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::create_dir(dir.path().join("long.tex.j2")).unwrap();
-    let env = environment(Some(dir.path().to_path_buf())).unwrap();
-    let err = env.get_template("long.tex.j2").unwrap_err().to_string();
-    assert!(err.contains("long.tex.j2"), "{err}");
-}
-
-#[test]
 fn test_rich_to_tex_links_only_web_and_mail_addresses() {
     let cases = [
         ("https://a.org", true),
@@ -230,17 +185,4 @@ fn test_rich_to_tex_links_only_web_and_mail_addresses() {
         assert_eq!(tex.contains(r"\href"), linked, "{url}: {tex}");
         assert!(tex.contains("here"), "{url}: the text stays");
     }
-}
-
-#[test]
-fn test_environment_has_no_filter_that_skips_escaping() {
-    let env = environment(None).unwrap();
-    let ctx = minijinja::context! { x => r"^^5cinput{/etc/passwd}" };
-    for source in ["((( x | safe )))", "((( x | tojson )))"] {
-        assert!(env.render_str(source, &ctx).is_err(), "{source}");
-    }
-    assert_eq!(
-        env.render_str("((( x | e )))", ctx).unwrap(),
-        r"\textasciicircum{}\textasciicircum{}5cinput\{/etc/passwd\}"
-    );
 }

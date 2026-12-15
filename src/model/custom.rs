@@ -7,7 +7,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{Entry, check_range, entry_id, is_true, yes};
+use super::{Entry, check_span, entry_id, is_true, yes};
 use crate::date::Date;
 use crate::id;
 use crate::problem::{Checker, Problem};
@@ -168,6 +168,12 @@ fn is_long_only(forms: &[Form]) -> bool {
 }
 
 impl CustomSection {
+    /// The section this is, by its name.
+    #[must_use]
+    pub fn section(&self) -> super::Section {
+        super::Section::Custom(self.name.clone())
+    }
+
     /// The section's file, relative to the data folder.
     #[must_use]
     pub fn file(&self) -> String {
@@ -205,13 +211,10 @@ impl CustomEntry {
             Layout::List => require(check, id, "title", self.title.as_deref(), layout),
             Layout::Dated => {
                 require(check, id, "title", self.title.as_deref(), layout);
-                match self.start {
-                    Some(start) => check_range(check, id, start, self.end),
-                    None if self.date.is_none() => {
-                        check.error(id, "date", "a dated entry needs `date` or `start`");
-                    }
-                    None => {}
+                if self.start.is_none() && self.date.is_none() {
+                    check.error(id, "date", "a dated entry needs `date` or `start`");
                 }
+                check_span(check, id, self.start, self.end);
             }
         }
     }
@@ -277,16 +280,12 @@ entries:
 
     /// Parses `yaml` as a section named `name`.
     fn section(name: &str, yaml: &str) -> CustomSection {
-        let mut section: CustomSection = serde_norway::from_str(yaml).unwrap();
-        section.name = name.into();
-        section
+        crate::testing::custom_section(name, yaml)
     }
 
     /// The problems `section` reports, as text.
     fn problems(section: &CustomSection) -> Vec<String> {
-        let mut found = Vec::new();
-        section.check(&mut found);
-        found.iter().map(ToString::to_string).collect()
+        crate::testing::problems(|found| section.check(found))
     }
 
     #[test]
@@ -349,6 +348,12 @@ entries:
         );
         let dated_ok = "title: D\nlayout: dated\nentries:\n- title: T\n  date: 2020\n";
         assert_eq!(problems(&section("d", dated_ok)), Vec::<String>::new());
+        let end_only =
+            "title: D\nlayout: dated\nentries:\n- id: a\n  title: T\n  date: 2020\n  end: 2021\n";
+        assert_eq!(
+            problems(&section("d", end_only)),
+            ["sections/d.yml [a] end: an end needs a start"]
+        );
     }
 
     #[test]

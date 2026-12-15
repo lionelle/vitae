@@ -226,8 +226,8 @@ impl CvSettings {
         ];
         for (field, names) in lists {
             for name in names {
-                if Section::parse(name, cv).is_err() {
-                    check.error("", field, format!("no section `{name}`"));
+                if let Err(err) = Section::parse(name, cv) {
+                    check.error("", field, err.to_string());
                 }
             }
         }
@@ -515,15 +515,25 @@ mod tests {
         let mut found = Vec::new();
         settings.check(&Cv::default(), &mut found);
         let text: Vec<String> = found.iter().map(ToString::to_string).collect();
+        let all: Vec<String> = Section::all(&Cv::default())
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        let none = |field: &str, name: &str| {
+            format!(
+                "vitae.toml cv.{field}: no section `{name}`; sections are: {}",
+                all.join(", ")
+            )
+        };
         assert_eq!(
             text,
             [
-                "vitae.toml cv.order: no section `hobbies`",
-                "vitae.toml cv.hide: no section `pets`",
-                "vitae.toml cv.show: no section `gossip`",
-                "warning: vitae.toml cv.show: `grants` is shown anyway; `show` is for projects, news",
-                "vitae.toml hooks[0].run: must not be empty",
-                "vitae.toml hooks[0].on: must list at least one event",
+                none("order", "hobbies"),
+                none("hide", "pets"),
+                none("show", "gossip"),
+                "warning: vitae.toml cv.show: `grants` is shown anyway; `show` is for projects, news".into(),
+                "vitae.toml hooks[0].run: must not be empty".into(),
+                "vitae.toml hooks[0].on: must list at least one event".into(),
             ]
         );
     }
@@ -552,9 +562,7 @@ mod tests {
     #[test]
     fn test_cv_settings_left_out_by_hide() {
         let mut cv = Cv::default();
-        let mut skills: crate::model::CustomSection =
-            serde_norway::from_str("title: Skills\nlayout: list\n").unwrap();
-        skills.name = "skills".into();
+        let skills = crate::testing::custom_section("skills", "title: Skills\nlayout: list\n");
         cv.custom.push(skills);
         let settings = CvSettings {
             hide: vec![

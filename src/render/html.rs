@@ -10,7 +10,6 @@
 
 use std::path::PathBuf;
 
-use minijinja::syntax::SyntaxConfig;
 use minijinja::value::Value;
 use minijinja::{AutoEscape, Environment};
 
@@ -85,10 +84,7 @@ fn is_href(url: &str) -> bool {
 /// `rich` as HTML.
 #[must_use]
 pub fn rich(rich: &Rich) -> String {
-    rich.0
-        .iter()
-        .map(|s| span(&s.text, s.style, s.url.as_deref()))
-        .collect()
+    markup::rich(rich, span)
 }
 
 /// The `url` filter: a link target for `href`, which printing then escapes
@@ -106,25 +102,15 @@ fn url_filter(value: &str) -> Value {
 ///
 /// Returns an error when the syntax configuration is invalid (it is not).
 pub fn environment(overrides: Option<PathBuf>) -> Result<Environment<'static>, minijinja::Error> {
-    let syntax = SyntaxConfig::builder()
-        .trim_blocks(true)
-        .lstrip_blocks(true)
-        .keep_trailing_newline(true)
-        .build()?;
     let markup = Markup {
-        syntax,
+        delimiters: None,
         auto_escape: AutoEscape::Html,
         escape,
-        rich,
+        span,
         url: url_filter,
         files: &BUILT_IN,
     };
-    Ok(markup::environment(markup, overrides))
-}
-
-/// The built-in template file `name`, if there is one.
-pub(super) fn built_in(name: &str) -> Option<&'static str> {
-    markup::find(&BUILT_IN, name)
+    markup::environment(markup, overrides)
 }
 
 #[cfg(test)]

@@ -5,7 +5,7 @@ use serde_json::json;
 
 use super::*;
 use crate::edit::fields::object;
-use crate::model::custom::{CustomEntry, CustomSection, Layout};
+use crate::model::custom::CustomEntry;
 use crate::model::presentations::Talk;
 
 /// A talk dated `date`, with id `id`.
@@ -26,15 +26,8 @@ fn cv() -> Cv {
         "- group: University\n  roles:\n  - {id: senate, name: Senate, level: University, start: 2020}\n",
     )
     .unwrap();
-    cv.custom = vec![CustomSection {
-        name: "skills".into(),
-        title: "Skills".into(),
-        layout: Layout::Categories,
-        forms: vec![],
-        after: None,
-        site: true,
-        entries: vec![],
-    }];
+    let skills = "title: Skills\nlayout: categories\nforms: []\n";
+    cv.custom = vec![crate::testing::custom_section("skills", skills)];
     cv
 }
 

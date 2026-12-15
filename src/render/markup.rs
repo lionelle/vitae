@@ -11,7 +11,7 @@ use minijinja::value::{Serde, Value};
 use minijinja::{AutoEscape, Environment, ErrorKind, UndefinedBehavior};
 
 use crate::fsutil::read_optional;
-use crate::rich::Rich;
+use crate::rich::{Rich, Style};
 
 /// The built-in templates `render` takes in every language, by name; the
 /// other built-in files are pieces they share.
@@ -20,17 +20,24 @@ pub(super) const TEMPLATES: [&str; 3] = ["long", "short", "resume"];
 /// A template language's built-in files: each one's name and text.
 pub(super) type BuiltIn = [(&'static str, &'static str)];
 
+/// A template language's own delimiters for blocks, values and comments,
+/// when they are not Jinja's.
+pub(super) type Delimiters = [(&'static str, &'static str); 3];
+
+/// One styled span in a language: its text, style and link target.
+pub(super) type Span = fn(&str, Style, Option<&str>) -> String;
+
 /// What a template language brings to its environment.
 pub(super) struct Markup {
-    /// Its delimiters and whitespace rules.
-    pub syntax: SyntaxConfig,
+    /// Its delimiters for blocks, values and comments, when not Jinja's.
+    pub delimiters: Option<Delimiters>,
     /// Its auto-escape mode, which macros and the `e` filter follow; the
     /// formatter escapes every printed value either way.
     pub auto_escape: AutoEscape,
     /// A value made safe to print.
     pub escape: fn(&str) -> String,
-    /// Styled text, in the language.
-    pub rich: fn(&Rich) -> String,
+    /// One styled span, in the language.
+    pub span: Span,
     /// The `url` filter: a link target, or nothing.
     pub url: fn(&str) -> Value,
     /// Its built-in files.
@@ -44,24 +51,57 @@ pub(super) struct Markup {
 /// and `tojson`, which would print a value unescaped, are gone: no CV text
 /// or web record can write the language. A template of the user's own is
 /// still trusted.
-pub(super) fn environment(markup: Markup, overrides: Option<PathBuf>) -> Environment<'static> {
+///
+/// # Errors
+///
+/// When the delimiters cannot make a syntax (the built-in ones always do).
+pub(super) fn environment(
+    markup: Markup,
+    overrides: Option<PathBuf>,
+) -> Result<Environment<'static>, minijinja::Error> {
     let mut env = Environment::new();
-    env.set_syntax(markup.syntax);
+    env.set_syntax(syntax(markup.delimiters)?);
     let mode = markup.auto_escape;
     env.set_auto_escape_callback(move |_| mode.clone());
     let escape = markup.escape;
     env.set_formatter(move |out, _, value| print(out, value, escape));
     env.set_undefined_behavior(UndefinedBehavior::SemiStrict);
-    let rich = markup.rich;
+    let span = markup.span;
     env.add_filter("rich", move |value: Serde<Rich>| {
-        Value::from_safe_string(rich(&value))
+        Value::from_safe_string(rich(&value, span))
     });
     env.add_filter("url", markup.url);
     env.remove_filter("safe");
     env.remove_filter("tojson");
     let files = markup.files;
     env.set_loader(move |name| load(overrides.as_ref(), name, files));
-    env
+    Ok(env)
+}
+
+/// The syntax of a language with `delimiters` (Jinja's when `None`): block
+/// tags on lines of their own leave no blank lines, and a template keeps
+/// its final newline.
+fn syntax(delimiters: Option<Delimiters>) -> Result<SyntaxConfig, minijinja::Error> {
+    let mut builder = SyntaxConfig::builder();
+    builder
+        .trim_blocks(true)
+        .lstrip_blocks(true)
+        .keep_trailing_newline(true);
+    if let Some([block, variable, comment]) = delimiters {
+        builder
+            .block_delimiters(block.0, block.1)
+            .variable_delimiters(variable.0, variable.1)
+            .comment_delimiters(comment.0, comment.1);
+    }
+    builder.build()
+}
+
+/// `rich` in a language: each span as `span` writes it.
+pub(super) fn rich(rich: &Rich, span: Span) -> String {
+    rich.0
+        .iter()
+        .map(|s| span(&s.text, s.style, s.url.as_deref()))
+        .collect()
 }
 
 /// Prints a value: nothing for none, the language as is, anything else

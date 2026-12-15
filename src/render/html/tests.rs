@@ -79,35 +79,13 @@ fn test_environment_escapes_every_value_and_keeps_macro_output() {
         render("{{ x }}", ctx.clone()),
         "&lt;b onclick=&quot;x()&quot;&gt;"
     );
+    assert_eq!(
+        render("{{ x | e }}", ctx.clone()),
+        "&lt;b onclick=&quot;x()&quot;&gt;"
+    );
     let source = "{% macro m(v) %}<i>{{ v }}</i>{% endmacro %}{{ m(x) }}";
     assert_eq!(
         render(source, ctx),
         "<i>&lt;b onclick=&quot;x()&quot;&gt;</i>"
     );
-}
-
-#[test]
-fn test_environment_has_no_filter_that_skips_escaping() {
-    let env = environment(None).unwrap();
-    let ctx = minijinja::context! { x => "</script><script>alert(1)</script>" };
-    for source in ["{{ x | safe }}", "{{ x | tojson }}"] {
-        assert!(env.render_str(source, &ctx).is_err(), "{source}");
-    }
-    let escaped = env.render_str("{{ x | e }}", ctx).unwrap();
-    assert!(!escaped.contains('<'), "{escaped}");
-}
-
-#[test]
-fn test_rich_filter_rejects_plain_strings() {
-    let env = environment(None).unwrap();
-    let ctx = minijinja::context! { x => "plain" };
-    assert!(env.render_str("{{ x | rich }}", ctx).is_err());
-}
-
-#[test]
-fn test_environment_parses_every_built_in_template() {
-    let env = environment(None).unwrap();
-    for (name, _) in BUILT_IN {
-        env.get_template(name).unwrap();
-    }
 }

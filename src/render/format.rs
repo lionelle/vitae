@@ -116,14 +116,20 @@ impl Language {
         &markup::TEMPLATES
     }
 
-    /// Whether `file` is the name of one of its built-in template files
-    /// (the ones `render` takes, and the pieces they share).
+    /// Its built-in template files (the ones `render` takes, and the
+    /// pieces they share), by file name.
+    #[must_use]
+    pub(super) fn files(self) -> &'static markup::BuiltIn {
+        match self {
+            Self::Tex => &tex::BUILT_IN,
+            Self::Html => &html::BUILT_IN,
+        }
+    }
+
+    /// Whether `file` is the name of one of its built-in template files.
     #[must_use]
     pub fn has_built_in_file(self, file: &str) -> bool {
-        match self {
-            Self::Tex => tex::built_in(file).is_some(),
-            Self::Html => html::built_in(file).is_some(),
-        }
+        markup::find(self.files(), file).is_some()
     }
 
     /// The template environment: the built-in templates, with the files in
