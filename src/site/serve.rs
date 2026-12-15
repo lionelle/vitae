@@ -66,10 +66,10 @@ const RELOAD: &str = concat!(
     build_path!(),
     r#"", { cache: "no-store" })).json();
       if (state.build !== first) return location.reload();
-      let banner = document.getElementById("vitae-error");
+      let banner = document.getElementById("__vitae-preview-error");
       if (state.error && !banner) {
         banner = document.createElement("pre");
-        banner.id = "vitae-error";
+        banner.id = "__vitae-preview-error";
         banner.style.cssText = "position:fixed;left:0;right:0;bottom:0;margin:0;padding:1rem;max-height:40vh;overflow:auto;white-space:pre-wrap;background:#7a1f2b;color:#fff;z-index:9999";
         document.body.append(banner);
       }
@@ -329,7 +329,7 @@ pub fn reply(root: &Path, url: &str, state: &State) -> Reply {
     let folder = file.ends_with(INDEX_FILE) && !decoded.ends_with(INDEX_FILE);
     if folder && !decoded.ends_with('/') {
         let mut moved = text(301, "Moved");
-        moved.location = Some(format!("{path}/"));
+        moved.location = Some(format!("/{}/", path.trim_start_matches('/')));
         return moved;
     }
     match std::fs::read(&file) {

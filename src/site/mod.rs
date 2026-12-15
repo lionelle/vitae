@@ -148,7 +148,11 @@ fn public(loaded: &Loaded) -> (Loaded, Export) {
 /// holds files vitae did not write).
 pub fn build(store: &Store, loaded: &Loaded, options: &Options, out: &Path) -> Result<Built> {
     let site = render_site(store, loaded, options)?;
+    // Builds that overlap (a hook's beside an assistant's) would interleave
+    // their manifests; the slow render above stays outside the lock.
+    let lock = store.lock()?;
     let written = write::sync(out, &site.files)?;
+    drop(lock);
     Ok(Built {
         out: out.to_path_buf(),
         pages: site.pages,
@@ -507,9 +511,10 @@ fn full_address(base: Option<&str>, link: Option<&str>) -> Option<String> {
 }
 
 /// Adds `bytes` to `files` at `path`, unless something is there already (a
-/// file in `site/static/` where the theme writes a page, say).
+/// file in `site/static/` where the theme writes a page, say), even in
+/// another case, which macOS and Windows take for the same file.
 fn insert(files: &mut Files, path: String, bytes: Vec<u8>) -> Result<()> {
-    if files.contains_key(&path) {
+    if files.keys().any(|taken| taken.eq_ignore_ascii_case(&path)) {
         return Err(Error::Usage(format!(
             "two things would be written to {path}: a file in {}/ and a page or the theme's own",
             site_path(STATIC_DIR)

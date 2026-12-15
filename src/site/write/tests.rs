@@ -185,11 +185,12 @@ fn test_sync_writes_the_hidden_files_a_host_needs() {
 
 #[test]
 fn test_check_private_sees_through_case_escapes_and_quotes() {
-    let secrets = ["St Mary's Rd & Co", "Ada@Example.org"];
+    let secrets = ["St Mary's Rd & Co", "Ada@Example.org", "Flat [2]\nLeeds"];
     for page in [
         "st mary&#39;s rd &amp; co",
         "St Mary’s Rd &amp; Co",
         "write to ADA@EXAMPLE.ORG",
+        "Flat &#91;2&#93;&#10;Leeds",
     ] {
         let site = files(&[("index.html", page)]);
         assert!(check_private(&site, &secrets, "").is_err(), "{page}");

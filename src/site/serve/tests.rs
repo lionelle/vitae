@@ -85,6 +85,12 @@ fn test_reply_redirects_a_folder_named_without_its_slash() {
         (moved.status, moved.location.as_deref()),
         (301, Some("/lab/"))
     );
+    let doubled = reply(dir.path(), "//lab", &State::default());
+    assert_eq!(
+        doubled.location.as_deref(),
+        Some("/lab/"),
+        "never to a host"
+    );
 }
 
 #[test]

@@ -41,8 +41,8 @@ pub fn init(store: &Store) -> Result<Vec<String>> {
     let settings = read_optional(&store.path(SETTINGS_FILE))?.unwrap_or_default();
     let has_site = has_site_table(&settings).map_err(|err| Error::format(SETTINGS_FILE, err))?;
     let pages = pages::read(&store.path(&site_path(pages::DIR)))?;
-    if !pages.iter().any(|page| page.url == "/") {
-        let index = pages::source_path(&format!("{}.md", pages::INDEX));
+    let index = pages::source_path(&format!("{}.md", pages::INDEX));
+    if !pages.iter().any(|page| page.url == "/") && !store.path(&index).exists() {
         store.write_text(&lock, &index, INTRO)?;
         made.push(index);
     }
@@ -141,6 +141,22 @@ mod tests {
         }
         assert_eq!(has_site_table("# [site]\n[cv]\n").ok(), Some(false));
         assert!(has_site_table("[site\n").is_err());
+    }
+
+    #[test]
+    fn test_init_keeps_an_index_page_served_elsewhere() {
+        let (_dir, store) = crate::testing::with_profile("name: Ada Example\n");
+        let mine = "---\npermalink: /intro/\n---\nMine\n";
+        put(&store, "site/pages/index.md", mine);
+        let made = init(&store).unwrap();
+        assert!(
+            !made.iter().any(|item| item.contains("index.md")),
+            "{made:?}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(store.path("site/pages/index.md")).unwrap(),
+            mine
+        );
     }
 
     #[test]

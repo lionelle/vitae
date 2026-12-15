@@ -102,7 +102,11 @@ pub const BUILT_IN: [(&str, &str); 21] = [
 ];
 
 /// `text` with HTML's special characters escaped, for text and for
-/// attribute values alike: `&`, `<`, `>`, `"` and `'`.
+/// attribute values alike: `&`, `<`, `>`, `"` and `'`. Line breaks and
+/// square brackets are written as character references too: a browser
+/// shows them the same, but a value printed into a Markdown page can then
+/// never start a link, an image, a link definition or a new block (a
+/// Markdown parser treats a character reference as text).
 #[must_use]
 pub fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -113,6 +117,10 @@ pub fn escape(text: &str) -> String {
             '>' => out.push_str("&gt;"),
             '"' => out.push_str("&quot;"),
             '\'' => out.push_str("&#39;"),
+            '\n' => out.push_str("&#10;"),
+            '\r' => out.push_str("&#13;"),
+            '[' => out.push_str("&#91;"),
+            ']' => out.push_str("&#93;"),
             c => out.push(c),
         }
     }

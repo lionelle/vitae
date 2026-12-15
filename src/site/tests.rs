@@ -126,8 +126,39 @@ fn test_build_markdown_page_never_makes_a_link_of_cv_text() {
         "{page}"
     );
     assert!(
-        page.contains("<p>x {onclick=y}</p>"),
-        "the text stays, harmless: {page}"
+        page.contains("<p>[x](javascript:alert(1)) {onclick=y}</p>"),
+        "the text stays as written, harmless: {page}"
+    );
+}
+
+#[test]
+fn test_build_markdown_page_never_takes_an_image_or_a_link_definition_from_cv_text() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    let headline = "![x](https://tracker.example/p.png)\n\n[lab]: https://evil.example\n";
+    loaded.cv.profile.headline = Some(headline.into());
+    let page = "{{ data.profile.headline }}\n\nSee [lab].\n\n[lab]: https://lab.example\n";
+    put(&store, "site/pages/about.md", page);
+    let out = tempfile::tempdir().unwrap();
+    build(&store, &loaded, &OPTIONS, out.path()).unwrap();
+    let page = read(out.path(), "about/index.html");
+    assert!(
+        !page.contains("<img") && !page.contains("evil.example\""),
+        "{page}"
+    );
+    assert!(
+        page.contains(r#"<a href="https://lab.example">lab</a>"#),
+        "{page}"
+    );
+}
+
+#[test]
+fn test_insert_refuses_a_path_taken_in_another_case() {
+    let mut files = Files::new();
+    insert(&mut files, "research/index.html".into(), Vec::new()).unwrap();
+    let err = insert(&mut files, "Research/index.html".into(), Vec::new()).unwrap_err();
+    assert!(
+        err.to_string().contains("two things would be written"),
+        "{err}"
     );
 }
 

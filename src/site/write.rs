@@ -70,6 +70,10 @@ pub fn add_static(dir: &Path, files: &mut Files) -> Result<()> {
 /// or Markdown curled (`O’Brien`) still matches.
 fn comparable(text: &str) -> String {
     text.to_lowercase()
+        .replace("&#10;", "\n")
+        .replace("&#13;", "\r")
+        .replace("&#91;", "[")
+        .replace("&#93;", "]")
         .replace("&#39;", "'")
         .replace("&#x27;", "'")
         .replace("&quot;", "\"")

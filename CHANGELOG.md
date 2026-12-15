@@ -34,7 +34,10 @@ All notable changes to this project are documented here. The format follows
   `vitae.toml` sets the title, address, photo, menu, footer links, PDFs,
   hidden pages and the "Built with vitae" credit. The site comes from the
   public data only (`export::public`), a build that would publish a value of
-  `private.yml` fails, and the output folder is kept by a manifest, so a
+  `private.yml` fails (CV values are escaped so that, printed into a
+  Markdown page, they cannot form a link, an image or a block), `[site]
+  out` may not be the renders' `out/` (where a CV with contact details
+  goes), and the output folder is kept by a manifest, so a
   build touches only its own files. A `site` hook event fires when a build
   changed something. With `[site] url` the build writes a `sitemap.xml`,
   and the home page carries schema.org `Person` data for search engines.

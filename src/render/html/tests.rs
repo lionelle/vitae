@@ -14,6 +14,11 @@ fn test_escape_every_special_character() {
         "&lt;script&gt;a &amp; &quot;b&quot; &#39;c&#39;&lt;/script&gt;"
     );
     assert_eq!(escape("Müller – “ok”"), "Müller – “ok”");
+    assert_eq!(
+        escape("[a](b)\r\n![c]"),
+        "&#91;a&#93;(b)&#13;&#10;!&#91;c&#93;",
+        "nothing Markdown could read as a link, image or new block"
+    );
 }
 
 #[test]

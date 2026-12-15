@@ -11,6 +11,7 @@ use crate::model::custom;
 use crate::model::{Link, is_true, yes};
 use crate::problem::Checker;
 use crate::render::TEMPLATE_DIR;
+use crate::site::serve::PREVIEW;
 use crate::site::theme;
 
 /// The folder, inside the data folder, that holds a site's own files:
@@ -163,9 +164,12 @@ impl SiteSettings {
 /// What is wrong with `out` as a site's folder, if anything: it must be a
 /// relative path inside the data folder (no `..`), and not the data folder
 /// itself or a folder vitae reads (`site/`, `templates/`, `sections/`),
-/// where a build would feed on its own output.
+/// where a build would feed on its own output, nor the folder renders go
+/// to (`out/`, where a CV with contact details may be) or the preview's.
+/// Names are compared ignoring case, as macOS and Windows do.
 fn check_out(out: &str) -> std::result::Result<(), String> {
-    let path = Path::new(out);
+    let lower = out.to_ascii_lowercase();
+    let path = Path::new(&lower);
     if !is_inside(path) {
         return Err(format!("`{out}` must be a folder inside the data folder"));
     }
@@ -175,6 +179,13 @@ fn check_out(out: &str) -> std::result::Result<(), String> {
         .and_then(|part| part.as_os_str().to_str());
     if let Some(read) = first.filter(|first| [DIR, TEMPLATE_DIR, custom::DIR].contains(first)) {
         return Err(format!("`{out}` is inside {read}/, which vitae reads"));
+    }
+    let preview = Path::new(PREVIEW);
+    if preview.starts_with(path) || path.starts_with(preview) {
+        return Err(format!(
+            "`{out}` holds vitae's renders or its preview; build the site into a folder \
+             of its own, such as {OUT}"
+        ));
     }
     Ok(())
 }
@@ -238,8 +249,14 @@ mod tests {
             "/var/www",
             "out/../../x",
             "site/static",
+            "Site/static",
             "templates",
             "sections/x",
+            "out",
+            "out/",
+            "OUT",
+            "out/site-preview",
+            "out/site-preview/x",
         ] {
             assert!(check_out(bad).is_err(), "{bad}");
         }

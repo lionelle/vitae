@@ -189,7 +189,7 @@ template cannot include a file from outside the templates folders.
 | `photo` | none | A path on the site (`/images/me.jpg`, from `site/static/`) or a web address |
 | `nav` | the pages there are | The menu: `[[site.nav]]` tables, each a `label` and a `url` |
 | `social` | none | Footer links: `[[site.social]]` tables, each a `name`, a `url` and an optional `icon` (the built-in theme writes the name; replace `partials/social.html.j2` to draw icons) |
-| `out` | `out/site` | Where the site is built, inside the data folder |
+| `out` | `out/site` | Where the site is built, inside the data folder: not `out/` itself, where renders (a CV with contact details among them) go, nor the preview's `out/site-preview/` |
 | `pdfs` | `long`, `short`, `resume` | The CVs on the CV page (any template, never with contact details) |
 | `hide` | none | Built-in pages to leave out: `home`, `research`, `teaching`, `service`, `projects`, `news`, `cv` |
 | `credit` | `true` | "Built with vitae" in the footer |
@@ -205,7 +205,10 @@ publication still to review, no service role's notes, and never
 `private.yml`. The PDFs on the site leave out the same. If a page would
 publish a value of `private.yml` that the export does not already hold
 (ignoring case, HTML escapes and typographic quotes), the build fails and
-writes nothing.
+writes nothing. The check reads the text files of the site (pages, the
+stylesheet, the sitemap, text files in `site/static/`), not PDFs or
+images, and matches values as written: a phone number formatted another
+way on a page of yours is yours to catch.
 
 ## Previewing
 
