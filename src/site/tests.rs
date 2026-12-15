@@ -265,3 +265,49 @@ fn test_build_describes_the_person_on_the_home_page_only() {
     assert!(!json.contains('<'), "{json}");
     assert!(!read(out.path(), "research/index.html").contains("application/ld+json"));
 }
+
+#[test]
+fn test_build_goes_to_site_out_by_default_and_names_a_broken_layout() {
+    let (_dir, store, loaded) = crate::testing::loaded();
+    let options = Options {
+        out: None,
+        pdfs: false,
+        year: 2026,
+    };
+    let built = build(&store, &loaded, &options).unwrap();
+    assert_eq!(built.out, store.path(settings::OUT));
+    assert!(store.path("out/site/index.html").exists());
+    put(&store, "site/templates/layout.html.j2", "{% if %}");
+    let err = build(&store, &loaded, &options).unwrap_err().to_string();
+    assert!(err.contains("layout.html.j2"), "{err}");
+}
+
+#[test]
+fn test_site_view_gives_the_photo_its_full_address() {
+    let (_dir, _store, mut loaded) = crate::testing::loaded();
+    loaded.settings.site.url = Some("https://ada.example.org/".into());
+    loaded.settings.site.photo = Some("/images/me.jpg".into());
+    loaded.cv.profile.suffix = None;
+    let data = export::export(&loaded.cv, &loaded.settings);
+    let view = site_view(&loaded, &data, 2026, false);
+    assert_eq!(
+        view.photo_url.as_deref(),
+        Some("https://ada.example.org/images/me.jpg")
+    );
+    assert_eq!(view.full_name, "Ada Example");
+    loaded.settings.site.photo = Some("https://cdn.example.org/me.jpg".into());
+    let view = site_view(&loaded, &data, 2026, false);
+    assert_eq!(
+        view.photo_url.as_deref(),
+        Some("https://cdn.example.org/me.jpg")
+    );
+}
+
+#[test]
+fn test_pdf_label_names_each_cv() {
+    let labels = ["long", "short", "resume", "teaching-cv"].map(pdf_label);
+    assert_eq!(
+        labels,
+        ["Curriculum Vitae", "Short CV", "Résumé", "teaching-cv"]
+    );
+}

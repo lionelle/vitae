@@ -195,3 +195,24 @@ fn test_check_private_sees_through_case_escapes_and_quotes() {
         assert!(check_private(&site, &secrets, "").is_err(), "{page}");
     }
 }
+
+#[test]
+fn test_sync_keeps_a_folder_still_in_use() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path();
+    sync(
+        out,
+        &files(&[("news/index.html", "b"), ("news/old.html", "c")]),
+    )
+    .unwrap();
+    assert_eq!(
+        sync(out, &files(&[("news/index.html", "b")]))
+            .unwrap()
+            .removed,
+        1
+    );
+    assert!(
+        out.join("news/index.html").exists(),
+        "a folder still in use stays"
+    );
+}

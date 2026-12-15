@@ -135,6 +135,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_page_makes_a_built_in_page() {
+        let made = page("x", "/x/", "X", None, "layout");
+        assert_eq!(
+            (made.name, made.url, made.body, made.layout),
+            ("x", "/x/", None, "layout")
+        );
+    }
+
+    #[test]
     fn test_pages_are_served_where_a_page_may_be() {
         for page in PAGES.iter().chain([&NOT_FOUND]) {
             assert_eq!(

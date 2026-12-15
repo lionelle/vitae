@@ -412,9 +412,10 @@ fn insert(files: &mut Files, path: String, bytes: Vec<u8>) -> Result<()> {
     Ok(())
 }
 
-/// A template error, naming the template.
+/// A template error, naming the template (minijinja's message says which
+/// file it was in, when one includes or extends another).
 fn template_error(file: &str, err: &minijinja::Error) -> Error {
-    Error::format(&Path::new(settings::DIR).join("templates").join(file), err)
+    Error::format(Path::new(file), err)
 }
 
 #[cfg(test)]
