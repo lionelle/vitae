@@ -123,6 +123,17 @@ fn test_authors_lists_and_bolding() {
 }
 
 #[test]
+fn test_link_prefers_the_doi_to_the_url() {
+    let url = Some("https://example.org/paper");
+    assert_eq!(
+        link(Some("10.1/x"), url).as_deref(),
+        Some("https://doi.org/10.1/x")
+    );
+    assert_eq!(link(None, url).as_deref(), url);
+    assert_eq!(link(None, None), None);
+}
+
+#[test]
 fn test_stop_after_punctuation_adds_only_a_space() {
     let ends = |text: &str| {
         let mut rich = Rich::default();

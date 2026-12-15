@@ -42,8 +42,8 @@
 //! (doi.org, Crossref) or an author's works (OpenAlex) through the
 //! [`fetch::Http`] trait, which tests answer with recorded responses, and
 //! [`pubs`] imports the new works for review. [`init`] and [`import`] start a
-//! folder. After a change, a render or an export, [`hooks`] runs the commands
-//! `vitae.toml` names.
+//! folder. After a change, a render, an export or a site build, [`hooks`]
+//! runs the commands `vitae.toml` names.
 //!
 //! # What stays private
 //!

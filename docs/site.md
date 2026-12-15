@@ -41,7 +41,8 @@ build writes `sitemap.xml`. Add `robots.txt` to `site/static/` if you want one.
 
 ## Your pages
 
-Each file in `site/pages/` is a page, Markdown (`.md`) or HTML (`.html`):
+Each file in `site/pages/` is a page, Markdown (`.md`, `.markdown`) or
+HTML (`.html`, `.htm`):
 
 | File | Address |
 |---|---|
@@ -129,7 +130,7 @@ text and loses its link.
 | Name | What it is |
 |---|---|
 | `data` | The public data, as `vitae export` writes it (`vitae schema export` describes it): `data.profile`, `data.employment`, `data.publications` (each with `citation`, styled text), `data.projects`, `data.news`, and so on |
-| `site` | `title`, `name`, `full_name`, `url`, `description`, `photo`, `photo_url`, `social`, `credit`, `self_names`, `year`, `generator`, `pages` (the built-in pages there are, by name: `site.pages.research`), `doi_url`, `stylesheet`, `custom_css` |
+| `site` | `title`, `name`, `full_name`, `url`, `description`, `photo`, `photo_url`, `social`, `credit`, `self_names`, `roles` (the current positions' `site_role`s), `year`, `generator`, `pages` (the built-in pages there are, by name: `site.pages.research`), `stylesheet`, `custom_css` |
 | `page` | `title`, `description`, `url`, and in a layout `content` (the page's body as HTML) |
 | `nav` | The menu, each item with `label`, `url` and `current` |
 | `pdfs` | The PDFs on the CV page, each with `label` and `url` |
@@ -142,7 +143,9 @@ not-found one's).
 
 Filters and functions: `| date` (`2025-07` to `July 2025`), `| year`,
 `span(start, end)` (`2019 – Current`), `| url` (a safe link target or
-nothing), `| rich` (styled text such as a citation, as HTML).
+nothing), `| rich` (styled text such as a citation, as HTML),
+`authors(pub.authors, site.self_names) | rich` (`A, B, and C`, as the CVs
+list them) and `publication_link(pub)` (its DOI, else its `url`).
 
 ## Static files
 

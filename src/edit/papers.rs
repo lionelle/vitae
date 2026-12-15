@@ -8,7 +8,6 @@
 
 use std::collections::HashSet;
 use std::hash::BuildHasher;
-use std::path::Path;
 
 use biblatex::RawBibliography;
 use serde_json::Value;
@@ -287,7 +286,7 @@ fn key_for<S: BuildHasher + Clone>(entry: &BibEntry, taken: &HashSet<String, S>)
 /// when `src` cannot be parsed.
 pub fn update(src: &str, key: &str, ops: &[Op]) -> Result<(String, String)> {
     let located = entry::locate(src, key);
-    let located = located.map_err(|err| Error::format(Path::new(bib::FILE), err))?;
+    let located = located.map_err(|err| Error::format(bib::FILE, err))?;
     let located = located.ok_or_else(|| not_found(&Section::Publications, key))?;
     let mut entry = located.entry;
     for op in ops {

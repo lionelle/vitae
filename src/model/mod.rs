@@ -303,6 +303,21 @@ pub struct Link {
     pub url: String,
 }
 
+/// Records, for each of `links` (in `field` of entry `id`), an error when
+/// its label is empty or its address is neither a web address nor a site
+/// path.
+pub(crate) fn check_links(
+    check: &mut crate::problem::Checker<'_>,
+    id: &str,
+    field: &str,
+    links: &[Link],
+) {
+    for (i, link) in links.iter().enumerate() {
+        check.non_empty(id, &format!("{field}[{i}].label"), &link.label);
+        check.site_link(id, &format!("{field}[{i}].url"), Some(&link.url));
+    }
+}
+
 /// Records an error when an optional span is wrong: `end` before `start`
 /// ([`check_range`]), or an `end` with no `start`.
 pub(crate) fn check_span(

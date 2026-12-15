@@ -5,7 +5,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{Entry, Link, check_span, entry_id, is_false, span_date};
+use super::{Entry, Link, check_links, check_span, entry_id, is_false, span_date};
 use crate::date::Date;
 use crate::id;
 use crate::problem::{Checker, Problem};
@@ -59,10 +59,7 @@ pub fn check(projects: &[Project], found: &mut Vec<Problem>) {
         let id = project.id.as_str();
         check.non_empty(id, "title", &project.title);
         check.site_link(id, "url", project.url.as_deref());
-        for (i, link) in project.links.iter().enumerate() {
-            check.non_empty(id, &format!("links[{i}].label"), &link.label);
-            check.site_link(id, &format!("links[{i}].url"), Some(&link.url));
-        }
+        check_links(&mut check, id, "links", &project.links);
         check_span(&mut check, id, project.start, project.end);
     }
     check.unique_ids("id", projects.iter().map(Entry::id));

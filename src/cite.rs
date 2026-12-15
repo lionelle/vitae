@@ -35,15 +35,17 @@ pub fn citation(publication: &Publication, self_names: &[String], length: Length
         return trimmed(rich);
     }
     rich.append(&venue_details(publication));
-    let link = publication
-        .doi
-        .as_ref()
-        .map(|doi| format!("{DOI_URL}{doi}"))
-        .or_else(|| publication.url.clone());
-    if let Some(url) = link {
+    if let Some(url) = link(publication.doi.as_deref(), publication.url.as_deref()) {
         rich.link(&url, &url);
     }
     trimmed(rich)
+}
+
+/// Where a publication links: its DOI resolved, else its `url`.
+#[must_use]
+pub fn link(doi: Option<&str>, url: Option<&str>) -> Option<String> {
+    doi.map(|doi| format!("{DOI_URL}{doi}"))
+        .or_else(|| url.map(str::to_owned))
 }
 
 /// Award, authors, year and title, each ended.

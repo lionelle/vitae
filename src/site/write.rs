@@ -30,6 +30,14 @@ pub struct Written {
     pub removed: usize,
 }
 
+impl Written {
+    /// Whether the folder changed at all.
+    #[must_use]
+    pub fn any(&self) -> bool {
+        self.changed + self.removed > 0
+    }
+}
+
 /// Whether `name` is a hidden name a site may hold ([`HIDDEN_ALLOWED`]).
 pub(crate) fn allowed_hidden(name: &str) -> bool {
     HIDDEN_ALLOWED.contains(&name)
@@ -232,7 +240,7 @@ fn target(out: &Path, rel: &str) -> Result<PathBuf> {
     let mut at = out.to_path_buf();
     for part in rel.split('/') {
         at.push(part);
-        if std::fs::symlink_metadata(&at).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        if at.is_symlink() {
             return Err(refuse("it goes through a symbolic link"));
         }
     }

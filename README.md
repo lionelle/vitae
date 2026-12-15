@@ -109,7 +109,8 @@ position's `site_role: {title, org, url}` puts it in the website's list of
 roles (older files say `site:`; `vitae fmt` renames it).
 
 `news.yml` keeps stories about your work for a website's news page, newest
-first, with the fields a news list needs: `title`, `url` (a web address),
+first, with the fields a news list needs: `title`, `url` (a web address,
+or a path on your website),
 `source`, and optionally `date` (`2026-03`) and `tag` (how you are connected:
 `my student`, `co-author`, `profile`). Add one with `vitae add news --set
 title=… --set url=… --set source=…`. The export always carries them; the CVs

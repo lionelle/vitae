@@ -6,8 +6,10 @@
 
 use std::path::PathBuf;
 
+use minijinja::value::Serde;
 use minijinja::{Environment, Value};
 
+use crate::cite;
 use crate::date::{Date, span_label};
 use crate::export::Export;
 use crate::render::html;
@@ -123,7 +125,7 @@ impl BuiltInPage {
 
 /// The template environment of a site: HTML, with `overrides` (the site's
 /// `templates/`, then the data folder's) over the built-in theme, and the
-/// filters a page needs for dates.
+/// filters and functions a page needs for dates and publications.
 ///
 /// # Errors
 ///
@@ -137,7 +139,25 @@ pub fn environment(overrides: Vec<PathBuf>) -> Result<Environment<'static>, mini
         read_date(&value).map_or_else(|| value.to_string(), |date| date.year().to_string())
     });
     env.add_function("span", span);
+    env.add_function("authors", |names: Vec<String>, own: Vec<String>| {
+        Value::from(Serde(cite::authors(&names, &own)))
+    });
+    env.add_function("publication_link", publication_link);
     Ok(env)
+}
+
+/// The `publication_link` function: where a publication of the export
+/// links, as the CVs link it ([`cite::link`]).
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "minijinja passes function arguments by value"
+)]
+fn publication_link(publication: Value) -> Option<String> {
+    let text = |name: &str| {
+        let value = publication.get_attr(name).ok()?;
+        value.as_str().map(str::to_owned)
+    };
+    cite::link(text("doi").as_deref(), text("url").as_deref())
 }
 
 /// The `span` function: the years from `start` to `end`, as the CVs write
@@ -219,6 +239,34 @@ mod tests {
         assert_eq!(render("{{ span(2019) }}"), "2019 – Current");
         assert_eq!(render("{{ span('2013', 2019) }}"), "2013 – 2019");
         assert_eq!(render("{{ span('soon') }}"), "soon");
+    }
+
+    #[test]
+    fn test_environment_lists_authors_and_links_publications_as_the_cvs_do() {
+        let env = environment(Vec::new()).unwrap();
+        let render = |source: &str| {
+            let pub_ = minijinja::context! { doi => "10.1/x", url => "https://example.org/p" };
+            let bare = minijinja::context! { url => "https://example.org/p" };
+            env.render_str(source, minijinja::context! { pub_, bare })
+                .unwrap()
+        };
+        assert_eq!(
+            render("{{ authors(['A', 'Me', 'B <i>'], ['Me']) | rich }}"),
+            "A, <strong>Me</strong>, and B &lt;i&gt;"
+        );
+        assert_eq!(
+            render("{{ publication_link(pub_) }}"),
+            "https://doi.org/10.1/x"
+        );
+        assert_eq!(
+            render("{{ publication_link(bare) }}"),
+            "https://example.org/p"
+        );
+        assert_eq!(
+            render("{{ publication_link({}) }}"),
+            "",
+            "none prints nothing"
+        );
     }
 
     #[test]

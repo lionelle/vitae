@@ -76,9 +76,9 @@ impl Error {
     }
 
     /// An [`Error::Format`] for `path`.
-    pub(crate) fn format(path: &Path, message: impl fmt::Display) -> Self {
+    pub(crate) fn format(path: impl AsRef<Path>, message: impl fmt::Display) -> Self {
         Self::Format {
-            path: path.to_path_buf(),
+            path: path.as_ref().to_path_buf(),
             message: message.to_string(),
         }
     }

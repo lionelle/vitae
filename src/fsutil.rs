@@ -60,7 +60,7 @@ pub(crate) fn stays_inside(dir: &Path, path: &Path) -> bool {
     let Ok(root) = std::fs::canonicalize(dir) else {
         return false;
     };
-    let is_link = std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink());
+    let is_link = path.is_symlink();
     let existing = path.ancestors().find(|part| part.exists());
     let real = existing.and_then(|part| std::fs::canonicalize(part).ok());
     !is_link && real.is_some_and(|real| real.starts_with(&root))

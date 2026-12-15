@@ -26,7 +26,7 @@ use serde::Serialize;
 
 use crate::error::{Error, Result};
 use crate::export::{self, Export};
-use crate::model::bib::DOI_URL;
+use crate::model::employment::SiteRole;
 use crate::render::{self, Format, Language, TEMPLATE_DIR, view};
 use crate::store::{Loaded, Store};
 use pages::Kind;
@@ -102,7 +102,7 @@ pub fn render_site(store: &Store, loaded: &Loaded, options: &Options) -> Result<
     let secrets = private
         .as_ref()
         .map_or_else(Vec::new, crate::model::Private::values);
-    let public = crate::fsutil::json_text(&data, "the export")?;
+    let public = export::to_json(&data)?;
     write::check_private(&site.files, &secrets, &public)?;
     Ok(site)
 }
@@ -142,7 +142,7 @@ fn environment(store: &Store) -> Result<Environment<'static>> {
         store.path(&site_path(TEMPLATES_DIR)),
         store.path(TEMPLATE_DIR),
     ];
-    theme::environment(overrides).map_err(|err| Error::format(Path::new(settings::DIR), err))
+    theme::environment(overrides).map_err(|err| Error::format(settings::DIR, err))
 }
 
 /// What every page of a build is filled in with.
@@ -213,8 +213,8 @@ struct SiteView {
     stylesheet: String,
     /// The address of `site/static/css/custom.css`, when it is there.
     custom_css: Option<String>,
-    /// Where a DOI resolves: a publication's link is this and its DOI.
-    doi_url: &'static str,
+    /// The current positions' website roles (`site_role`).
+    roles: Vec<SiteRole>,
     /// The built-in pages the site has, by name, and their addresses, so a
     /// page can link to one (`site.pages.research`).
     pages: BTreeMap<&'static str, String>,
@@ -279,7 +279,7 @@ fn body(env: &Environment<'static>, body: &Body, ctx: &Value) -> Result<String> 
             let name = pages::source_path(source);
             let filled = env
                 .render_named_str(&name, text, ctx)
-                .map_err(|err| Error::format(Path::new(&name), err))?;
+                .map_err(|err| Error::format(&name, err))?;
             Ok(match kind {
                 Kind::Markdown => markdown::to_html(&filled),
                 Kind::Html => filled,
@@ -312,8 +312,7 @@ fn sitemap(
 /// degrees' schools, interests, and the profiles elsewhere. `<`, `>` and `&`
 /// are written as `\u` escapes, so no value can close the script tag.
 fn person_jsonld(site: &SiteView, data: &Export) -> String {
-    let current = data.employment.iter().filter(|p| p.is_current());
-    let roles: Vec<_> = current.filter_map(|p| p.site_role.as_ref()).collect();
+    let roles = &site.roles;
     let organization = |name: &str, kind: &str| serde_json::json!({"@type": kind, "name": name});
     let mut same_as: Vec<String> = site.social.iter().map(|s| s.url.clone()).collect();
     same_as.extend(
@@ -401,17 +400,15 @@ fn site_view(loaded: &Loaded, data: &Export, year: i32, custom_css: bool) -> Sit
         Some(suffix) => format!("{}, {suffix}", profile.name),
         None => profile.name.clone(),
     };
+    let url = site.url.as_ref().map(|url| url.trim_end_matches('/'));
     SiteView {
         title: site.title.clone().unwrap_or_else(|| profile.name.clone()),
         name: profile.name.clone(),
         full_name,
-        url: site
-            .url
-            .as_ref()
-            .map(|url| url.trim_end_matches('/').to_owned()),
+        url: url.map(str::to_owned),
         description: site.description.clone(),
         photo: site.photo.clone(),
-        photo_url: full_address(site.url.as_deref(), site.photo.as_deref()),
+        photo_url: full_address(url, site.photo.as_deref()),
         social: site.social.clone(),
         credit: site.credit,
         self_names: loaded.settings.cv.self_names.clone(),
@@ -419,18 +416,23 @@ fn site_view(loaded: &Loaded, data: &Export, year: i32, custom_css: bool) -> Sit
         generator: export::GENERATOR,
         stylesheet: format!("/{STYLESHEET}"),
         custom_css: custom_css.then(|| format!("/{CUSTOM_CSS}")),
-        doi_url: DOI_URL,
+        roles: current_roles(data),
         pages: BTreeMap::new(),
     }
 }
 
+/// The website roles of the positions that have not ended.
+fn current_roles(data: &Export) -> Vec<SiteRole> {
+    let current = data.employment.iter().filter(|p| p.is_current());
+    current.filter_map(|p| p.site_role.clone()).collect()
+}
+
 /// `link` as a full address: a path on the site joined to the site's
-/// address `base` when it has one, anything else as it is.
+/// address `base` (with no `/` at its end) when it has one, anything else
+/// as it is.
 fn full_address(base: Option<&str>, link: Option<&str>) -> Option<String> {
     match (base, link) {
-        (Some(base), Some(path)) if path.starts_with('/') => {
-            Some(format!("{}{path}", base.trim_end_matches('/')))
-        }
+        (Some(base), Some(path)) if path.starts_with('/') => Some(format!("{base}{path}")),
         (_, link) => link.map(str::to_owned),
     }
 }
@@ -451,7 +453,7 @@ fn insert(files: &mut Files, path: String, bytes: Vec<u8>) -> Result<()> {
 /// A template error, naming the template (minijinja's message says which
 /// file it was in, when one includes or extends another).
 fn template_error(file: &str, err: &minijinja::Error) -> Error {
-    Error::format(Path::new(file), err)
+    Error::format(file, err)
 }
 
 #[cfg(test)]

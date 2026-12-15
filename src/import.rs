@@ -153,7 +153,7 @@ fn verify(publication: &LegacyPublication, date: Date, key: &str, written: &str)
         return Ok(());
     }
     let message = format!("`{key}` ({}) lost: {}", publication.title, lost.join(", "));
-    Err(Error::format(Path::new(PUBLICATIONS_YAML), message))
+    Err(Error::format(PUBLICATIONS_YAML, message))
 }
 
 impl LegacyPublication {

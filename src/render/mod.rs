@@ -221,7 +221,7 @@ fn private(store: &Store) -> Result<crate::model::Private> {
 
 /// A template error, naming the template.
 fn template_error(file: &str, err: &minijinja::Error) -> Error {
-    Error::format(Path::new(TEMPLATE_DIR).join(file).as_path(), err)
+    Error::format(Path::new(TEMPLATE_DIR).join(file), err)
 }
 
 /// Renders the CV and returns the file written (see [`Options::stem`]).

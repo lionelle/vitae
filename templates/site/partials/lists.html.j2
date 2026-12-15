@@ -9,9 +9,8 @@
 {% if numbered %}<ol class="pubs" reversed>{% else %}<ul class="pubs">{% endif %}
 
 {% for pub in pubs %}
-{% set href = (site.doi_url ~ pub.doi) if pub.doi else pub.url %}
-  <li><span class="pub-title">{% if pub.award %}<span class="award" aria-hidden="true">★</span> {% endif %}{{ linked(pub.title, href) }}</span>
-    <span class="pub-authors">{% for author in pub.authors %}{% if author in site.self_names %}<strong>{{ author }}</strong>{% else %}{{ author }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+  <li><span class="pub-title">{% if pub.award %}<span class="award" aria-hidden="true">★</span> {% endif %}{{ linked(pub.title, publication_link(pub)) }}</span>
+    <span class="pub-authors">{{ authors(pub.authors, site.self_names) | rich }}</span>
     <span class="meta">{{ pub.venue or pub.book or "" }}{% if pub.venue or pub.book %}, {% endif %}{{ pub.date | year }}{% if pub.award %} · <strong class="award">{{ pub.award }}</strong>{% endif %}</span></li>
 {% endfor %}
 {% if numbered %}</ol>{% else %}</ul>{% endif %}

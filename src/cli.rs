@@ -249,10 +249,9 @@ fn report_preview(outcome: &site::serve::Outcome, out: &mut dyn Write) -> std::i
     match outcome {
         Ok(built) => writeln!(
             out,
-            "Built {} ({} changed, {} removed)",
+            "Built {} {}",
             plural(built.pages.len(), "page"),
-            plural(built.written.changed, "file"),
-            built.written.removed
+            counts(&built.written)
         ),
         Err(err) => writeln!(
             out,
@@ -275,8 +274,9 @@ fn run_site_init(store: &Store, out: &mut dyn Write) -> Fired {
     }
     writeln!(
         out,
-        "Next: `vitae site serve` previews it at http://127.0.0.1:{}/ as you edit, \
+        "Next: `vitae site serve` previews it at http://{}:{}/ as you edit, \
          and `vitae site build` writes it to {}/",
+        site::serve::HOST,
         site::serve::PORT,
         store.settings().map_or_else(
             |_| site::settings::OUT.to_owned(),
@@ -298,16 +298,23 @@ fn run_site_build(store: &Store, args: &SiteBuildArgs, out: &mut dyn Write) -> F
         .clone()
         .unwrap_or_else(|| loaded.settings.site.out_dir(store));
     let built = site::build(store, &loaded, &options, &folder)?;
-    let (changed, removed) = (built.written.changed, built.written.removed);
     writeln!(
         out,
-        "Built {} into {} ({} changed, {} removed)",
+        "Built {} into {} {}",
         plural(built.pages.len(), "page"),
         built.out.display(),
-        plural(changed, "file"),
-        removed
+        counts(&built.written)
     )?;
-    Ok((changed + removed > 0).then(|| Event::wrote(HookEvent::Site, &built.out)))
+    Ok(built
+        .written
+        .any()
+        .then(|| Event::wrote(HookEvent::Site, &built.out)))
+}
+
+/// What a site build changed: `(3 files changed, 1 removed)`.
+fn counts(written: &site::write::Written) -> String {
+    let changed = plural(written.changed, "file");
+    format!("({changed} changed, {} removed)", written.removed)
 }
 
 /// `vitae pubs …`.

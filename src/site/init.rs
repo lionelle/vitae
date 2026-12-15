@@ -4,8 +4,6 @@
 //! folders, and, when `vitae.toml` has no `[site]` table, the commented
 //! `[site]` block `vitae init` writes into a new folder.
 
-use std::path::Path;
-
 use crate::config::{SETTINGS_FILE, settings_block};
 use crate::error::{Error, Result};
 use crate::fsutil::read_optional;
@@ -41,8 +39,7 @@ pub fn init(store: &Store) -> Result<Vec<String>> {
     let lock = store.lock()?;
     let mut made = Vec::new();
     let settings = read_optional(&store.path(SETTINGS_FILE))?.unwrap_or_default();
-    let has_site =
-        has_site_table(&settings).map_err(|err| Error::format(Path::new(SETTINGS_FILE), err))?;
+    let has_site = has_site_table(&settings).map_err(|err| Error::format(SETTINGS_FILE, err))?;
     let pages = pages::read(&store.path(&site_path(pages::DIR)))?;
     if !pages.iter().any(|page| page.url == "/") {
         let index = pages::source_path(&format!("{}.md", pages::INDEX));

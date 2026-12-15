@@ -17,6 +17,8 @@ use std::time::{Duration, SystemTime};
 
 use tiny_http::{Header, Method, Request, Response, Server};
 
+use super::pages::{INDEX_FILE, file_for};
+use super::theme::NOT_FOUND;
 use super::write::{allowed_hidden, is_plain_part};
 use super::{Built, Options};
 use crate::error::{Error, Result};
@@ -45,7 +47,10 @@ const POLL: Duration = Duration::from_millis(500);
 
 /// The names a preview answers to, with its port. It listens on 127.0.0.1
 /// only, so these are the names a browser on this machine uses for it.
-const HOSTS: [&str; 2] = ["127.0.0.1", "localhost"];
+const HOSTS: [&str; 2] = [HOST, "localhost"];
+
+/// The address a preview listens on: this machine only.
+pub const HOST: &str = "127.0.0.1";
 
 /// The script each served page gets, after its opening tag (which carries
 /// the number of the build the page came from): it polls [`BUILD_PATH`]
@@ -81,7 +86,7 @@ const RELOAD: &str = concat!(
 /// The page for an address with nothing there, when the site has no
 /// `404.html` (or nothing is built yet): a page, so it gets the reload
 /// script and shows why a first build failed.
-const NOT_FOUND: &str = "<!doctype html>\n<meta charset=\"utf-8\">\n<title>Not found</title>\n\
+const NOTHING_HERE: &str = "<!doctype html>\n<meta charset=\"utf-8\">\n<title>Not found</title>\n\
      <body>\n<p>Nothing here (yet).</p>\n</body>\n";
 
 /// Content types by file extension; anything else is
@@ -175,9 +180,8 @@ impl Preview {
     ///
     /// When the port cannot be had.
     pub fn start(store: &Store, options: Options, port: u16) -> Result<Self> {
-        let refused =
-            |why: String| Error::Usage(format!("cannot serve on 127.0.0.1:{port}: {why}"));
-        let server = Server::http(("127.0.0.1", port)).map_err(|err| refused(err.to_string()))?;
+        let refused = |why: String| Error::Usage(format!("cannot serve on {HOST}:{port}: {why}"));
+        let server = Server::http((HOST, port)).map_err(|err| refused(err.to_string()))?;
         let address = server
             .server_addr()
             .to_ip()
@@ -240,8 +244,7 @@ impl Preview {
             .and_then(|loaded| super::build(&self.store, &loaded, &self.options, &self.root));
         match &built {
             Ok(built) => {
-                let changed = built.written.changed + built.written.removed > 0;
-                if changed || self.state.build == 0 {
+                if built.written.any() || self.state.build == 0 {
                     self.state.build += 1;
                 }
                 self.state.error = None;
@@ -323,7 +326,8 @@ pub fn reply(root: &Path, url: &str, state: &State) -> Reply {
     }) else {
         return not_found(root, state);
     };
-    if file.ends_with("index.html") && !decoded.ends_with("index.html") && !decoded.ends_with('/') {
+    let folder = file.ends_with(INDEX_FILE) && !decoded.ends_with(INDEX_FILE);
+    if folder && !decoded.ends_with('/') {
         let mut moved = text(301, "Moved");
         moved.location = Some(format!("{path}/"));
         return moved;
@@ -334,13 +338,19 @@ pub fn reply(root: &Path, url: &str, state: &State) -> Reply {
     }
 }
 
-/// The site's `404.html` with status 404, or [`NOT_FOUND`] when it has
-/// none.
+/// The site's not-found page with status 404, or [`NOTHING_HERE`] when
+/// it has none.
 fn not_found(root: &Path, state: &State) -> Reply {
-    let page = resolve(root, "/404.html").and_then(|file| Some((std::fs::read(&file).ok()?, file)));
+    let page =
+        resolve(root, NOT_FOUND.url).and_then(|file| Some((std::fs::read(&file).ok()?, file)));
     match page {
         Some((bytes, file)) => served(404, &file, bytes, state.build),
-        None => served(404, Path::new("404.html"), NOT_FOUND.into(), state.build),
+        None => served(
+            404,
+            Path::new(&file_for(NOT_FOUND.url)),
+            NOTHING_HERE.into(),
+            state.build,
+        ),
     }
 }
 
@@ -414,7 +424,7 @@ pub fn resolve(root: &Path, path: &str) -> Option<PathBuf> {
         file.push(part);
     }
     if file.is_dir() {
-        file.push("index.html");
+        file.push(INDEX_FILE);
     }
     (file.is_file() && stays_inside(root, &file)).then_some(file)
 }

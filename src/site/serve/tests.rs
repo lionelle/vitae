@@ -32,6 +32,13 @@ fn body(reply: &Reply) -> String {
 }
 
 #[test]
+fn test_preview_and_publish_folders_sit_in_the_output_folder_snapshot_skips() {
+    let out = Path::new(OUT_DIR);
+    assert!(Path::new(PREVIEW).starts_with(out));
+    assert!(Path::new(crate::site::settings::OUT).starts_with(out));
+}
+
+#[test]
 fn test_reply_serves_files_and_pages_with_the_reload_script() {
     let dir = root();
     let state = State {

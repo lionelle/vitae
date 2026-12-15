@@ -131,10 +131,7 @@ impl SiteSettings {
     pub(crate) fn check(&self, check: &mut Checker<'_>) {
         check.web_address("", "site.url", self.url.as_deref());
         check.site_link("", "site.photo", self.photo.as_deref());
-        for (i, link) in self.nav.iter().enumerate() {
-            check.non_empty("", &format!("site.nav[{i}].label"), &link.label);
-            check.site_link("", &format!("site.nav[{i}].url"), Some(&link.url));
-        }
+        crate::model::check_links(check, "", "site.nav", &self.nav);
         for (i, social) in self.social.iter().enumerate() {
             check.non_empty("", &format!("site.social[{i}].name"), &social.name);
             check.web_address("", &format!("site.social[{i}].url"), Some(&social.url));

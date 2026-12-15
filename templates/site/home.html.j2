@@ -10,11 +10,10 @@
 {% endif %}
   <div>
     <h1>{{ site.full_name }}</h1>
-{% set roles = data.employment | selectattr("site_role") | rejectattr("end") | list %}
-{% if roles %}
+{% if site.roles %}
     <ul class="roles">
-{% for p in roles %}
-      <li>{{ p.site_role.title }}, <a href="{{ p.site_role.url | url }}">{{ p.site_role.org }}</a></li>
+{% for role in site.roles %}
+      <li>{{ role.title }}, <a href="{{ role.url | url }}">{{ role.org }}</a></li>
 {% endfor %}
     </ul>
 {% elif data.profile.headline %}

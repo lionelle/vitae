@@ -16,6 +16,9 @@ pub const DIR: &str = "pages";
 /// `/`, `talks/index.md` at `/talks/`).
 pub const INDEX: &str = "index";
 
+/// The file that serves a folder's address.
+pub const INDEX_FILE: &str = "index.html";
+
 /// The page file `source` (relative to `site/pages/`) as messages name it,
 /// relative to the data folder: `site/pages/research.md`.
 #[must_use]
@@ -86,7 +89,7 @@ pub fn read(dir: &Path) -> Result<Vec<Page>> {
             continue;
         };
         let text = read_optional(&path)?.unwrap_or_default();
-        let named = |err: String| Error::format(Path::new(&source_path(&source)), err);
+        let named = |err: String| Error::format(source_path(&source), err);
         let (meta, body) = split(&text).map_err(named)?;
         let url = match &meta.permalink {
             Some(link) => permalink(link).map_err(named)?,
@@ -203,9 +206,9 @@ fn is_part(part: &str) -> bool {
 pub fn file_for(url: &str) -> String {
     let path = url.trim_start_matches('/');
     if path.is_empty() {
-        "index.html".to_owned()
+        INDEX_FILE.to_owned()
     } else if url.ends_with('/') {
-        format!("{path}index.html")
+        format!("{path}{INDEX_FILE}")
     } else {
         path.to_owned()
     }
