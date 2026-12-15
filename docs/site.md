@@ -9,6 +9,7 @@ that serves files. This guide covers everything a site can do. The
 
 ```bash
 vitae site init        # site/pages/index.md, site/static/, site/templates/, [site]
+vitae site serve       # a preview at http://127.0.0.1:8080/, rebuilt as you edit
 vitae site build       # writes the site to <data>/out/site/
 ```
 
@@ -202,6 +203,22 @@ publication still to review, no service role's notes, and never
 publish a value of `private.yml` that the export does not already hold
 (ignoring case, HTML escapes and typographic quotes), the build fails and
 writes nothing.
+
+## Previewing
+
+`vitae site serve` builds the site into `<data>/out/site-preview/` (never
+the folder you publish) and serves it at `http://127.0.0.1:8080/`
+(`--port` for another; the preview is only reachable from your own
+machine, and answers only to `127.0.0.1` and `localhost`). It looks at
+the data folder twice a second; when a file changes (your YAML,
+`publications.bib`, `vitae.toml`, `templates/`, anything in `site/`) it
+builds again, and an open page reloads itself. When a build fails, the
+error shows at the bottom of the page and in the terminal, and the last
+good build stays served until you fix it. Ctrl-C stops it.
+
+The preview leaves out the PDFs, as LaTeX would slow each build; `--pdf`
+builds them too. It fires no hooks, so a `site` hook that publishes runs
+only on `vitae site build`.
 
 ## The output folder
 

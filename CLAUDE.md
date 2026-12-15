@@ -142,8 +142,9 @@ goes through the same validation and fires the same hooks.
 - `src/process.rs` — running a program (a hook, latexmk) in its own process
   group, output in unnamed temporary files, stopped with what it started
   after its time limit.
-- `src/site/` — `vitae site build`: `mod.rs` (`render_site` renders every
-  file in memory and checks for private values; `build` writes it),
+- `src/site/` — `vitae site build` and `serve`: `mod.rs` (`render_site`
+  renders every file in memory and checks for private values; `build`
+  writes it),
   `plan.rs` (which pages, built-in or the user's, and the menu), `init.rs`
   (`vitae site init`: start a site, replacing nothing),
   `settings.rs` (`[site]`, its folder names), `pages.rs` (the user's
@@ -152,8 +153,12 @@ goes through the same validation and fires the same hooks.
   and the site's template environment; the theme's files are HTML
   templates in `templates/site/`, listed in `render/html.rs`), `write.rs`
   (static files, the private-value check, the manifest-kept output
-  folder). Every page comes from `export::public`, never from
-  `private.yml`.
+  folder), `serve.rs` (`vitae site serve`: builds into
+  `out/site-preview`, serves it on 127.0.0.1 with `tiny_http` to this
+  machine's names only, rebuilds when a data file's time changes, reloads
+  the page; `reply`, `resolve` and `allowed_host` decide what a request
+  gets, without a socket; the CLI prints each build). Every page comes from
+  `export::public`, never from `private.yml`.
 - `src/export.rs` — the public JSON snapshot (`schema_version`, cited
   entries, what `site: false` and `cvreview` leave out); never reads
   `private.yml`. `tests/privacy.rs` guards that with sentinel values.

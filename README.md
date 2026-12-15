@@ -67,6 +67,7 @@ vitae --data samples/resume render resume --contact
 | `vitae pubs sync` | The same, asking nothing: every new work |
 | `vitae export [--to PATH]` | The public JSON snapshot for a website (`vitae schema export` describes it) |
 | `vitae site init` | Start a website: a home page introduction, `site/static/`, `site/templates/`, `[site]` |
+| `vitae site serve [--port 8080] [--pdf]` | Preview the website on 127.0.0.1, rebuilt and reloaded as you edit |
 | `vitae site build [--out DIR] [--no-pdf]` | A static website of the CV, with your own pages (see Website) |
 | `vitae hooks run [--event change\|render\|export\|site]` | Run the hooks in `vitae.toml` now |
 | `vitae mcp` | Serve the CV to an assistant over MCP (stdio) |
@@ -140,7 +141,9 @@ roles and interests, highlighted projects and the latest papers and news;
 pages for research (publications and talks), teaching, service, projects
 and news; and a CV page with the long CV and its PDFs (`--no-pdf` skips
 LaTeX). Upload the folder anywhere that serves files, or let a `site` hook
-publish it.
+publish it. `vitae site serve` previews it at `http://127.0.0.1:8080/`
+while you edit: it builds into `out/site-preview/`, builds again when a
+file changes, and the open page reloads.
 
 It stays yours to shape:
 

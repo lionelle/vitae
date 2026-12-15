@@ -15,30 +15,11 @@ const SENTINELS: [&str; 3] = [
 
 /// A copy of the academic sample whose `private.yml` holds the sentinels.
 fn folder() -> tempfile::TempDir {
-    let dir = tempfile::tempdir().unwrap();
-    copy(&common::project("samples/academic"), dir.path());
+    let dir = common::sample("academic");
     let [phone, email, address] = SENTINELS;
     let private = format!("phone: {phone}\nemail: {email}\naddress:\n- {address}\n");
     std::fs::write(dir.path().join("private.yml"), private).unwrap();
     dir
-}
-
-/// Copies the data files of `from` into `to`, recursively.
-fn copy(from: &Path, to: &Path) {
-    for entry in std::fs::read_dir(from).unwrap() {
-        let path = entry.unwrap().path();
-        let name = path.file_name().unwrap();
-        if name == "out" || name == ".schema" || name == ".vitae.lock" {
-            continue;
-        }
-        let target = to.join(name);
-        if path.is_dir() {
-            std::fs::create_dir_all(&target).unwrap();
-            copy(&path, &target);
-        } else {
-            std::fs::copy(&path, &target).unwrap();
-        }
-    }
 }
 
 /// Runs `vitae --data <data> args…`, expecting success; returns stdout and

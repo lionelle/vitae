@@ -33,6 +33,7 @@ serde_json = { version = "1.0.157", features = ["preserve_order"] }
 serde_norway = "0.9.42"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
+tiny_http = "0.12.0"
 tokio = { version = "1.54.2", features = ["io-std", "macros", "rt", "time"], optional = true }
 toml = "1.2.3"
 ureq = "3.6.0"

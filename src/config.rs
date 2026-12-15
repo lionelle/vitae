@@ -78,7 +78,8 @@ pub const SETTINGS_TEMPLATE: &str = r#"#:schema ./.schema/vitae.json
 # sections, your CV with its PDFs, and the pages you write in site/pages/
 # (Markdown or HTML). site/static/ is copied as it is (images, a CNAME), and
 # site/templates/ replaces any file of the theme. Nothing marked
-# `site: false` reaches it, nor private.yml.
+# `site: false` reaches it, nor private.yml. `vitae site serve` previews
+# it at http://127.0.0.1:8080/ while you edit.
 # title = "Ada Example"               # the profile's name by default
 # url = "https://ada.example.org"     # for canonical links
 # description = "Ada Example teaches computing at Example University."

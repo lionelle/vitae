@@ -53,9 +53,8 @@ pub(crate) fn is_inside(rel: &Path) -> bool {
 
 /// Whether `path`, inside `dir` as written, stays there once symbolic links
 /// are followed: it is not a link itself, and the nearest part of it that
-/// exists resolves inside `dir`. The MCP tools use it, for the paths a
-/// client asks for.
-#[cfg(feature = "mcp")]
+/// exists resolves inside `dir`: for a path a client asks for (an MCP tool,
+/// a request to `vitae site serve`).
 #[must_use]
 pub(crate) fn stays_inside(dir: &Path, path: &Path) -> bool {
     let Ok(root) = std::fs::canonicalize(dir) else {
@@ -301,5 +300,30 @@ mod tests {
         for bad in ["", ".", "..", "a/../b", "/etc", "./a"] {
             assert!(!is_inside(Path::new(bad)), "{bad}");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_stays_inside_refuses_links_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("in")).unwrap();
+        std::fs::write(dir.path().join("in/a"), "x").unwrap();
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("out")).unwrap();
+        std::os::unix::fs::symlink(dir.path().join("in/a"), dir.path().join("link")).unwrap();
+        assert!(stays_inside(dir.path(), &dir.path().join("in/a")));
+        assert!(
+            stays_inside(dir.path(), &dir.path().join("in/new/file")),
+            "not there yet"
+        );
+        assert!(!stays_inside(dir.path(), &dir.path().join("out/a")));
+        assert!(
+            !stays_inside(dir.path(), &dir.path().join("link")),
+            "a link itself"
+        );
+        assert!(!stays_inside(
+            &dir.path().join("none"),
+            &dir.path().join("in/a")
+        ));
     }
 }

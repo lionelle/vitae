@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
-use crate::fsutil::{file_name, is_hidden, read_dir_optional, walk, write_atomic};
+use crate::fsutil::{file_name, is_hidden, is_inside, read_dir_optional, walk, write_atomic};
 
 /// The files of a built site: each path, relative to the output folder
 /// with its parts joined by `/`, and its bytes.
@@ -31,8 +31,15 @@ pub struct Written {
 }
 
 /// Whether `name` is a hidden name a site may hold ([`HIDDEN_ALLOWED`]).
-fn allowed_hidden(name: &str) -> bool {
+pub(crate) fn allowed_hidden(name: &str) -> bool {
     HIDDEN_ALLOWED.contains(&name)
+}
+
+/// Whether `part`, one name of a path in a site, keeps the path in the
+/// site's folder as written: a plain name (not empty, no `..`, `.`, root or
+/// drive), no backslash, and not hidden but [`HIDDEN_ALLOWED`].
+pub(crate) fn is_plain_part(part: &str) -> bool {
+    is_inside(Path::new(part)) && !part.contains('\\') && (!is_hidden(part) || allowed_hidden(part))
 }
 
 /// Adds every file under `dir` (`site/static/`) to `files`, by its path
@@ -210,22 +217,16 @@ fn remove(out: &Path, stale: &[PathBuf]) -> Result<usize> {
     Ok(removed)
 }
 
-/// `rel` inside `out`, when it stays there: plain parts (none empty, `.` or
-/// `..`, none hidden but [`HIDDEN_ALLOWED`]), and none of them a symbolic
+/// `rel` inside `out`, when it stays there: plain parts
+/// ([`is_plain_part`]), and none of them a symbolic
 /// link, so nothing is written or removed through a link out of the folder.
 fn target(out: &Path, rel: &str) -> Result<PathBuf> {
-    let plain = |part: &str| {
-        !part.is_empty()
-            && part != ".."
-            && !part.contains('\\')
-            && (!is_hidden(part) || allowed_hidden(part))
-    };
     let refuse = |why: &str| {
         Error::Usage(format!(
             "`{rel}` is not a path vitae may write in the site: {why}"
         ))
     };
-    if !rel.split('/').all(plain) {
+    if !rel.split('/').all(is_plain_part) {
         return Err(refuse("each part must be a plain, visible name"));
     }
     let mut at = out.to_path_buf();

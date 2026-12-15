@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `vitae site serve [--port 8080] [--pdf]` previews the website while you
+  edit: it builds into `out/site-preview/`, serves it on 127.0.0.1 only,
+  builds again when a data file changes, and the open page reloads itself;
+  a failed build shows its error on the page and keeps the last good build
+  served. It fires no hooks.
 - `vitae site init` starts a website without replacing anything: a home
   page introduction in `site/pages/index.md`, `site/static/`,
   `site/templates/`, and the commented `[site]` block in a `vitae.toml`

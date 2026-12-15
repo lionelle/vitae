@@ -6,11 +6,13 @@
 //! is; and `site/templates/` replaces any file of the theme. Every page is
 //! made from the public export, never from `private.yml`, and a build that
 //! would publish one of its values fails ([`write`](mod@write)).
+//! [`init`] starts a site, and [`serve`] previews one while you edit.
 
 pub mod init;
 pub mod markdown;
 pub mod pages;
 mod plan;
+pub mod serve;
 pub mod settings;
 pub mod theme;
 pub mod write;

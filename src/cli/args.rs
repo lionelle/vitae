@@ -107,6 +107,21 @@ pub enum SiteCommand {
     /// Build the website into `[site] out` (default `out/site`): the
     /// built-in pages, the pages in site/pages/, site/static/, and the PDFs.
     Build(SiteBuildArgs),
+    /// Preview the site while you edit: build it into out/site-preview,
+    /// serve it on 127.0.0.1, and build again (reloading the page) whenever
+    /// a file of the data folder changes. Ctrl-C stops it.
+    Serve(SiteServeArgs),
+}
+
+/// `vitae site serve`.
+#[derive(Debug, Args)]
+pub struct SiteServeArgs {
+    /// The port, on 127.0.0.1 (0 for any free one).
+    #[arg(long, default_value_t = crate::site::serve::PORT)]
+    pub port: u16,
+    /// Build the PDFs too (LaTeX makes each build slower).
+    #[arg(long)]
+    pub pdf: bool,
 }
 
 /// `vitae site build`.

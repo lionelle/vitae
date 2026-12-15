@@ -102,6 +102,7 @@ pub fn run_with(
         Command::Hooks(HooksCommand::Run { event }) => {
             return run_hooks(&store, *event, hooks_on, out, log);
         }
+        Command::Site(SiteCommand::Serve(args)) => return run_site_serve(&store, args, out),
         #[cfg(feature = "mcp")]
         Command::Mcp => {
             crate::mcp::run(store, hooks_on)?;
@@ -139,7 +140,8 @@ fn run_changing(
         | Command::Check
         | Command::List(_)
         | Command::Schema(_)
-        | Command::Hooks(_) => Ok(None),
+        | Command::Hooks(_)
+        | Command::Site(SiteCommand::Serve(_)) => Ok(None),
         #[cfg(feature = "mcp")]
         Command::Mcp => Ok(None),
     }
@@ -215,6 +217,50 @@ fn run_export(store: &Store, args: &ExportArgs, out: &mut dyn Write) -> Fired {
     Ok(Some(Event::wrote(HookEvent::Export, path)))
 }
 
+/// `vitae site serve`: runs until it is stopped (Ctrl-C), or the server
+/// fails. It fires no hooks: a preview publishes nothing.
+fn run_site_serve(
+    store: &Store,
+    args: &SiteServeArgs,
+    out: &mut dyn Write,
+) -> anyhow::Result<ExitCode> {
+    let options = site::Options {
+        pdfs: args.pdf,
+        year: crate::date::this_year(),
+    };
+    let mut preview = site::serve::Preview::start(store, options, args.port)?;
+    report_preview(&preview.rebuild(), out)?;
+    writeln!(
+        out,
+        "Serving http://{}/ (built in {}; Ctrl-C stops)",
+        preview.address(),
+        site::serve::PREVIEW
+    )?;
+    loop {
+        out.flush()?;
+        if let Some(outcome) = preview.step()? {
+            report_preview(&outcome, out)?;
+        }
+    }
+}
+
+/// Prints what one build of a preview came to.
+fn report_preview(outcome: &site::serve::Outcome, out: &mut dyn Write) -> std::io::Result<()> {
+    match outcome {
+        Ok(built) => writeln!(
+            out,
+            "Built {} ({} changed, {} removed)",
+            plural(built.pages.len(), "page"),
+            plural(built.written.changed, "file"),
+            built.written.removed
+        ),
+        Err(err) => writeln!(
+            out,
+            "Build failed (the last good build is still served):\n{err}"
+        ),
+    }
+}
+
 /// `vitae site init`.
 fn run_site_init(store: &Store, out: &mut dyn Write) -> Fired {
     let made = site::init::init(store)?;
@@ -229,7 +275,9 @@ fn run_site_init(store: &Store, out: &mut dyn Write) -> Fired {
     }
     writeln!(
         out,
-        "Next: `vitae site build` writes the site to {}/",
+        "Next: `vitae site serve` previews it at http://127.0.0.1:{}/ as you edit, \
+         and `vitae site build` writes it to {}/",
+        site::serve::PORT,
         store.settings().map_or_else(
             |_| site::settings::OUT.to_owned(),
             |settings| settings.site.out

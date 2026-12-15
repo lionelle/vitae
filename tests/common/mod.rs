@@ -56,6 +56,32 @@ pub(crate) fn new_folder() -> tempfile::TempDir {
     dir
 }
 
+/// A copy of `samples/<name>`, without what vitae writes there itself
+/// (`out/`, `.schema/`, the lock), so a test may change it or build in it.
+pub(crate) fn sample(name: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    copy(&project(&format!("samples/{name}")), dir.path());
+    dir
+}
+
+/// Copies the data files of `from` into `to`, recursively.
+fn copy(from: &Path, to: &Path) {
+    for entry in std::fs::read_dir(from).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap();
+        if name == "out" || name == ".schema" || name == ".vitae.lock" {
+            continue;
+        }
+        let target = to.join(name);
+        if path.is_dir() {
+            std::fs::create_dir_all(&target).unwrap();
+            copy(&path, &target);
+        } else {
+            std::fs::copy(&path, &target).unwrap();
+        }
+    }
+}
+
 /// A [`new_folder`] whose one hook runs `script` after every change.
 /// `script` goes in a TOML literal string, so it cannot hold a `'`.
 pub(crate) fn hooked(script: &str) -> tempfile::TempDir {

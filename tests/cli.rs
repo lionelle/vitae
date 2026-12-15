@@ -1,6 +1,13 @@
 //! Smoke tests for the `vitae` binary: parse, run, exit code, stdout/stderr.
 
-use std::process::Output;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::path::Path;
+use std::process::{Child, Output, Stdio};
+use std::sync::mpsc;
+use std::time::Duration;
+
+use serde_json::json;
 
 mod common;
 
@@ -182,6 +189,98 @@ fn test_main_site_builds_the_academic_sample() {
         std::fs::read_to_string(site.join("sitemap.xml"))
             .unwrap()
             .contains("/lab/")
+    );
+}
+
+/// A running `vitae`, stopped when dropped, so a failing test stops it too.
+struct Running(Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// Starts `vitae site serve --port 0` on `data`; returns it and its port,
+/// read from what it prints (the rest of its output is read and dropped, so
+/// it never blocks on a full pipe).
+fn serve(data: &Path) -> (Running, u16) {
+    let mut child = common::vitae_in(data, &["site", "serve", "--port", "0"])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stdout = child.stdout.take().unwrap();
+    let (send, port) = mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if let Some(rest) = line.strip_prefix("Serving http://127.0.0.1:") {
+                let _ = send.send(rest.split('/').next().unwrap().parse::<u16>().unwrap());
+            }
+        }
+    });
+    let port = port.recv_timeout(Duration::from_secs(60)).unwrap();
+    (Running(child), port)
+}
+
+/// The whole response to `GET path` from 127.0.0.1 at `port`, asked for as
+/// a browser here asks.
+fn fetch(port: u16, path: &str) -> String {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(30)))
+        .unwrap();
+    let request =
+        format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes()).unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).unwrap();
+    response
+}
+
+/// The preview's build state, from `/__vitae/build`.
+fn build_state(port: u16) -> serde_json::Value {
+    let response = fetch(port, "/__vitae/build");
+    let body = response.split("\r\n\r\n").nth(1).unwrap_or_default();
+    serde_json::from_str(body).unwrap()
+}
+
+/// The build state once it is no longer the first build's, polled for up
+/// to half a minute.
+fn next_build_state(port: u16) -> Option<serde_json::Value> {
+    (0..150).find_map(|_| {
+        std::thread::sleep(Duration::from_millis(200));
+        let state = build_state(port);
+        (state["build"] != 1 || !state["error"].is_null()).then_some(state)
+    })
+}
+
+#[test]
+fn test_main_site_serve_previews_and_rebuilds_on_a_change() {
+    let data = common::sample("academic");
+    let settings = data.path().join("vitae.toml");
+    let hook = "\n[[hooks]]\non = [\"site\", \"change\"]\nrun = 'touch hooked'\n";
+    let toml = std::fs::read_to_string(&settings).unwrap() + hook;
+    std::fs::write(&settings, toml).unwrap();
+    let (_serving, port) = serve(data.path());
+    let home = fetch(port, "/");
+    assert!(home.starts_with("HTTP/1.1 200"), "{home}");
+    assert!(home.contains("I study how people learn") && home.contains("/__vitae/build"));
+    assert!(fetch(port, "/../vitae.toml").starts_with("HTTP/1.1 404"));
+    let index = data.path().join("site/pages/index.md");
+    let page = std::fs::read_to_string(&index).unwrap();
+    std::fs::write(&index, format!("{page}\nA CHANGED-PAGE line.\n")).unwrap();
+    let rebuilt = next_build_state(port);
+    assert_eq!(rebuilt, Some(json!({"build": 2, "error": null})));
+    assert!(fetch(port, "/").contains("CHANGED-PAGE"));
+    assert!(data.path().join("out/site-preview/index.html").is_file());
+    assert!(
+        !data.path().join("out/site").exists(),
+        "never the publish folder"
+    );
+    assert!(
+        !data.path().join("hooked").exists(),
+        "a preview fires no hooks"
     );
 }
 
