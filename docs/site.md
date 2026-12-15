@@ -193,10 +193,10 @@ template cannot include a file from outside the templates folders.
 | `social` | none | Footer links: `[[site.social]]` tables, each a `name`, a `url` and an optional `icon`: one the theme draws (`github`, `linkedin`, `scholar`, `email`, `university`) or an image of yours (`/images/orcid.svg` from `site/static/`, or a web address). A link without one shows its name |
 | `out` | `out/site` | Where the site is built, inside the data folder: not `out/` itself, where renders (a CV with contact details among them) go, nor the preview's `out/site-preview/` |
 | `show` | none | Built-in pages that are off unless named: `cv` (the CV page, with its PDFs) |
-| `nav_hide` | none | Built-in pages built as usual but left out of the menu (`["projects"]`); a page of yours in their place too. Without effect when `nav` sets the menu |
+| `nav_hide` | none | Built-in pages built as usual, and in the sitemap, but left out of the menu; a page of yours in their place too. Without effect when `nav` sets the menu. To drop a page altogether, use `hide` |
 | `service_notes` | `false` | Publish service roles' notes (the long CV's details under each role) on the service page, and so in `vitae export` |
 | `pdfs` | `long`, `short`, `resume` | The CVs on the CV page (any template, never with contact details) |
-| `hide` | none | Built-in pages to leave out: `home`, `research`, `teaching`, `service`, `projects`, `news` |
+| `hide` | none | Built-in pages to leave out (not built, not in the menu or the sitemap): `home`, `research`, `teaching`, `service`, `projects`, `news`. Their data stays: with `projects` hidden, the home page still shows the highlighted projects |
 | `credit` | `true` | "Built with vitae" in the footer, linking to vitae's repository |
 
 The colours are your `[style]` palette and `[style.colors]`, so the site

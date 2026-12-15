@@ -161,13 +161,13 @@ It stays yours to shape:
 - `site/templates/` replaces any file of the theme (`layout.html.j2`,
   `home.html.j2`, `site.css.j2`, `pages/*.html.j2`, `partials/*.html.j2`).
 - `[site]` in `vitae.toml` sets the title, address, description, photo, menu
-  (`nav_hide = ["projects"]` keeps a page but drops its menu item), service
-  roles' notes (`service_notes = true`), footer links with their icons
-  (`github`, `linkedin`, `scholar`, `email`, `university`, or an image of
-  yours), the CV page and its PDFs (`show = ["cv"]`), built-in pages to
-  hide, and `credit = false` to drop "Built with vitae" (a link to vitae's
-  repository) from the footer. The colours are your `[style]` palette, so
-  the site matches the PDFs.
+  (`hide = ["projects"]` drops a page, `nav_hide` only its menu item),
+  service roles' notes (`service_notes = true`), footer links with their
+  icons (`github`, `linkedin`, `scholar`, `email`, `university`, or an image
+  of yours), the CV page and its PDFs (`show = ["cv"]`), and `credit =
+  false` to drop "Built with vitae" (a link to vitae's repository) from the
+  footer. The colours are your `[style]` palette, so the site matches the
+  PDFs.
 
 [docs/site.md](docs/site.md) covers it all: pages and front matter, the
 lists a page can show, what templates see, changing the theme, the
