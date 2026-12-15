@@ -1,5 +1,5 @@
-//! One date type for every section, so "newest first" and `--since` mean the
-//! same thing everywhere.
+//! One date type for every section, so "newest first" and a period
+//! (`--year`, `--from`, `--to`) mean the same thing everywhere.
 //!
 //! A CV writes dates at whatever precision it knows: a year (`2022`), a month
 //! (`2025-12`), a day (`2026-11-11`), a named month (`Dec 2021`) or an

@@ -46,7 +46,8 @@ pub enum Command {
     /// A period keeps what falls in it: a talk or a paper by its date, a
     /// position or a role while it ran (an ongoing one from its start on), a
     /// course by the terms taught in it. A year or a month counts in any
-    /// period it reaches into. Undated entries are left out.
+    /// period it reaches into. Undated entries are left out, but for one
+    /// still going (a project with no start) in a period with no end.
     #[command(visible_alias = "query")]
     List(ListArgs),
     /// Print a data file's JSON Schema, or write them all to `.schema/`.
@@ -60,7 +61,7 @@ pub enum Command {
     Edit(EditArgs),
     /// End an entry that has an end date (a position, a service role, a project, a user-defined section's entry).
     End(EndArgs),
-    /// Render a CV with a template (long, short, resume, or your own), as PDF, TeX, a web page or Markdown, in any style.
+    /// Render a CV with a template (long, short, resume, or your own), as PDF, TeX, a web page or Markdown, in any style (Markdown has none).
     ///
     /// Choices that differ from the usual (a form other than the template's
     /// own, a period, some sections, a style over vitae.toml's) go into the
@@ -277,8 +278,8 @@ pub struct RenderArgs {
     pub out: Option<PathBuf>,
     /// Only these sections, in the CV's order, even ones the CV leaves out
     /// (but none the form never shows: the résumé keeps employment,
-    /// education and its own sections): `--section talks,service`. Repeat
-    /// it, or separate names with commas.
+    /// education and user-defined sections): `--section talks,service`.
+    /// Repeat it, or separate names with commas.
     #[arg(long = "section", value_name = "SECTION", value_delimiter = ',')]
     pub sections: Vec<String>,
     /// Which time to keep (last, as its own heading in the help).

@@ -261,7 +261,7 @@ impl Entry for CustomEntry {
     fn spans(&self) -> Vec<Span> {
         let span = match (self.date, self.start, self.end) {
             (Some(date), _, _) | (None, None, Some(date)) => Span::on(date),
-            (None, Some(start), end) => Span { start, end },
+            (None, Some(start), end) => Span::new(start, end),
             (None, None, None) => return Vec::new(),
         };
         vec![span]

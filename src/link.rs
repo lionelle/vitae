@@ -1,12 +1,30 @@
-//! What a link may be, wherever one ends up: in a PDF, or on the website
-//! that shows the export. Any scheme but the web's could run something when
-//! clicked (`run:` launches a program from a PDF, `javascript:` runs script
-//! on a page), and a few characters a URL never holds raw (RFC 3986 encodes
-//! them) mean something to TeX (`^^5c` is a backslash) or to HTML (`"` ends
-//! an attribute).
+//! What a link may be, wherever one ends up: in a PDF, a Markdown file, or
+//! on the website that shows the export. Any scheme but the web's could run
+//! something when clicked (`run:` launches a program from a PDF,
+//! `javascript:` runs script on a page), and a few characters a URL never
+//! holds raw (RFC 3986 encodes them) mean something to TeX (`^^5c` is a
+//! backslash), to HTML (`"` ends an attribute) or to Markdown (`)` ends a
+//! link).
+
+use std::fmt::Write as _;
 
 /// The scheme of an email link.
 pub const MAILTO: &str = "mailto:";
+
+/// `text` with every byte except ASCII letters, digits and `keep`
+/// percent-encoded: a query value, a DOI, or a link target in TeX or
+/// Markdown.
+pub(crate) fn percent_encode(text: &str, keep: &[u8]) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || keep.contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    out
+}
 
 /// Whether `c` is one a URL never holds raw but TeX, HTML or Markdown reads
 /// specially: whitespace, a control character, `"`, `<`, `>`, `\`, `^`, a

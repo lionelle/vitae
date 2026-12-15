@@ -135,13 +135,15 @@ goes through the same validation and fires the same hooks.
   `markup.rs` (the minijinja environment, formatter and override loader
   they share), `catalog.rs` (every choice a render takes, for
   `render --list` and `render_options`); templates `macros`, `cv` (the
-  long/short layout), `long`, `short`, `resume`, each as `.tex.j2`,
+  layout the forms share: TeX's for long and short, HTML's and Markdown's
+  for all three), `long`, `short`, `resume`, each as `.tex.j2`,
   `.html.j2` and `.md.j2` (plus `cv-sections.html.j2`, the HTML CV's body
   the site's CV page shares, and `cv.css.j2`, its style); the website's
   theme is in `templates/site/`.
 - `src/tools.rs` — external programs on `PATH`.
 - `src/link.rs` — what a link may be (web addresses, site paths, `mailto:`),
-  for the checks, the TeX and HTML writers and the `url` filters, and what a
+  for the checks, the TeX, HTML and Markdown writers and the `url` filters
+  (and `percent_encode`), and what a
   Markdown page's links may be (`is_page_link`: relative ones too, never
   another scheme).
 - `src/process.rs` — running a program (a hook, latexmk) in its own process

@@ -177,6 +177,8 @@ fn test_query_refuses_a_period_that_is_not_one() {
         (None, year(2025), year(2024), None),
         (Some(2024), None, None, Some(2020)),
         (Some(99), None, None, None),
+        (None, None, None, Some(99)),
+        (None, None, None, Some(-5)),
     ];
     for (year, from, to, since) in refused {
         let request = QueryRequest {
@@ -678,6 +680,35 @@ fn test_render_md_returns_the_text_as_well() {
         call(&store, |ctx| render(ctx, &tex)).unwrap().get("text"),
         None
     );
+}
+
+#[test]
+fn test_render_md_text_holds_contact_details_only_with_contact() {
+    let (_dir, store) = folder();
+    let public = RenderRequest {
+        template: "long".into(),
+        format: Format::Md,
+        ..RenderRequest::default()
+    };
+    let rendered = call(&store, |ctx| render(ctx, &public)).unwrap();
+    let text = rendered["text"].as_str().unwrap();
+    assert!(
+        !text.contains("ada@example.com") && !text.contains("mailto:"),
+        "{text}"
+    );
+    let contact = RenderRequest {
+        contact: true,
+        ..public
+    };
+    let rendered = call(&store, |ctx| render(ctx, &contact)).unwrap();
+    assert!(
+        rendered["file"]
+            .as_str()
+            .unwrap()
+            .ends_with("-long-contact.md")
+    );
+    let text = rendered["text"].as_str().unwrap();
+    assert!(text.contains("(mailto:ada@example.com)"), "{text}");
 }
 
 #[test]

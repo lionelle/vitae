@@ -101,10 +101,7 @@ impl Entry for Position {
     }
     /// Its start to its end, open while current.
     fn spans(&self) -> Vec<Span> {
-        vec![Span {
-            start: self.start,
-            end: self.end,
-        }]
+        vec![Span::new(self.start, self.end)]
     }
 }
 

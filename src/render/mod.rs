@@ -108,7 +108,7 @@ impl Options {
         self.styled()
             || self.form.is_some_and(|f| f != form_of(&self.template))
             || !self.period.is_all()
-            || !self.sections.is_empty()
+            || self.sections.iter().any(|name| !name.trim().is_empty())
     }
 
     /// These options with their sections settled for `cv`: each by its own
@@ -174,8 +174,8 @@ pub fn form_of(template: &str) -> Form {
     named.unwrap_or(Form::Long)
 }
 
-/// The filled-in template: the CV in the format's template language (TeX or
-/// HTML).
+/// The filled-in template: the CV in the format's template language (TeX,
+/// HTML or Markdown).
 ///
 /// # Errors
 ///
@@ -280,8 +280,8 @@ fn refuse_unshown(inputs: &view::Inputs<'_>) -> Result<()> {
     }
     let names: Vec<&str> = unshown.iter().map(Section::name).collect();
     Err(Error::Usage(format!(
-        "the {} CV never shows {}: render another form (`--form long`), or leave {} out",
-        inputs.form.name(),
+        "the {} never shows {}: render another form (`--form long`), or leave {} out",
+        form_label(inputs.form),
         names.join(", "),
         if names.len() == 1 { "it" } else { "them" }
     )))
@@ -347,6 +347,15 @@ fn render_file(store: &Store, loaded: &Loaded, options: &Options) -> Result<Path
     let path = named(options.format.extension());
     write_atomic(&path, file, private)?;
     Ok(path)
+}
+
+/// How an error names `form`: the long CV, the short CV, the résumé.
+fn form_label(form: Form) -> &'static str {
+    match form {
+        Form::Long => "long CV",
+        Form::Short => "short CV",
+        Form::Resume => "résumé",
+    }
 }
 
 /// The file name for `options` ([`Options::stem`]), which only a render

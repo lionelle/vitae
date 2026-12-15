@@ -1,7 +1,7 @@
 //! Tests for Markdown output: every value reads as its own text in a
 //! `CommonMark` reader, styled text and links come out as Markdown.
 
-use pulldown_cmark::{Event, Options, Parser, Tag};
+use pulldown_cmark::{Event, Parser, Tag};
 
 use super::*;
 
@@ -59,18 +59,12 @@ const HOSTILE: [&str; 50] = [
     "B. Smith",
 ];
 
-/// Every extension a Markdown reader might have on, but smart punctuation,
-/// which rewrites quotes and dashes.
-fn every_extension() -> Options {
-    Options::all().difference(Options::ENABLE_SMART_PUNCTUATION)
-}
-
 /// The text of `markdown` as a reader sees it, and the elements it opens:
 /// fails on anything else (HTML, code, math, a rule, a footnote).
 fn read(markdown: &str) -> (String, Vec<String>) {
     let mut text = String::new();
     let mut opened = Vec::new();
-    for event in Parser::new_ext(markdown, every_extension()) {
+    for event in Parser::new_ext(markdown, crate::testing::every_markdown_extension()) {
         match event {
             Event::Text(part) => text.push_str(&part),
             Event::Start(tag) => opened.push(name(&tag)),
@@ -126,9 +120,14 @@ fn test_escape_reads_as_its_text_in_a_list_item_and_a_link() {
 
 /// Values and how they escape: ordinary text unchanged, and only what
 /// would be markup escaped.
-const READABLE: [(&str, &str); 28] = [
+const READABLE: [(&str, &str); 30] = [
     ("Ph.D. in Computer Science", "Ph.D. in Computer Science"),
-    ("C++ & Rust", r"C++ \& Rust"),
+    ("C++ & Rust", "C++ & Rust"),
+    (
+        "&amp; &#91; &#x5B; &T;",
+        r"&amp;amp; &amp;\#91; &amp;\#x5B; &amp;T;",
+    ),
+    ("AT&T, R&D; a & b", "AT&T, R&amp;D; a & b"),
     ("2006-2008", "2006-2008"),
     ("2006. A year", r"2006\. A year"),
     ("1. Intro", r"1\. Intro"),
@@ -258,7 +257,7 @@ fn test_environment_escapes_values_and_keeps_macro_output() {
 fn test_escape_gives_a_heading_no_attributes() {
     for value in HOSTILE {
         let markdown = format!("## {}\n", escape(value));
-        for event in Parser::new_ext(&markdown, every_extension()) {
+        for event in Parser::new_ext(&markdown, crate::testing::every_markdown_extension()) {
             if let Event::Start(Tag::Heading {
                 id, classes, attrs, ..
             }) = event

@@ -17,13 +17,16 @@ pub struct Span {
 }
 
 impl Span {
+    /// The span from `start` to `end`, still going when `end` is `None`.
+    #[must_use]
+    pub fn new(start: Date, end: Option<Date>) -> Self {
+        Self { start, end }
+    }
+
     /// The span of one date (a talk, a publication).
     #[must_use]
     pub fn on(date: Date) -> Self {
-        Self {
-            start: date,
-            end: Some(date),
-        }
+        Self::new(date, Some(date))
     }
 }
 

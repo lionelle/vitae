@@ -14,7 +14,7 @@ All notable changes to this project are documented here. The format follows
   Pandoc, Python-Markdown and kramdown (it never makes a link, bare or not,
   HTML, a heading, a list, emphasis, a table, math, a citation or an
   attribute list), links are limited to web and mail addresses, and
-  publications keep the CV's numbers. The MCP `render` tool returns the
+  publications are numbered as in the CV. The MCP `render` tool returns the
   Markdown's text with the file. `tests/pandoc.rs` (ignored; needs pandoc)
   reads a hostile render with four Pandoc readers.
 - Periods and sections: `vitae render --year 2006` (or `--from DATE --to

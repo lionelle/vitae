@@ -1,4 +1,5 @@
-//! Tests for turning a data folder into TeX or HTML, and for privacy.
+//! Tests for turning a data folder into TeX, HTML or Markdown, and for
+//! privacy.
 
 use super::*;
 use crate::date::Date;
@@ -827,10 +828,10 @@ fn test_render_refuses_a_public_file_named_like_a_contact_one() {
 fn test_to_source_refuses_sections_the_form_never_shows() {
     let (_dir, store, loaded) = crate::testing::loaded();
     for (template, section, form) in [
-        ("resume", "talks", "resume"),
-        ("short", "advising", "short"),
-        ("short", "grants", "short"),
-        ("short", "certifications", "short"),
+        ("resume", "talks", "résumé"),
+        ("short", "advising", "short CV"),
+        ("short", "grants", "short CV"),
+        ("short", "certifications", "short CV"),
     ] {
         let named = Options {
             sections: vec![section.into()],
@@ -843,7 +844,7 @@ fn test_to_source_refuses_sections_the_form_never_shows() {
             "{template} {section}: {err}"
         );
         assert!(
-            message.starts_with(&format!("the {form} CV never shows")),
+            message.starts_with(&format!("the {form} never shows")),
             "{message}"
         );
     }
@@ -876,7 +877,7 @@ fn test_to_source_md_every_template_reads_as_markdown() {
         long.contains(r"- \[3\] **Best Paper, SIGCSE 2025**."),
         "{long}"
     );
-    assert!(long.contains("Curricula \\& Complexity"), "escaped title");
+    assert!(long.contains("Curricula & Complexity"), "escaped title");
 }
 
 #[test]
@@ -922,8 +923,8 @@ fn test_to_source_md_renders_every_custom_layout() {
         let md = to_source(&store, &loaded, &md_options(template, false)).unwrap();
         for part in [
             "\n- **Languages:** Rust, C\n",
-            "\n- Mentor \\& Lead, ACM (2012)\n",
-            "\n- **Mentor \\& Lead**, ACM (2012)\n",
+            "\n- Mentor & Lead, ACM (2012)\n",
+            "\n- **Mentor & Lead**, ACM (2012)\n",
         ] {
             assert!(md.contains(part), "{template}: {part:?} missing in {md}");
         }
@@ -1016,9 +1017,8 @@ fn hostile_cv(loaded: &mut Loaded, hostile: &str) {
 /// Fails when `markdown` holds HTML, code, math, a footnote, a code block,
 /// a table, a link a CV may not have, or a heading with attributes.
 fn assert_no_markup(markdown: &str, what: &str) {
-    use pulldown_cmark::{Event, Options as Extensions, Parser, Tag};
-    let extensions = Extensions::all().difference(Extensions::ENABLE_SMART_PUNCTUATION);
-    for event in Parser::new_ext(markdown, extensions) {
+    use pulldown_cmark::{Event, Parser, Tag};
+    for event in Parser::new_ext(markdown, crate::testing::every_markdown_extension()) {
         let fine = match &event {
             Event::Start(Tag::Link { dest_url, .. }) => crate::link::is_linkable(dest_url),
             Event::Start(Tag::Heading {
@@ -1047,5 +1047,87 @@ fn test_to_source_md_no_value_makes_markup_anywhere_in_the_document() {
         let md = to_source(&store, &loaded, &md_options(template, false)).unwrap();
         assert_no_markup(&md, template);
         assert!(md.contains(r"\{\#x onclick=a\}"), "{template}: {md}");
+    }
+}
+
+#[test]
+fn test_blank_section_names_make_no_trial() {
+    let (_dir, store, loaded) = crate::testing::loaded();
+    let blank = Options {
+        sections: vec![String::new(), " ".into()],
+        ..options("long", false)
+    };
+    assert!(
+        !blank.is_trial() && blank.fires_hooks(),
+        "the usual file fires the usual hooks"
+    );
+    let written = render(&store, &loaded, &blank).unwrap();
+    assert_eq!(written, store.path("out/ada-example-long.tex"));
+}
+
+#[test]
+fn test_to_source_md_a_period_with_nothing_in_it_ends_with_one_newline() {
+    let (_dir, store, loaded) = crate::testing::loaded();
+    let empty = Options {
+        period: Period::year(1900),
+        ..md_options("long", false)
+    };
+    let md = to_source(&store, &loaded, &empty).unwrap();
+    assert!(!md.contains("\n## ") && md.contains("\n\n1900\n"), "{md}");
+    assert!(md.ends_with('\n') && !md.ends_with("\n\n"), "{md:?}");
+}
+
+/// The kinds of element `markdown` opens, in order.
+fn structure(markdown: &str) -> Vec<String> {
+    use pulldown_cmark::{Event, Parser};
+    let events = Parser::new_ext(markdown, crate::testing::every_markdown_extension());
+    let kind = |tag: String| {
+        tag.split(['(', ' ', '{'])
+            .next()
+            .unwrap_or_default()
+            .to_owned()
+    };
+    events
+        .filter_map(|event| match event {
+            Event::Start(tag) => Some(kind(format!("{tag:?}"))),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Values that would start a block if a line began with them.
+const LINE_STARTS: [&str; 19] = [
+    "# h",
+    "1. x",
+    "2) y",
+    "- x",
+    "+ x",
+    "* x",
+    "> q",
+    "===",
+    "---",
+    "    code",
+    "| a | b |",
+    "[x]: https://e.x",
+    "<div>",
+    "*x*",
+    "a\n\nb",
+    "(1) x",
+    "a) x",
+    ": d",
+    "```",
+];
+
+#[test]
+fn test_to_source_md_no_value_changes_the_document_s_structure() {
+    let shape = |value: &str| {
+        let (_dir, store, mut loaded) = crate::testing::loaded();
+        hostile_cv(&mut loaded, value);
+        let md = |template| to_source(&store, &loaded, &md_options(template, false)).unwrap();
+        ["long", "short", "resume"].map(|template| structure(&md(template)))
+    };
+    let plain = shape("plain");
+    for value in LINE_STARTS {
+        assert_eq!(shape(value), plain, "{value:?}");
     }
 }

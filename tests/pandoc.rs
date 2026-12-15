@@ -4,7 +4,7 @@
 //! default (it needs `pandoc`); run it with
 //!
 //! ```text
-//! cargo test --all-features --test pandoc -- --ignored
+//! memcap cargo test --all-features --test pandoc -- --ignored
 //! ```
 
 use std::path::Path;
@@ -137,10 +137,7 @@ fn check(kind: &str, c: Option<&Value>, found: &mut Vec<String>) {
             .and_then(|t| t.get(0))
             .and_then(Value::as_str);
         let target = target.unwrap_or_default();
-        let linkable = ["https://", "http://", "mailto:"]
-            .iter()
-            .any(|s| target.starts_with(s));
-        if !linkable {
+        if !vitae::link::is_linkable(target) {
             found.push(format!("a link to {target}"));
         }
     }

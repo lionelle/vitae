@@ -50,8 +50,8 @@ pub fn period(year: Option<i32>, from: Option<Date>, to: Option<Date>) -> Result
 }
 
 /// The entries of `section` that pass `filter`, in file order. In a period,
-/// an entry's date is the latest it reaches there (a course's last term in
-/// it).
+/// a course is dated by its last term there; other entries keep their
+/// date.
 #[must_use]
 pub fn query(cv: &Cv, section: &Section, filter: &Filter) -> Vec<EntryView> {
     let needle = filter.text.as_deref().map(str::to_lowercase);

@@ -12,9 +12,11 @@
 //! filter lets only a web or mail address through, percent-encoded so it
 //! cannot end its link early (an `&` in it still reads as an entity, which
 //! cannot change where it leads). Some readers still change the text
-//! itself: smart quotes and dashes, `:smile:` emoji. What the languages
-//! share (the environment, the formatter, the loader) is in
-//! `render/markup.rs`.
+//! itself: smart quotes and dashes, `:smile:` emoji; and kramdown and
+//! Python-Markdown, which take fewer backslash escapes, show the backslash
+//! before some characters (`@`, `^`, `~`, `|`, `$`), though never markup.
+//! What the languages share (the environment, the formatter, the loader)
+//! is in `render/markup.rs`.
 
 use std::path::PathBuf;
 
@@ -32,10 +34,11 @@ const MARKDOWN: &str = "markdown";
 
 /// The characters a value escapes wherever they are, each of which could
 /// start markup: code, emphasis, a link, HTML, a heading, a table cell,
-/// strikethrough or subscript, an entity, math, superscript, an attribute
-/// list, a citation or an email autolink; and the backslash itself.
-const SPECIAL: [char; 17] = [
-    '\\', '`', '*', '_', '[', ']', '<', '>', '#', '|', '~', '&', '$', '^', '{', '}', '@',
+/// strikethrough or subscript, math, superscript, an attribute list, a
+/// citation or an email autolink; and the backslash itself. (An `&` is
+/// escaped only where it starts an entity: see [`starts_entity`].)
+const SPECIAL: [char; 16] = [
+    '\\', '`', '*', '_', '[', ']', '<', '>', '#', '|', '~', '$', '^', '{', '}', '@',
 ];
 
 /// The characters that start a block when they come first on a line (a
@@ -67,8 +70,9 @@ pub const BUILT_IN: [(&str, &str); 5] = [
 ];
 
 /// `text` as Markdown that reads as that text: a backslash before each
-/// character that could start markup anywhere (`` \ ` * _ [ ] < > # | ~ &
-/// $ ^ { } @ ``), before what would make a bare link (the `:` in
+/// character that could start markup anywhere (`` \ ` * _ [ ] < > # | ~ $
+/// ^ { } @ ``), `&amp;` for an `&` that would start an entity, a backslash
+/// before what would make a bare link (the `:` in
 /// `https://`, the `.` in `www.`), and before what would start a block at
 /// its start: a `-`, `+`, `=` or `:`, the `.` or `)` that ends a list's
 /// number or letter (`1.`, `2)`, `a)`, `iv.`), or the `(` of one in
@@ -80,12 +84,29 @@ pub fn escape(text: &str) -> String {
     let chars = spaced(text);
     let mut out = String::with_capacity(text.len());
     for (i, &c) in chars.iter().enumerate() {
+        if c == '&' && starts_entity(&chars, i) {
+            out.push_str("&amp;");
+            continue;
+        }
         if SPECIAL.contains(&c) || makes_a_link(&chars, i) {
             out.push('\\');
         }
         out.push(c);
     }
     escape_start(out)
+}
+
+/// Whether the `&` at `i` starts what a reader takes for an entity
+/// (`&amp;`, `&#91;`, `&#x5B;`): it is then written `&amp;`, which every
+/// reader shows as `&`. Any other `&` is text as it is, and stays so.
+fn starts_entity(chars: &[char], i: usize) -> bool {
+    let rest = chars.get(i + 1..).unwrap_or_default();
+    let body = rest.strip_prefix(&['#'][..]).unwrap_or(rest);
+    let run = body
+        .iter()
+        .take_while(|c| c.is_ascii_alphanumeric())
+        .count();
+    run > 0 && body.get(run) == Some(&';')
 }
 
 /// The characters of `text`, each run of whitespace (but no-break spaces)
@@ -215,7 +236,7 @@ pub fn rich(rich: &Rich) -> String {
 /// a path on a website means nothing in a file), percent-encoded so
 /// nothing in it ends the link; `None` for anything else.
 fn target(url: &str) -> Option<String> {
-    link::is_linkable(url).then(|| crate::fetch::percent_encode(url, URL_KEEPS))
+    link::is_linkable(url).then(|| link::percent_encode(url, URL_KEEPS))
 }
 
 /// The `url` filter: a link target, Markdown already; empty for anything

@@ -98,10 +98,7 @@ impl Entry for Project {
     }
     /// Its start to its end, open while current; none without a start.
     fn spans(&self) -> Vec<Span> {
-        let span = |start| Span {
-            start,
-            end: self.end,
-        };
+        let span = |start| Span::new(start, self.end);
         self.start.map(span).into_iter().collect()
     }
 }

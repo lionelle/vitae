@@ -3,7 +3,7 @@
 //! `--ignored` after installing TeX, biber and `pdftotext` (poppler-utils):
 //!
 //! ```text
-//! cargo test --all-features --test latex -- --ignored
+//! memcap cargo test --all-features --test latex -- --ignored
 //! ```
 
 use std::fmt::Write as _;

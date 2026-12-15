@@ -2,28 +2,30 @@
    its form shows (the rules are in vitae's code, src/render/view.rs). The
    macros are in macros.md.j2. A line that ends with a block tag loses its
    newline, so content lines end with a value; a macro that ends with a
-   newline is called as `{{ entry(r) -}}`. A value inside `**…**` is
+   newline is called as `{{ entry(r) -}}`, and each block starts with
+   its blank line, so the document ends with one newline whatever it
+   holds. A value inside `**…**` is
    trimmed, since `** x**` is no bold. Markdown lists only count up, so the
-   publications keep the CV's numbers (newest highest) in brackets,
-   escaped so no reader links them. #}
+   publications are numbered as the CV numbers them (newest highest, within
+   what the render keeps), in brackets escaped so no reader links them. #}
 {% from "macros.md.j2" import courses, details, entry, joined, linked %}
 {% set person = doc.person %}
 {% set full_name = person.name ~ (", " ~ person.suffix if person.suffix else "") %}
 # {{ full_name }}
-
 {% for line in person.headline %}
-{{ line }}
 
+{{ line }}
 {% endfor %}
 {% if person.contact_lines %}
-{{ joined(person.contact_lines) }}
 
+{{ joined(person.contact_lines) }}
 {% endif %}
 {% if person.summary %}
-{{ person.summary }}
 
+{{ person.summary }}
 {% endif %}
 {% for s in doc.sections %}
+
 ## {{ s.title }}
 
 {% if s.kind == "education" %}
@@ -124,8 +126,5 @@
 {{ entry(e, strong=(s.layout == "dated")) -}}
 {% endif %}
 {% endfor %}
-{% endif %}
-{% if not loop.last %}
-
 {% endif %}
 {% endfor %}

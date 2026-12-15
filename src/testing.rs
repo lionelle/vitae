@@ -43,12 +43,18 @@ pub(crate) fn website() -> PathBuf {
     project("tests/fixtures/website")
 }
 
+/// Every extension a Markdown reader might turn on, but smart punctuation,
+/// which rewrites quotes and dashes: for reading back what vitae writes.
+pub(crate) fn every_markdown_extension() -> pulldown_cmark::Options {
+    pulldown_cmark::Options::all().difference(pulldown_cmark::Options::ENABLE_SMART_PUNCTUATION)
+}
+
 /// The span from year `start` to year `end`, still going without one.
 pub(crate) fn years(start: i32, end: Option<i32>) -> crate::date::Span {
-    crate::date::Span {
-        start: crate::date::Date::Year(start),
-        end: end.map(crate::date::Date::Year),
-    }
+    crate::date::Span::new(
+        crate::date::Date::Year(start),
+        end.map(crate::date::Date::Year),
+    )
 }
 
 /// The academic sample's data folder (Maya Okafor), read in place.

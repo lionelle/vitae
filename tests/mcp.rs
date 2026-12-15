@@ -184,7 +184,7 @@ fn test_mcp_render_returns_markdown_s_text() {
     let text = rendered["text"].as_str().unwrap();
     assert_eq!(text, std::fs::read_to_string(file).unwrap());
     assert!(
-        text.starts_with("# ") && text.contains("\n\n2026\n\n"),
+        text.starts_with("# ") && text.contains("\n\n2026\n"),
         "{text}"
     );
     server.stop();

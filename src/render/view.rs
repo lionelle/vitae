@@ -267,9 +267,9 @@ pub struct Row {
 /// (the headline still names current roles, then the period).
 #[must_use]
 pub fn document(inputs: &Inputs<'_>) -> Document {
-    let kept = crate::query::within(inputs.cv, inputs.period);
+    let kept = (!inputs.period.is_all()).then(|| crate::query::within(inputs.cv, inputs.period));
     let narrowed = Inputs {
-        cv: &kept,
+        cv: kept.as_ref().unwrap_or(inputs.cv),
         ..*inputs
     };
     let left_out = left_out(inputs);
@@ -307,9 +307,9 @@ fn left_out(inputs: &Inputs<'_>) -> Vec<Section> {
 }
 
 /// The sections the render names that this form never shows, whatever the
-/// data: the résumé keeps only employment, education and its own
-/// user-defined sections; advising and grants are the long CV's; the short
-/// CV has no certifications.
+/// data: the résumé keeps only employment, education and user-defined
+/// sections (any one named); advising and grants are the long CV's; the
+/// short CV has no certifications.
 #[must_use]
 pub fn unshown(inputs: &Inputs<'_>) -> Vec<Section> {
     let left_out = left_out(inputs);
@@ -616,20 +616,6 @@ fn recent(inputs: &Inputs<'_>, year: i32) -> bool {
 /// certifications.
 fn education(inputs: &Inputs<'_>, left_out: &[Section]) -> Block {
     let profile = &inputs.cv.profile;
-    let long = inputs.form == Form::Long;
-    // Certifications named alone print under education, without degrees.
-    let wanted = inputs.only.is_empty() || inputs.only.contains(&Section::Education);
-    let degrees = profile
-        .education
-        .iter()
-        .filter(|_| wanted)
-        .map(|d| DegreeRow {
-            degree: d.degree.clone(),
-            field: d.field.clone(),
-            school: d.school.clone(),
-            when: d.date.to_string(),
-            details: if long { degree_details(d) } else { Vec::new() },
-        });
     let hidden = left_out.contains(&Section::Certifications);
     let certifications = profile
         .certifications
@@ -643,9 +629,27 @@ fn education(inputs: &Inputs<'_>, left_out: &[Section]) -> Block {
     });
     Block::Education {
         title: "Education".to_owned(),
-        degrees: degrees.collect(),
+        degrees: degrees(inputs),
         certifications: certifications.collect(),
     }
+}
+
+/// The degrees, newest first, with thesis details in the long CV; none
+/// when the render names certifications but not education (they print
+/// under education alone).
+fn degrees(inputs: &Inputs<'_>) -> Vec<DegreeRow> {
+    let long = inputs.form == Form::Long;
+    let wanted = inputs.only.is_empty() || inputs.only.contains(&Section::Education);
+    let degrees = inputs.cv.profile.education.iter().filter(|_| wanted);
+    degrees
+        .map(|d| DegreeRow {
+            degree: d.degree.clone(),
+            field: d.field.clone(),
+            school: d.school.clone(),
+            when: d.date.to_string(),
+            details: if long { degree_details(d) } else { Vec::new() },
+        })
+        .collect()
 }
 
 /// A degree's thesis, focus and committee lines.

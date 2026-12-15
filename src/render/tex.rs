@@ -70,7 +70,7 @@ const URL_KEEPS: &[u8] = b"-._~:/?[]@!$&'()*+,;=%#";
 /// follows, so a link from a web record could read local files into the
 /// PDF.
 fn escape_url(url: &str) -> String {
-    crate::fetch::percent_encode(url, URL_KEEPS)
+    crate::link::percent_encode(url, URL_KEEPS)
         .replace('%', r"\%")
         .replace('#', r"\#")
         .replace('&', r"\&")

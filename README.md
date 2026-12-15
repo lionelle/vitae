@@ -308,7 +308,8 @@ annual review, a report, or a list to paste somewhere.
   in it. A year or a month counts in any period it reaches into, and a term
   as the month it starts (Winter January, Spring March, Summer June, Fall
   September), so an academic year (`--from 2025-07 --to 2026-06`) holds
-  each term once. Undated entries (advising's) are left out. The period
+  each term once. Undated entries (advising's, a user-defined section's
+  undated ones, a project with no start) are left out. The period
   goes under your name; the long CV leaves out the text that sums up a
   whole career (the teaching summary and topics, the talks' closing note),
   and the short CV counts its recent years back from the period's end and
@@ -334,7 +335,8 @@ vitae list --year 2006            # the same entries, section by section (--json
   education.
 - To restyle, copy a template from `templates/` into `<data>/templates/` and edit
   it: a file with a built-in name replaces it (`cv.tex.j2` restyles both long and
-  short), any other `NAME.tex.j2` becomes `vitae render NAME`.
+  short, `cv.md.j2` every Markdown form), any other `NAME.tex.j2` (or
+  `NAME.html.j2`, `NAME.md.j2`) becomes `vitae render NAME`.
 - A heading never ends a page: a section title, a group heading (a school, a
   service group) or an entry moves to the next page with its first line or
   bullet. Nor does a page start or end with a single line of a paragraph,

@@ -147,7 +147,8 @@ pub struct QueryRequest {
     /// Only what falls in this year (2006, say): a talk or a paper dated in
     /// it, a position or a role that ran during it, a course's terms in it.
     /// A date of a year or a month counts in any period it reaches into.
-    /// Undated entries are left out.
+    /// Undated entries are left out, but for one still going (a project
+    /// with no start) in a period with no end.
     #[serde(default)]
     pub year: Option<i32>,
     /// Only what falls on or after this date (`2024`, `2025-07`, `Fall
@@ -199,13 +200,16 @@ pub fn query(ctx: &Context<'_>, request: &QueryRequest) -> Result<Value> {
 ///
 /// # Errors
 ///
-/// [`Error::Usage`] when both are given.
+/// [`Error::Usage`] when both are given, or `since` is not a year.
 fn since_or_from(since: Option<i32>, from: Option<Date>) -> Result<Option<Date>> {
     match (since, from) {
         (Some(_), Some(_)) => Err(Error::Usage(
             "since is from's older name: give one of them".to_owned(),
         )),
-        (since, from) => Ok(from.or(since.map(Date::Year))),
+        (Some(year), None) => Date::parse(&year.to_string())
+            .map(Some)
+            .map_err(Error::Usage),
+        (None, from) => Ok(from),
     }
 }
 
@@ -448,7 +452,7 @@ pub struct RenderRequest {
     pub contact: bool,
     /// Only these sections (names, aliases or singulars), in the CV's
     /// order, even ones the CV leaves out (but not one the form never shows:
-    /// the résumé keeps employment, education and its own sections). The
+    /// the résumé keeps employment, education and user-defined sections). The
     /// choice goes into the file name, and the render fires no hooks.
     #[serde(default)]
     pub sections: Vec<String>,

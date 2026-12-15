@@ -6,7 +6,7 @@
 pub mod crossref;
 pub mod openalex;
 
-use std::fmt::{self, Write as _};
+use std::fmt;
 use std::time::Duration;
 
 use crate::date::Date;
@@ -130,19 +130,7 @@ pub fn encode_doi(doi: &str) -> String {
     percent_encode(doi, b"-._~/:;()")
 }
 
-/// `text` with every byte except ASCII letters, digits and `keep`
-/// percent-encoded.
-pub(crate) fn percent_encode(text: &str, keep: &[u8]) -> String {
-    let mut out = String::with_capacity(text.len());
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || keep.contains(&byte) {
-            out.push(char::from(byte));
-        } else {
-            let _ = write!(out, "%{byte:02X}");
-        }
-    }
-    out
-}
+pub(crate) use crate::link::percent_encode;
 
 /// The BibTeX for `doi`: doi.org's when it has some, else an entry built
 /// from Crossref's metadata.
