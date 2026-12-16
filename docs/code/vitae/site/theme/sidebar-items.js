@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["CUSTOM_CSS","CV","HOME","LAYOUT","NOT_FOUND","OPT_IN","PAGES","SITEMAP","SITEMAP_TEMPLATE","STYLESHEET","STYLESHEET_TEMPLATE"],"fn":["environment","page","publication_link","read_date","span"],"struct":["BuiltInPage"]};

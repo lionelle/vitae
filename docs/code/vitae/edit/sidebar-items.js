@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["COURSE","END"],"enum":["Edit"],"fn":["add","add_bibtex","add_doi","add_semester","apply","change","change_bib","doi_taken","edit_bib","end","format","holds","new_section","no_end","not_found","read_bib","refuse_repeated_dois","refuse_taken","update"],"mod":["entries","fields","papers"],"struct":["Changed","NewSection"]};

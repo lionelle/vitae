@@ -145,10 +145,11 @@ All notable changes to this project are documented here. The format follows
   --list` shows every choice. The MCP `render` tool takes the same
   (`format`, `form`, and `style` with `look`, `palette` and `colors`), and
   a new `render_options` tool lists them.
-- Code documentation: `scripts/code-docs.sh` builds rustdoc, private items
-  included, into `docs/code/` (gitignored but for its README), with a front
-  page that walks from a data folder to a rendered file; test files say
-  what they test.
+- Code documentation, committed in `docs/code/` to browse without
+  building: rustdoc's pages, private items included, with a front page
+  that walks from a data folder to a rendered file; test files say what
+  they test. `scripts/code-docs.sh` rebuilds them, and pre-commit and CI
+  fail when they are out of date.
 - A render with contact details writes a file of its own (`…-contact.pdf`)
   and fires no render hooks, so a hook cannot publish it by mistake.
 - `vitae mcp`: an MCP server over stdio (rmcp) with tools to check, list,

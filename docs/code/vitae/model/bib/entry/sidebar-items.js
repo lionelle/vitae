@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["NEW_KEY","VERBATIM"],"fn":["append","balanced","bibtex_date","braced","escape","is_key","is_name","is_value","is_verbatim","is_verbatim_value","locate","push_dash","splice"],"struct":["BibEntry","Located"]};

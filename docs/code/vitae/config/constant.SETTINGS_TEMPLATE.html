@@ -1,0 +1,112 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="The default `vitae.toml` that `vitae init` writes. Written once and never rewritten, so its comments stay."><title>SETTINGS_TEMPLATE in vitae::config - Rust</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../static.files/rustdoc-203241e4.css"><meta name="rustdoc-vars" data-root-path="../../" data-static-root-path="../../static.files/" data-current-crate="vitae" data-themes="" data-resource-suffix="" data-rustdoc-version="1.100.1 (20ddd0171 2026-11-25)" data-channel="1.100.1" data-search-js="search-b167f383.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-170eb4bf.js" ><script src="../../static.files/storage-41dd4d93.js"></script><script defer src="sidebar-items.js"></script><script defer src="../../static.files/main-1814ead3.js"></script><noscript><link rel="stylesheet" href="../../static.files/noscript-9f56287d.css"></noscript><link rel="alternate icon" type="image/png" href="../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../static.files/favicon-044be391.svg"></head><body class="rustdoc constant"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><rustdoc-topbar><h2><a href="#">SETTINGS_TEMPLATE</a></h2></rustdoc-topbar><nav class="sidebar"><div class="sidebar-crate"><h2><a href="../../vitae/index.html">vitae</a><span class="version">0.1.0</span></h2></div><div class="sidebar-elems"><div id="rustdoc-modnav"><h2><a href="index.html">In vitae::<wbr>config</a></h2></div></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><div class="width-limiter"><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><div class="rustdoc-breadcrumbs"><a href="../index.html">vitae</a>::<wbr><a href="index.html">config</a></div><h1>Constant <span class="constant">SETTINGS_<wbr>TEMPLATE</span>&nbsp;<button id="copy-path" title="Copy item path to clipboard">Copy item path</button></h1><rustdoc-toolbar></rustdoc-toolbar><span class="sub-heading"><a class="src" href="../../src/vitae/config.rs.html#23-132">Source</a> </span></div><pre class="rust item-decl"><code>pub const SETTINGS_TEMPLATE: &amp;<a class="primitive" href="https://doc.rust-lang.org/1.100.1/std/primitive.str.html">str</a> = r#&quot;#:schema ./.schema/vitae.json
+# Settings for vitae. Every key is optional.
+
+[cv]
+# Names to bold in author and speaker lists, such as your own. None by
+# default.
+# self_names = [&quot;Ada Example&quot;, &quot;A. Example&quot;]
+
+# The short CV keeps work from this many recent years.
+# recent_years = 5
+
+# Section order in the long and short CVs (the résumé keeps its own).
+# Sections not listed follow the listed ones in their default order; a
+# user-defined section not listed goes after its `after:`, else at the end.
+# order = [&quot;education&quot;, &quot;employment&quot;, &quot;teaching&quot;, &quot;publications&quot;,
+#          &quot;presentations&quot;, &quot;advising&quot;, &quot;grants&quot;, &quot;service&quot;]
+
+# Sections to leave out of every render (the long and short CVs and the
+# résumé) that does not name them with --section, by name or alias. Their
+# entries stay in the data and in the
+# export, so deleting the line brings a section back. Certifications print
+# under education, so hiding education hides them too.
+# hide = [&quot;grants&quot;]
+
+# Sections the CVs leave out unless listed here, kept for a website:
+# projects (projects.yml) and news (stories about your work in news.yml).
+# The long CV shows them all; the short CV the current projects and the
+# dated stories from the last `recent_years`. A shown section goes where
+# `order` puts it, else after service, and `hide` still wins.
+# show = [&quot;projects&quot;, &quot;news&quot;]
+
+# A line the long CV prints after the talks, and the website (and the
+# export) after its list of them; not in a period&#39;s render.
+# talks_note = &quot;I also present to faculty committees a few times a year.&quot;
+
+[style]
+# How the CVs look: &quot;plain&quot; (black and white, the default) or &quot;fancy&quot; (a
+# band across the top of the first page, the name and headline on one
+# colour and the contact details on another, and a mark of colour on each
+# section title).
+# look = &quot;fancy&quot;
+
+# The colours to start from: ink (near-black and slate, the default),
+# harbor (navy and steel blue), forest (deep green and sage), plum
+# (aubergine and mauve), ember (charcoal and amber) or crimson (deep red
+# and grey).
+# palette = &quot;harbor&quot;
+
+# Any colour of your own, as six hex digits, over the palette&#39;s. The plain
+# look uses accent and muted only. (These are harbor&#39;s colours.)
+# [style.colors]
+# name = &quot;1B2A41&quot;          # behind the name and headline
+# name_text = &quot;FFFFFF&quot;     # the name and headline
+# contact = &quot;2E5E82&quot;       # behind the contact details
+# contact_text = &quot;FFFFFF&quot;  # the contact details
+# accent = &quot;1B2A41&quot;        # section titles, links and award labels
+# highlight = &quot;2E5E82&quot;     # the mark and rule on section titles
+# muted = &quot;5A6270&quot;         # dates, numbers and the footer
+
+[site]
+# The website `vitae site build` makes in out/site/: pages for your
+# sections (and your CV with its PDFs when `show` names &quot;cv&quot;), and the
+# pages you write in site/pages/ (Markdown or HTML). site/static/ is
+# copied as it is (images, a CNAME), and site/templates/ replaces any file
+# of the theme. Nothing marked
+# `site: false` reaches it, nor private.yml. `vitae site serve` previews
+# it at http://127.0.0.1:8080/ while you edit.
+# title = &quot;Ada Example&quot;               # the profile&#39;s name by default
+# url = &quot;https://ada.example.org&quot;     # for canonical links
+# description = &quot;Ada Example teaches computing at Example University.&quot;
+# photo = &quot;/images/me.jpg&quot;            # from site/static/images/
+# out = &quot;out/site&quot;                    # where it is built, in this folder
+# show = [&quot;cv&quot;]                       # the CV page, with its PDFs (off by default)
+# service_notes = true                # service roles&#39; notes on the site and export
+# pdfs = [&quot;long&quot;, &quot;resume&quot;]           # the CVs on the CV page (long by default)
+# hide = [&quot;service&quot;]                  # built-in pages to leave out
+# credit = false                      # drop &quot;Built with vitae&quot; from the footer
+# [[site.nav]]                        # the menu (by default, the pages there are,
+#                                     # less those nav_hide = [&quot;projects&quot;] names)
+# label = &quot;About&quot;
+# url = &quot;/&quot;
+# [[site.social]]                     # footer links
+# name = &quot;GitHub&quot;
+# url = &quot;https://github.com/ada&quot;
+# icon = &quot;github&quot;                     # or linkedin, scholar, email, university,
+#                                     # or an image (/images/orcid.svg)
+
+[openalex]
+# Sent with OpenAlex requests (`vitae pubs import`). Without an API key,
+# requests share a small free daily budget; a free key from
+# https://openalex.org/settings/api has its own. Keep this file private if
+# you set one.
+# email = &quot;you@example.com&quot;
+# api_key = &quot;...&quot;
+
+# Commands to run after a change, a render, an export or a site build, in
+# this folder. Each gets VITAE_EVENT, VITAE_SECTION, VITAE_ID
+# (comma-separated), VITAE_DIR and VITAE_FILE (what a render or export
+# wrote, or the folder a site build wrote). Their output goes to stderr; a
+# failing hook is reported and the change stays. Hooks do not fire inside
+# a hook. `vitae hooks run --event change` tries them.
+# `timeout` is 1 to 86400 seconds. An export fires its hooks only when
+# `--to` changed the file; printing the export is a preview. A render fires
+# none with --contact, or with its own --form, --look, --palette, --color,
+# period (--year, --from, --to) or --section (a trial).
+# [[hooks]]
+# on = [&quot;change&quot;]          # also &quot;render&quot;, &quot;export&quot;, &quot;site&quot;
+# run = &quot;vitae export --to ~/site/data/vitae.json&quot;
+# timeout = 120            # seconds
+&quot;#;</code></pre><details class="toggle top-doc" open><summary class="hideme"><span>Expand description</span></summary><div class="docblock"><p>The default <code>vitae.toml</code> that <code>vitae init</code> writes. Written once and never
+rewritten, so its comments stay.</p>
+</div></details></section></div></main></body></html>

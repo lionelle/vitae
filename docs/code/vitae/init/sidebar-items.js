@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["CV_TABLE","GITIGNORE","PLACEHOLDER_NAME"],"fn":["ensure_empty","init","settings","starter"]};

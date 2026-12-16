@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["GENERATOR","SCHEMA_VERSION"],"fn":["export","is_export","public","publications","sections","service","snapshot","talks","to_json","write_to"],"struct":["Cited","Export","Named","Talks"]};

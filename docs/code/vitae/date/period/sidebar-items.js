@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["same_days"],"struct":["Period","Span"]};

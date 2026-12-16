@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["OWNER_ONLY"],"fn":["file_name","fill","is_hidden","is_inside","json_text","others_can_read","owner_only","read_dir_optional","read_optional","stays_inside","temp_file","walk","walk_into","write_atomic"]};

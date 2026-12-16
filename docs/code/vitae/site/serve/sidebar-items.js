@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["BUILD_PATH","HOST","HOSTS","NOTHING_HERE","POLL","PORT","PREVIEW","RELOAD","TYPES"],"fn":["allowed_host","answer","content_type","decode","not_found","plain","reply","resolve","response","served","snapshot","text"],"macro":[["build_path",1]],"struct":["Preview","Reply","State"],"type":["Outcome","Snapshot"]};

@@ -541,11 +541,11 @@ guide: setting up, the checks every commit passes, the rules the code keeps,
 the promises tests guard, and how to make the usual changes (a field, a
 section, a setting, a command or MCP tool, a template).
 
-`scripts/code-docs.sh` builds the code documentation (every module, type
-and function, private ones too) into `docs/code/`; open
-`docs/code/vitae/index.html`. Its front page walks from a data folder to a
-rendered file. The pages are generated, so git keeps only the folder's
-README. `CLAUDE.md` holds the same working agreement for coding
+The code documentation (every module, type and function, private ones
+too) is in `docs/code/`: open `docs/code/vitae/index.html` in a browser.
+Its front page walks from a data folder to a rendered file.
+`scripts/code-docs.sh` rebuilds it, and pre-commit and CI fail when the
+committed pages are out of date. `CLAUDE.md` holds the same working agreement for coding
 assistants, with a map of the modules. [docs/](docs/README.md) lists every
 guide.
 

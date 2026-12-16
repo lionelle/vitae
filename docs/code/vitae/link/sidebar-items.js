@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["MAILTO"],"fn":["after_scheme","is_clean","is_linkable","is_page_link","is_site_path","is_unsafe_in_url","is_web_address","is_web_link","percent_encode"]};

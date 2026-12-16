@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["Outcome"],"fn":["bibtex","candidates","existing","import","label","new_works","only_these","pick","preview","reads_as_publication","run","select","talk_of"],"struct":["Candidate","Options"]};

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["FALLBACK","ID_WORDS","STOPWORDS"],"fn":["base","is_slug","is_stopword","unique","words"]};

@@ -1,0 +1,9 @@
+(function() {
+    const implementors = Object.fromEntries([["vitae",[["impl <a class=\"trait\" href=\"https://doc.rust-lang.org/1.100.1/core/fmt/trait.Display.html\" title=\"trait core::fmt::Display\">Display</a> for <a class=\"enum\" href=\"vitae/date/enum.Date.html\" title=\"enum vitae::date::Date\">Date</a>",0],["impl <a class=\"trait\" href=\"https://doc.rust-lang.org/1.100.1/core/fmt/trait.Display.html\" title=\"trait core::fmt::Display\">Display</a> for <a class=\"enum\" href=\"vitae/error/enum.Error.html\" title=\"enum vitae::error::Error\">Error</a>",0],["impl <a class=\"trait\" href=\"https://doc.rust-lang.org/1.100.1/core/fmt/trait.Display.html\" title=\"trait core::fmt::Display\">Display</a> for <a class=\"struct\" href=\"vitae/problem/struct.Problem.html\" title=\"struct vitae::problem::Problem\">Problem</a>",0],["impl <a class=\"trait\" href=\"https://doc.rust-lang.org/1.100.1/core/fmt/trait.Display.html\" title=\"trait core::fmt::Display\">Display</a> for <a class=\"struct\" href=\"vitae/error/struct.Problems.html\" title=\"struct vitae::error::Problems\">Problems</a>&lt;'_&gt;",0],["impl <a class=\"trait\" href=\"https://doc.rust-lang.org/1.100.1/core/fmt/trait.Display.html\" title=\"trait core::fmt::Display\">Display</a> for <a class=\"struct\" href=\"vitae/hooks/struct.Ran.html\" title=\"struct vitae::hooks::Ran\">Ran</a>",0],["impl <a class=\"trait\" href=\"https://doc.rust-lang.org/1.100.1/core/fmt/trait.Display.html\" title=\"trait core::fmt::Display\">Display</a> for <a class=\"enum\" href=\"vitae/model/section/enum.Section.html\" title=\"enum vitae::model::section::Section\">Section</a>",0]]]]);
+    if (window.register_implementors) {
+        window.register_implementors(implementors);
+    } else {
+        window.pending_implementors = implementors;
+    }
+})()
+//{"start":59,"fragment_lengths":[1582]}

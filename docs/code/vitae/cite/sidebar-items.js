@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["Length"],"fn":["authors","chapter_venue","citation","head","journal_venue","link","proceedings_venue","push_tail","separator","stop","talk","trimmed","venue_details"]};

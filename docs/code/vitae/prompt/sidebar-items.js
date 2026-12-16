@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["Kind"],"fn":["answer","ask_entry","ask_paper_extras","bib_questions","help","interview","kind","lines","not_asked","pick_course","pick_group","questions"],"struct":["Question","Terminal"],"trait":["Ask"]};

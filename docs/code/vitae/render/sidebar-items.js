@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["CONTACT_SUFFIX","OUT_DIR","TEMPLATE_DIR"],"fn":["check_template_name","document","form_label","form_of","keep_source","private","public_stem","refuse_unshown","render","render_file","template_error","to_source","unknown_template"],"mod":["catalog","format","html","markup","md","pdf","tex","view"],"struct":["Options"]};

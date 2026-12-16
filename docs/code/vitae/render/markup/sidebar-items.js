@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["TEMPLATES"],"fn":["environment","find","load","print","rich","syntax"],"struct":["Markup"],"type":["BuiltIn","Delimiters","Span"]};

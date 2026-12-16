@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["Body"],"fn":["addresses","nav","own_page","plan","theme_page","unlist"],"struct":["NavItem","Planned"]};

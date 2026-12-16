@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["assign_ids","check_links","check_range","check_span","is_false","is_true","newest_first","span_date","yes"],"macro":[["entry_id",1]],"mod":["advising","bib","custom","employment","grants","news","private","profile","projects","section","service","teaching"],"struct":["Cv","EntryView","Link"],"trait":["Entry"]};

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["WORKS"],"fn":["work"],"struct":["Envelope","Message","Parts","Person"]};

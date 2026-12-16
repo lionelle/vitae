@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["DIR","INDEX","INDEX_FILE"],"enum":["Kind"],"fn":["file_for","is_part","kind_of","permalink","read","source_path","split","url_of"],"struct":["FrontMatter","Page"]};

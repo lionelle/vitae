@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["DIR"],"enum":["Form","Layout"],"fn":["check_name","file","is_long_only","long_only","require"],"struct":["CustomEntry","CustomSection"]};

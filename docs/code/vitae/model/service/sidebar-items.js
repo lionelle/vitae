@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["FILE"],"fn":["check","roles","roles_mut"],"struct":["Role","ServiceGroup"]};

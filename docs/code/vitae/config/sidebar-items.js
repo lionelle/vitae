@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["DIR_VAR","MAX_TIMEOUT","SETTINGS_FILE","SETTINGS_TEMPLATE"],"enum":["HookEvent"],"fn":["data_dir","default_recent_years","default_timeout","expand_home","read_user_config","resolve","settings_block"],"struct":["CvSettings","Hook","OpenAlexSettings","Settings","UserConfig"]};

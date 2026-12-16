@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["PUBLICATIONS_YAML"],"fn":["from_website","read_legacy","to_bib","verify"],"mod":["talks"],"struct":["Imported","LegacyPublication"]};

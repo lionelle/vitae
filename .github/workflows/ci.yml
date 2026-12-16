@@ -75,9 +75,11 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
       # Private items too: rustdoc only lints the items it documents, and
-      # `missing_docs_in_private_items` makes sure those docs exist.
-      - name: Build docs
-        run: cargo doc --locked --no-deps --all-features --document-private-items
+      # `missing_docs_in_private_items` makes sure those docs exist. The
+      # pages are committed in docs/code/; --check fails when they are not
+      # the ones this commit's code builds.
+      - name: Build docs, check docs/code/ is current
+        run: scripts/code-docs.sh --check
 
   audit:
     name: cargo audit

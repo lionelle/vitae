@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["BUILT_IN","SEMESTER"],"enum":["Section"],"fn":["built_in","is_semester","views"]};

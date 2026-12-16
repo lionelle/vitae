@@ -9,6 +9,8 @@
 # toml too, so a change to the lint policy alone still runs the gate.
 minimum_pre_commit_version: "3.0.0"
 fail_fast: false
+# docs/code/ is rustdoc's output, committed as built: no hook may touch it.
+exclude: ^docs/code/
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -46,10 +48,12 @@ repos:
         types_or: [rust, toml]
         pass_filenames: false
 
-      # Private items too: rustdoc only lints the items it documents.
-      - id: cargo-doc
-        name: cargo doc (-D warnings)
-        entry: env "RUSTDOCFLAGS=-D warnings" cargo doc --no-deps --all-features --document-private-items
+      # rustdoc with -D warnings, private items too (rustdoc only lints the
+      # items it documents), copied into docs/code/; fails when the
+      # committed pages are out of date, having rebuilt them to add.
+      - id: code-docs
+        name: code docs (docs/code/ current, -D warnings)
+        entry: scripts/code-docs.sh --check
         language: system
         types_or: [rust, toml]
         pass_filenames: false

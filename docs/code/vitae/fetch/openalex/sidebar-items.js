@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["MAX_PAGES","PER_PAGE","SELECT","WORKS"],"fn":["author_id","merge_versions","page_url","rank","read_page","title_key","work_id","works"],"struct":["Author","Authorship","Biblio","Location","Meta","OpenAlexWork","Page","Query","Source"]};

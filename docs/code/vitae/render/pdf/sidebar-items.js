@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["LIMIT","LOG_LINES"],"fn":["build","is_error_line","latex_errors","latexmk","not_installed"]};

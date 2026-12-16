@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["HIDDEN_ALLOWED","MANIFEST"],"fn":["add_static","allowed_hidden","check_private","comparable","is_plain_part","manifest","refuse_foreign","refuse_unmanaged","remove","remove_empty_parents","sync","target","write_manifest"],"struct":["Written"],"type":["Files"]};

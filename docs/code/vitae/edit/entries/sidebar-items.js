@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["GROUP"],"enum":["Target"],"fn":["add","add_offering","add_schema","dispatch","field_names","group","insert_at","move_role","needs_group","order_key","schema","update","with_field"],"struct":["Add","Schema","Update"],"trait":["Item","Visit"]};

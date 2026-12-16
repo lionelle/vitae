@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["EVENT_VAR","FILE_VAR","ID_VAR","NESTED","SECTION_VAR"],"enum":["Status"],"fn":["absolute","environment","fire","inside_a_hook","run","run_all","shell"],"struct":["Event","Ran"]};

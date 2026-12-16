@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["BIBTEX","JSON","TIMEOUT"],"fn":["clean_title","doi_bibtex","encode_doi","failed","get_ok","host","without_query"],"mod":["crossref","openalex"],"struct":["Response","Web","Work"],"trait":["Http"]};

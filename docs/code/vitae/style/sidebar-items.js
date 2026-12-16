@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["CRIMSON","EMBER","FOREST","HARBOR","INK","PLUM"],"enum":["Look","Palette"],"struct":["Color","ColorChoices","Colors","Style","StyleOverride","StyleSettings"]};

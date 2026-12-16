@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["ICONS"],"fn":["names","svg"],"struct":["Icon"]};

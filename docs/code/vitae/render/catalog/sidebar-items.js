@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["Origin"],"fn":["catalog","piece","template","template_name","templates"],"struct":["Catalog","FormatChoice","PaletteChoice","Template"]};

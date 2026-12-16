@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["AFTER_AT","BUILT_IN","LEADING","MARKDOWN","NO_BREAK","ROMAN","SPECIAL","URL_KEEPS"],"fn":["environment","escape","escape_start","list_marker_end","makes_a_link","push_escaped","rich","spaced","span","starts_entity","target","url_filter"]};

@@ -67,7 +67,8 @@
 //! # These pages
 //!
 //! `scripts/code-docs.sh` builds them, private items included, into
-//! `docs/code/`.
+//! `docs/code/`, where they are committed (`--check` fails when they are
+//! out of date).
 
 pub mod check;
 pub mod cite;

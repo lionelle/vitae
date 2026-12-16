@@ -20,7 +20,7 @@ file — and:
 
 The user docs are the README (the reference), `docs/getting-started.md`
 and `docs/website.md` (`docs/README.md` lists them, with `docs/code/`, the
-generated code docs). They put the website ahead of hooks and the JSON
+generated code docs, committed). They put the website ahead of hooks and the JSON
 export, which they treat as advanced; keep that order. `CONTRIBUTING.md`
 is the same agreement for people: setup, the gate, the promises tests
 guard, why it is built this way, and recipes for the usual changes (a
@@ -38,8 +38,10 @@ in this repo**; test fixtures use made-up people.
 2. **The gate is green or the step isn't done.** `cargo fmt --all -- --check`,
    `cargo clippy --all-targets --all-features -- -D warnings` (CI also runs
    it with `--no-default-features`), `memcap cargo test --all-features`, and
-   `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --document-private-items`
-   must all pass.
+   `scripts/code-docs.sh --check` (`RUSTDOCFLAGS="-D warnings" cargo doc
+   --no-deps --all-features --document-private-items`, copied into the
+   committed `docs/code/`, which must then match what is staged) must all
+   pass. A code change is committed with its rebuilt `docs/code/`.
 3. **Small, reviewable commits.** One logical change per commit. Never commit
    with a failing gate or a skipped hook (`--no-verify` is off-limits).
 4. **Tests land with the code.** Unit tests sit next to the code, named
@@ -224,7 +226,7 @@ memcap cargo test --all-features --test live -- --ignored    # the real doi.org/
 cargo lint                                       # clippy, -D warnings
 cargo fmt-check
 RUSTDOCFLAGS="-D warnings" cargo doc-private     # rustdoc, private items included
-scripts/code-docs.sh                             # the same, copied into docs/code/ (gitignored but its README)
+scripts/code-docs.sh                             # the same, from scratch, into docs/code/ (committed; --check: fail if it changed)
 cargo audit                                      # RustSec advisories against Cargo.lock (CI runs it too)
 pre-commit run --all-files
 ```

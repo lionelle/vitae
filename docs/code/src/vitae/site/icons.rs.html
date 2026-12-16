@@ -1,0 +1,86 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `src/site/icons.rs`."><title>icons.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../../static.files/rustdoc-203241e4.css"><meta name="rustdoc-vars" data-root-path="../../../" data-static-root-path="../../../static.files/" data-current-crate="vitae" data-themes="" data-resource-suffix="" data-rustdoc-version="1.100.1 (20ddd0171 2026-11-25)" data-channel="1.100.1" data-search-js="search-b167f383.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-170eb4bf.js" ><script src="../../../static.files/storage-41dd4d93.js"></script><script defer src="../../../static.files/src-script-813739b1.js"></script><script defer src="../../../src-files.js"></script><script defer src="../../../static.files/main-1814ead3.js"></script><noscript><link rel="stylesheet" href="../../../static.files/noscript-9f56287d.css"></noscript><link rel="alternate icon" type="image/png" href="../../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">vitae/site/</div>icons.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-2"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="doccomment">//! The icons the built-in theme draws for footer links (`[[site.social]]`
+<a href=#2 id=2 data-nosnippet>2</a>//! `icon`): small SVGs, inline, so a site needs no icon font and no other
+<a href=#3 id=3 data-nosnippet>3</a>//! host. The GitHub and `LinkedIn` marks come from Jekyll's minima theme
+<a href=#4 id=4 data-nosnippet>4</a>//! (MIT), Google Scholar's from Academicons (SIL Open Font License 1.1);
+<a href=#5 id=5 data-nosnippet>5</a>//! `email` and `university` are drawn for vitae. A link may name an image
+<a href=#6 id=6 data-nosnippet>6</a>//! of its own instead ([`super::settings::Social::icon`]).
+<a href=#7 id=7 data-nosnippet>7</a>
+<a href=#8 id=8 data-nosnippet>8</a>/// An icon: its name, as `icon` takes it, and its SVG view box and path.
+<a href=#9 id=9 data-nosnippet>9</a></span><span class="kw">struct </span>Icon {
+<a href=#10 id=10 data-nosnippet>10</a>    <span class="doccomment">/// Its name (`github`).
+<a href=#11 id=11 data-nosnippet>11</a>    </span>name: <span class="kw-2">&amp;</span><span class="lifetime">'static </span>str,
+<a href=#12 id=12 data-nosnippet>12</a>    <span class="doccomment">/// The SVG view box its path is drawn in.
+<a href=#13 id=13 data-nosnippet>13</a>    </span>view_box: <span class="kw-2">&amp;</span><span class="lifetime">'static </span>str,
+<a href=#14 id=14 data-nosnippet>14</a>    <span class="doccomment">/// The SVG path, filled with the text colour.
+<a href=#15 id=15 data-nosnippet>15</a>    </span>path: <span class="kw-2">&amp;</span><span class="lifetime">'static </span>str,
+<a href=#16 id=16 data-nosnippet>16</a>}
+<a href=#17 id=17 data-nosnippet>17</a>
+<a href=#18 id=18 data-nosnippet>18</a><span class="doccomment">/// Every icon the theme draws.
+<a href=#19 id=19 data-nosnippet>19</a></span><span class="kw">const </span>ICONS: [Icon; <span class="number">5</span>] = [
+<a href=#20 id=20 data-nosnippet>20</a>    Icon {
+<a href=#21 id=21 data-nosnippet>21</a>        name: <span class="string">"github"</span>,
+<a href=#22 id=22 data-nosnippet>22</a>        view_box: <span class="string">"0 0 16 16"</span>,
+<a href=#23 id=23 data-nosnippet>23</a>        path: <span class="string">"M8 0C3.58 0 0 3.582 0 8c0 3.535 2.292 6.533 5.47 7.59.4.075.547-.172.547-.385 0-.19-.007-.693-.01-1.36-2.226.483-2.695-1.073-2.695-1.073-.364-.924-.89-1.17-.89-1.17-.725-.496.056-.486.056-.486.803.056 1.225.824 1.225.824.714 1.223 1.873.87 2.33.665.072-.517.278-.87.507-1.07-1.777-.2-3.644-.888-3.644-3.953 0-.873.31-1.587.823-2.147-.09-.202-.36-1.015.07-2.117 0 0 .67-.215 2.2.82.64-.178 1.32-.266 2-.27.68.004 1.36.092 2 .27 1.52-1.035 2.19-.82 2.19-.82.43 1.102.16 1.915.08 2.117.51.56.82 1.274.82 2.147 0 3.073-1.87 3.75-3.65 3.947.28.24.54.73.54 1.48 0 1.07-.01 1.93-.01 2.19 0 .21.14.46.55.38C13.71 14.53 16 11.53 16 8c0-4.418-3.582-8-8-8"</span>,
+<a href=#24 id=24 data-nosnippet>24</a>    },
+<a href=#25 id=25 data-nosnippet>25</a>    Icon {
+<a href=#26 id=26 data-nosnippet>26</a>        name: <span class="string">"linkedin"</span>,
+<a href=#27 id=27 data-nosnippet>27</a>        view_box: <span class="string">"0 0 16 16"</span>,
+<a href=#28 id=28 data-nosnippet>28</a>        path: <span class="string">"M13.632 13.635h-2.37V9.922c0-.886-.018-2.025-1.234-2.025-1.235 0-1.424.964-1.424 1.96v3.778h-2.37V6H8.51v1.04h.03c.318-.6 1.092-1.233 2.247-1.233 2.4 0 2.845 1.58 2.845 3.637v4.188zM3.558 4.955c-.762 0-1.376-.617-1.376-1.377 0-.758.614-1.375 1.376-1.375.76 0 1.376.617 1.376 1.375 0 .76-.617 1.377-1.376 1.377zm1.188 8.68H2.37V6h2.376v7.635zM14.816 0H1.18C.528 0 0 .516 0 1.153v13.694C0 15.484.528 16 1.18 16h13.635c.652 0 1.185-.516 1.185-1.153V1.153C16 .516 15.467 0 14.815 0z"</span>,
+<a href=#29 id=29 data-nosnippet>29</a>    },
+<a href=#30 id=30 data-nosnippet>30</a>    Icon {
+<a href=#31 id=31 data-nosnippet>31</a>        name: <span class="string">"scholar"</span>,
+<a href=#32 id=32 data-nosnippet>32</a>        view_box: <span class="string">"0 0 384 512"</span>,
+<a href=#33 id=33 data-nosnippet>33</a>        path: <span class="string">"M 343.75868,106.66243 V 79.430205 L 363.52365,63.999997 H 149.63354 L 20.476345,176.2736 h 85.656075 c -0.15534,2.12494 -0.21914,4.04644 -0.21914,6.22563 0,20.84472 7.2192,38.08662 21.67203,51.86089 14.45284,13.79702 32.25124,20.64784 53.32651,20.64784 4.92319,0 9.75059,-0.36794 14.43842,-1.02419 -2.90722,6.50082 -4.37457,12.52302 -4.37457,18.14228 0,9.87526 4.49924,20.4304 13.46715,31.6418 -39.23377,2.6705 -68.06112,9.73264 -86.43702,21.16322 -10.53108,6.49907 -19.000207,14.70396 -25.390349,24.5311 -6.390569,9.89933 -9.577754,20.51525 -9.577754,31.9616 0,9.64822 2.062375,18.33611 6.21907,26.06233 4.156694,7.7263 9.577757,14.07047 16.312223,18.98408 6.71825,4.96781 14.46899,9.10088 23.219,12.46874 8.73429,3.34378 17.40643,5.71858 26.06106,7.06258 8.62707,1.34222 17.20471,1.9985 25.70579,1.9985 13.46887,0 26.95353,-1.73428 40.54711,-5.18707 13.56165,-3.48461 26.28022,-8.64143 38.17105,-15.4927 11.85935,-6.80488 21.51545,-16.0865 28.9219,-27.7183 7.39024,-11.67998 11.09457,-24.80499 11.09457,-39.33613 0,-11.01584 -2.24964,-21.03852 -6.7502,-30.14073 -4.46864,-9.07202 -9.93785,-16.54102 -16.45271,-22.34403 -6.5008,-5.81263 -12.99987,-11.15539 -19.51512,-15.9679 -6.50083,-4.84488 -12.00021,-9.75058 -16.46884,-14.8129 -4.4848,-5.04657 -6.73444,-10.05419 -6.73444,-14.98395 0,-4.92145 1.73422,-9.67183 5.21588,-14.26559 3.45451,-4.6095 7.67376,-9.04795 12.60967,-13.30571 4.93756,-4.24944 9.87523,-8.96788 14.79665,-14.13302 4.92147,-5.14719 9.14072,-11.82739 12.60971,-20.00822 3.48467,-8.17907 5.20318,-17.44489 5.20318,-27.75679 0,-13.4527 -2.54714,-24.46065 -7.54735,-33.31348 -0.59369,-1.02243 -1.21757,-1.80338 -1.87511,-3.02225 l 56.90745,-46.672136 v 17.118526 c -7.39373,0.92969 -6.62422,5.34582 -6.62422,10.6352 v 128.66719 c 0,5.95832 4.8751,10.83382 10.83386,10.83382 h 3.98869 c 5.95835,0 10.83386,-4.87506 10.83386,-10.83382 V 117.29282 c 0,-5.27669 0.77741,-9.68801 -6.56167,-10.63039 z M 236.39865,329.14114 c 1.14099,0.7503 3.7039,2.78075 7.7184,6.03838 4.0495,3.24319 6.797,5.69582 8.26567,7.41432 1.43851,1.66381 3.5792,4.16501 6.37617,7.54734 2.81268,3.3744 4.7184,6.30394 5.71853,8.73425 1.00016,2.4767 2.01603,5.46089 3.04636,8.94556 0.98567,3.44488 1.48486,6.97595 1.48486,10.56169 0,17.04813 -6.56338,29.68007 -19.65604,37.85915 -13.125,8.18083 -28.76651,12.27368 -46.93767,12.27368 -9.18709,0 -18.2031,-1.09289 -27.06247,-3.1951 -8.84322,-2.11665 -17.31192,-5.3362 -25.39035,-9.60185 -8.07846,-4.25771 -14.57754,-10.20337 -19.50072,-17.79659 -4.93764,-7.64012 -7.40645,-16.41464 -7.40645,-26.24962 0,-10.32022 2.79692,-19.28987 8.42233,-26.90588 5.59343,-7.62564 12.93774,-13.3919 22.03208,-17.3154 9.0624,-3.94582 18.24946,-6.74232 27.56166,-8.39827 9.31221,-1.7023 18.79679,-2.555 28.43842,-2.555 4.46862,0 7.93582,0.25115 10.40465,0.69607 0.45456,0.21918 3.03188,2.07025 7.73456,5.56326 4.70401,3.46237 7.62565,5.59519 8.75047,6.38401 z m -3.35823,-100.5779 c -7.40648,8.85938 -17.73454,13.2882 -30.95363,13.2882 -11.85933,0 -22.29766,-4.76482 -31.26554,-14.31195 -8.99984,-9.52309 -15.42235,-20.32803 -19.34408,-32.43061 -3.93752,-12.10871 -5.90585,-23.98423 -5.90585,-35.648 0,-13.6942 3.59542,-25.35184 10.7809,-34.97598 7.18727,-9.64952 17.49915,-14.48477 30.93786,-14.48477 11.87507,0 22.37423,5.03825 31.43704,15.15677 9.09434,10.08482 15.60961,21.41303 19.5169,33.96799 3.92176,12.5392 5.87345,24.52979 5.87345,35.98399 0,13.44658 -3.70256,24.60984 -11.07663,33.45436 z"</span>,
+<a href=#34 id=34 data-nosnippet>34</a>    },
+<a href=#35 id=35 data-nosnippet>35</a>    Icon {
+<a href=#36 id=36 data-nosnippet>36</a>        name: <span class="string">"email"</span>,
+<a href=#37 id=37 data-nosnippet>37</a>        view_box: <span class="string">"0 0 16 16"</span>,
+<a href=#38 id=38 data-nosnippet>38</a>        path: <span class="string">"M0 3h16v10H0V3zm1.2 1.2v.4L8 9l6.8-4.4v-.4H1.2zm13.6 1.8L8 10.4 1.2 6v5.8h13.6V6z"</span>,
+<a href=#39 id=39 data-nosnippet>39</a>    },
+<a href=#40 id=40 data-nosnippet>40</a>    Icon {
+<a href=#41 id=41 data-nosnippet>41</a>        name: <span class="string">"university"</span>,
+<a href=#42 id=42 data-nosnippet>42</a>        view_box: <span class="string">"0 0 16 16"</span>,
+<a href=#43 id=43 data-nosnippet>43</a>        path: <span class="string">"M8 0 0 4v2h16V4L8 0zM1 7v6h2V7H1zm4 0v6h2V7H5zm4 0v6h2V7H9zm4 0v6h2V7h-2zM0 14v2h16v-2H0z"</span>,
+<a href=#44 id=44 data-nosnippet>44</a>    },
+<a href=#45 id=45 data-nosnippet>45</a>];
+<a href=#46 id=46 data-nosnippet>46</a>
+<a href=#47 id=47 data-nosnippet>47</a><span class="doccomment">/// The names of the icons the theme draws.
+<a href=#48 id=48 data-nosnippet>48</a></span><span class="attr">#[must_use]
+<a href=#49 id=49 data-nosnippet>49</a></span><span class="kw">pub fn </span>names() -&gt; Vec&lt;<span class="kw-2">&amp;</span><span class="lifetime">'static </span>str&gt; {
+<a href=#50 id=50 data-nosnippet>50</a>    ICONS.iter().map(|icon| icon.name).collect()
+<a href=#51 id=51 data-nosnippet>51</a>}
+<a href=#52 id=52 data-nosnippet>52</a>
+<a href=#53 id=53 data-nosnippet>53</a><span class="doccomment">/// The icon `name` as inline SVG, decorative (the link around it carries
+<a href=#54 id=54 data-nosnippet>54</a>/// the label), or `None` when the theme has no such icon.
+<a href=#55 id=55 data-nosnippet>55</a></span><span class="attr">#[must_use]
+<a href=#56 id=56 data-nosnippet>56</a></span><span class="kw">pub fn </span>svg(name: <span class="kw-2">&amp;</span>str) -&gt; <span class="prelude-ty">Option</span>&lt;String&gt; {
+<a href=#57 id=57 data-nosnippet>57</a>    <span class="kw">let </span>icon = ICONS.iter().find(|icon| icon.name == name)<span class="question-mark">?</span>;
+<a href=#58 id=58 data-nosnippet>58</a>    <span class="prelude-val">Some</span>(<span class="macro">format!</span>(
+<a href=#59 id=59 data-nosnippet>59</a>        <span class="string">r#"&lt;svg class="icon" viewBox="{}" aria-hidden="true" focusable="false"&gt;&lt;path fill="currentColor" d="{}"/&gt;&lt;/svg&gt;"#</span>,
+<a href=#60 id=60 data-nosnippet>60</a>        icon.view_box, icon.path
+<a href=#61 id=61 data-nosnippet>61</a>    ))
+<a href=#62 id=62 data-nosnippet>62</a>}
+<a href=#63 id=63 data-nosnippet>63</a>
+<a href=#64 id=64 data-nosnippet>64</a><span class="attr">#[cfg(test)]
+<a href=#65 id=65 data-nosnippet>65</a></span><span class="kw">mod </span>tests {
+<a href=#66 id=66 data-nosnippet>66</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
+<a href=#67 id=67 data-nosnippet>67</a>
+<a href=#68 id=68 data-nosnippet>68</a>    <span class="attr">#[test]
+<a href=#69 id=69 data-nosnippet>69</a>    </span><span class="kw">fn </span>test_svg_draws_each_icon_and_nothing_else() {
+<a href=#70 id=70 data-nosnippet>70</a>        <span class="kw">for </span>name <span class="kw">in </span>names() {
+<a href=#71 id=71 data-nosnippet>71</a>            <span class="kw">let </span>drawn = svg(name).unwrap();
+<a href=#72 id=72 data-nosnippet>72</a>            <span class="macro">assert!</span>(
+<a href=#73 id=73 data-nosnippet>73</a>                drawn.starts_with(<span class="string">r#"&lt;svg class="icon""#</span>)
+<a href=#74 id=74 data-nosnippet>74</a>                    &amp;&amp; drawn.contains(<span class="string">r#"aria-hidden="true""#</span>),
+<a href=#75 id=75 data-nosnippet>75</a>                <span class="string">"{name}"
+<a href=#76 id=76 data-nosnippet>76</a>            </span>);
+<a href=#77 id=77 data-nosnippet>77</a>        }
+<a href=#78 id=78 data-nosnippet>78</a>        <span class="macro">assert_eq!</span>(
+<a href=#79 id=79 data-nosnippet>79</a>            names(),
+<a href=#80 id=80 data-nosnippet>80</a>            [<span class="string">"github"</span>, <span class="string">"linkedin"</span>, <span class="string">"scholar"</span>, <span class="string">"email"</span>, <span class="string">"university"</span>]
+<a href=#81 id=81 data-nosnippet>81</a>        );
+<a href=#82 id=82 data-nosnippet>82</a>        <span class="macro">assert_eq!</span>(svg(<span class="string">"myspace"</span>), <span class="prelude-val">None</span>);
+<a href=#83 id=83 data-nosnippet>83</a>        <span class="macro">assert_eq!</span>(svg(<span class="string">"GitHub"</span>), <span class="prelude-val">None</span>, <span class="string">"names are lower case"</span>);
+<a href=#84 id=84 data-nosnippet>84</a>    }
+<a href=#85 id=85 data-nosnippet>85</a>}
+</code></pre></div></section></main></body></html>

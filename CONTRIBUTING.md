@@ -20,10 +20,10 @@ in this repo) and the limits of the author's machine.
    git doesn't keep a file's mode. `chmod 600 samples/*/private.yml`
    quiets it.
 
-2. Build the code docs with `scripts/code-docs.sh` and open
-   `docs/code/vitae/index.html`. Its front page (`src/lib.rs`) walks from a
-   data folder to a rendered file. Every item is documented, private ones
-   too.
+2. Open the code docs, `docs/code/vitae/index.html`, in a browser: they
+   are committed, so there is nothing to build. Their front page
+   (`src/lib.rs`) walks from a data folder to a rendered file. Every item
+   is documented, private ones too.
 3. Read the code in this order:
    - `src/model/mod.rs`: the `Cv` (one field per section) and the `Entry`
      trait every entry type implements.
@@ -78,8 +78,14 @@ in this repo) and the limits of the author's machine.
 cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all-features
-RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --document-private-items
+scripts/code-docs.sh --check   # rustdoc, -D warnings, private items too; docs/code/ current
 ```
+
+`docs/code/` holds rustdoc's pages, committed. `scripts/code-docs.sh`
+rebuilds them from scratch, and with `--check` (pre-commit and CI) fails
+when they differ from what is committed, so a change to the code is
+committed with its pages: after the hook fails, `git add docs/code` and
+commit again. Never edit the pages by hand.
 
 **CI** runs them on every push, and also:
 

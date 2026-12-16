@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"mod":["check","cite","cli","config","date","edit","error","export","fetch","fsutil","hooks","id","import","init","latex","link","mcp","model","problem","process","prompt","pubs","query","render","rich","schema","site","store","style","tools"]};

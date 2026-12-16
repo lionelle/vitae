@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["read","read_back","to_bib"],"struct":["LegacyTalk","LegacyTalks"]};

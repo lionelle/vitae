@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["BRANCH","FILE","MARKER","TEMPLATE"],"enum":["Installed"],"fn":["branch","install","is_branch","private_unlisted","repository_above","target","text"]};

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["DIR","EXPORT","NAMES"],"fn":["for_file","json","path","schema"]};

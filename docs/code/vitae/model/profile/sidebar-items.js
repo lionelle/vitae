@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["FILE"],"struct":["Certification","Degree","Profile"]};

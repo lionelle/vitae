@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["DEFAULT_KIND","ENTRY_TYPE","EVENT_FIELDS","KEYWORD"],"fn":["is_almost_talk","is_talk","is_talk_entry","read"],"struct":["Talk"]};

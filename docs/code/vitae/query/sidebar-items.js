@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["dated_within","keep","mentions","overview","period","query","query_all","trim","trim_courses","trim_groups","within"],"struct":["Filter","SectionSummary"]};
