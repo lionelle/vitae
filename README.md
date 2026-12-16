@@ -11,13 +11,18 @@ publications and talks — and let `vitae` do the rest:
 - render a **long** and a **short** academic CV, or a one-page **résumé**, to PDF through
   LaTeX (`latexmk -xelatex`) or as TeX, one web page or Markdown, plain or fancy, in a
   palette of your choice, for your whole career or one period;
-- **export** a JSON snapshot for a website, without your private contact details;
-- run **hooks** after every change (for example, export to your website's repo and commit);
-- serve an **MCP** server so an assistant can add and query entries.
+- build a **website** from the same data, with pages of your own, and publish it with
+  GitHub Pages or anywhere that serves files, without your private contact details;
+- serve an **MCP** server so an assistant can add and query entries;
+- and, for setups of your own, **export** the public data as JSON and run **hooks** after
+  every change (see Advanced).
+
+New here? [docs/getting-started.md](docs/getting-started.md) walks from
+installing vitae to a rendered CV and a website.
 
 > Status: everything below works: data and checks, editing (by hand, by DOI, from
-> OpenAlex), the three CVs (PDF, TeX, HTML or Markdown), export, hooks, the MCP server and
-> the website. Not yet released; `CHANGELOG.md` lists everything so far, and
+> OpenAlex), the three CVs (PDF, TeX, HTML or Markdown), the website, the MCP server,
+> export and hooks. Not yet released; `CHANGELOG.md` lists everything so far, and
 > `CONTRIBUTING.md` is the guide to the code.
 
 ## Install
@@ -29,8 +34,8 @@ cargo install --path .
 This needs Rust 1.100 or newer: with rustup, the repository's
 `rust-toolchain.toml` picks the right version for you. Hooks and MCP
 registration call `vitae` by name, so it needs to be on your `PATH`.
-Rendering a PDF needs `latexmk`, `xelatex` and `biber` (`--format tex`,
-`html` and `md` need none of them). `.github/workflows/ci.yml` lists the
+Rendering a PDF needs `latexmk` and `xelatex` (`--format tex`, `html` and
+`md` need neither). `.github/workflows/ci.yml` lists the
 Ubuntu packages. The templates use the Libertinus fonts when they are
 installed, and Latin Modern otherwise.
 
@@ -68,20 +73,19 @@ missing or empty:
   .schema/          JSON Schemas for your editor (vitae schema --write)
 ```
 
-To start your own:
+To start your own, [docs/getting-started.md](docs/getting-started.md)
+walks through choosing the folder, adding entries, checking, rendering and
+a website. In short:
 
-1. Choose the folder once, for example `export VITAE_DIR=~/cv` in your
-   shell's profile (or `data_dir` in `~/.config/vitae/config.toml`), so
-   every command finds it.
-2. Run `vitae init --name "Ada Example"`. It writes a commented
-   `vitae.toml`, your profile and an empty file for each section.
-3. Add entries with `vitae add position`, `vitae add talk` and the rest.
-   Each one asks for the entry's fields.
-4. For a section of your own, such as skills, first run `vitae section new
-   skills --title Skills --layout categories`. Then `vitae add skill`
-   works.
-5. Write `private.yml` by hand (`vitae schema private` shows its fields)
-   and `chmod 600` it. Keep it out of any repository others can read.
+```bash
+export VITAE_DIR=~/cv              # in your shell's profile, so every command finds it
+vitae init --name "Ada Example"    # a commented vitae.toml, your profile, a file per section
+vitae add position                 # asks for each field
+vitae render long
+```
+
+Write `private.yml` by hand (`vitae schema private` shows its fields) and
+`chmod 600` it. Keep it out of any repository others can read.
 
 `vitae schema employment` prints a YAML file's fields as a JSON Schema; a
 name it doesn't know lists the ones it does. Papers and talks take BibTeX's
@@ -122,13 +126,13 @@ doesn't keep a file's mode. `chmod 600 samples/*/private.yml` quiets it.
 | `vitae add paper --doi DOI [--set venueshort=…]` | Add a paper by DOI: BibTeX from doi.org, or built from Crossref |
 | `vitae pubs import [--openalex ID] [--since YEAR] [--select] [--dry-run]` | Import your works from OpenAlex into `publications.bib` |
 | `vitae pubs sync` | The same, asking nothing: every new work |
-| `vitae export [--to PATH]` | The public JSON snapshot for a website (`vitae schema export` describes it) |
 | `vitae site init` | Start a website: a home page introduction, `site/static/`, `site/templates/`, `[site]` |
 | `vitae site serve [--port 8080] [--pdf]` | Preview the website on 127.0.0.1, rebuilt and reloaded as you edit |
 | `vitae site build [--out DIR] [--no-pdf]` | A static website of the CV, with your own pages (see Website) |
 | `vitae site workflow [--branch BRANCH]` | Add a GitHub Actions workflow that publishes the site with GitHub Pages on every push (`vitae init` asks; `--workflow` adds it) |
-| `vitae hooks run [--event change\|render\|export\|site]` | Run the hooks in `vitae.toml` now |
 | `vitae mcp` | Serve the CV to an assistant over MCP (stdio) |
+| `vitae export [--to PATH]` | The public data as JSON, for another site generator or a script (see Advanced) |
+| `vitae hooks run [--event change\|render\|export\|site]` | Run the hooks in `vitae.toml` now (see Advanced) |
 
 ### Editing entries
 
@@ -212,21 +216,6 @@ OpenAlex answers without an account, but requests then share a small daily
 budget; a free key (`api_key` under `[openalex]` in `vitae.toml`) gives you
 your own. vitae never prints the key, even in errors.
 
-### Export
-
-`vitae export` holds everything except `private.yml` (never read for it) and
-what you keep off the website: `site: false` on a course, a service role, a
-project or a user-defined section; publications and talks still marked
-`cvreview`; and service roles' `notes` (unless `[site] service_notes =
-true`). Publications and talks carry their citation as the CVs format it,
-both as styled spans and as plain text. The JSON starts with
-`"schema_version": 2`, raised on any change a reader could trip over (2
-when talks moved into the `.bib`: a talk has a `key` instead of an `id`, a
-`speakers` list, `location`, and `event_dates` instead of `when`, and no
-`quoted`). A
-position's `site_role: {title, org, url}` puts it in the website's list of
-roles (older files say `site:`; `vitae fmt` renames it).
-
 ### News, projects and links
 
 `news.yml` keeps stories about your work for a website's news page, newest
@@ -251,132 +240,6 @@ An entry of a user-defined section may carry a `url`: a web address, or a
 path on your website (`/projects/align/`). The export keeps it as written,
 and the CVs link the entry's title (a category's label) when it is a web
 address.
-
-## Website
-
-`vitae site init` starts one (a home page introduction in
-`site/pages/index.md`, `site/static/`, `site/templates/`, and `[site]` in
-`vitae.toml`), and
-`vitae site build` makes a static website of your CV in `<data>/out/site/`
-(`[site] out` or `--out` elsewhere): a home page with your photo, current
-roles and interests, highlighted projects and the latest papers and news;
-pages for research (publications and talks), teaching, service, projects
-and news; and, with `[site] show = ["cv"]`, a CV page with the long CV and
-its PDFs (`--no-pdf` skips LaTeX). Upload the folder anywhere that serves files, or let a `site` hook
-publish it. `vitae site serve` previews it at `http://127.0.0.1:8080/`
-while you edit: it builds into `out/site-preview/`, builds again when a
-file changes, and the open page reloads.
-
-It stays yours to shape:
-
-- `site/pages/` holds pages of your own, Markdown or HTML, each with
-  optional front matter (`title`, `description`, `layout`, `nav` for its
-  place in the menu, `permalink`). `research.md` is served at `/research/`;
-  one at the address of a built-in page takes its place, and `index.md` is
-  the home page's introduction. A page is a template first, so it can show
-  your data: `{% from "partials/lists.html.j2" import publication_list %}`
-  then `{{ publication_list(data.publications) }}`.
-- `site/static/` is copied as it is (images, a `CNAME`, and
-  `css/custom.css`, which every page links after the theme's style), but
-  for hidden files: only `.well-known/` and `.nojekyll` come along.
-- `site/templates/` replaces any file of the theme (`layout.html.j2`,
-  `home.html.j2`, `site.css.j2`, `pages/*.html.j2`, `partials/*.html.j2`).
-- `[site]` in `vitae.toml` sets the title, address, description, photo, menu
-  (`hide = ["projects"]` drops a page, `nav_hide` only its menu item),
-  service roles' notes (`service_notes = true`), footer links with their
-  icons (`github`, `linkedin`, `scholar`, `email`, `university`, or an image
-  of yours), the CV page and its PDFs (`show = ["cv"]`), and `credit =
-  false` to drop "Built with vitae" (a link to vitae's repository) from the
-  footer. The colours are your `[style]` palette, so the site matches the
-  PDFs.
-
-[docs/site.md](docs/site.md) covers it all: pages and front matter, the
-lists a page can show, what templates see, changing the theme, the
-settings, and ways to publish. `samples/academic/site/` is an example.
-
-With `[site] url` set, pages carry canonical links and the build writes a
-`sitemap.xml`; the home page describes you for search engines (schema.org
-`Person`: name, roles, schools, interests, your profiles elsewhere). Add a
-`robots.txt` to `site/static/` if you want one.
-
-Everything on the site comes from what `vitae export` would publish:
-nothing marked `site: false`, no publication or talk still to review, no service
-role's notes (unless `[site] service_notes = true`), and never
-`private.yml`; a build that would publish one of its values fails and
-writes nothing. The PDFs on the site leave out the same.
-A Markdown page's links must be web or mail addresses, site paths or
-relative addresses: a `javascript:` link (which a CV value printed into a
-page could otherwise make) keeps its text and loses its link.
-
-The folder is kept by a manifest (`.vitae-site`): a build replaces and
-removes only the files it wrote, never through a symbolic link or a hidden
-name (but `.well-known/` and `.nojekyll`), so a `.git` or a `CNAME` of yours
-stays; it will not build into a folder holding files it did not write, nor
-over one of yours where a new page goes. The same data builds the same
-files, PDFs included (each is dated by the newest of your data files,
-`vitae.toml` and templates), so a rebuild with nothing new changes nothing
-and fires no hook; a fresh clone, or an edit to `vitae.toml`, re-dates the
-PDFs. Every link starts with `/`, so serve the site from the root of its
-domain (`https://ada.example.org/`, not a subfolder).
-
-## Hooks
-
-`vitae.toml` can run commands after every change (`add`, `edit`, `end`,
-`fmt`, `section new`, `pubs import`, `pubs sync`), render, export to a
-file that changed, or site build that changed a file, for instance to keep a website's copy of the export
-current:
-
-```toml
-[[hooks]]
-on = ["change"]
-run = "vitae export --to ~/site/data/vitae.json && cd ~/site && git commit -qam 'Update CV data'"
-timeout = 120   # seconds; the default
-```
-
-A hook runs in the data folder with `VITAE_EVENT`, `VITAE_SECTION`,
-`VITAE_ID` (the entries changed, comma-separated: ids, or the citation keys
-of papers and talks, which may hold `/`, `.`, `:` and `+` but never `..`),
-`VITAE_DIR` and
-`VITAE_FILE` (what a render or an export wrote, or the folder a site build
-wrote) set. It fires once per
-command, however many entries changed, and its output goes to stderr. A
-hook that fails is reported, and the change stays made; one still running
-after its `timeout` (1 to 86400 seconds) is stopped, with anything it
-started. `--no-hooks` skips them, and they never fire from inside a hook, so
-a hook that runs `vitae` cannot loop. `vitae hooks run` exits with 3 when a
-hook fails. Render hooks fire only for a usual render: not with `--contact`
-(the file holds your private details), and not for a trial with its own
-form, style, period or sections (see Rendering), which a hook copying the
-file somewhere fixed would otherwise publish.
-
-## MCP
-
-`vitae mcp` serves the data folder to an assistant over the Model Context
-Protocol on stdin and stdout. Install vitae (`cargo install --path .`), then
-register it, for instance with Claude Code:
-
-```bash
-claude mcp add vitae -- vitae mcp            # or: vitae --data ~/cv mcp
-```
-
-Its tools: `check`, `list_sections`, `describe_section` (an entry's fields),
-`query` (a section's entries, or every section's in a period or with some
-text), `get_entry`, `add_entry`, `update_entry`, `end_entry`,
-`create_section`, `add_paper_from_doi`, `pubs_import` (with `dry_run` to list
-new OpenAlex works first), `pubs_sync`, `render`, `render_options`,
-`export`, `site_pages` (the website's pages) and `site_build` (the website,
-into `[site] out`). `render` (always into `<data>/out/`) takes the same
-choices as the command (a period as `year`, or `from` and `to`; `sections`;
-`md`, whose text comes back with the file unless it has contact details),
-with the style as one object
-(`look`, `palette`, and any of the seven `colors`), and `render_options`
-lists every choice
-with each palette's colours. Changes go
-through the same validation as the CLI and fire the same hooks; a hook's
-output comes back in the tool's result, since stdout carries the protocol.
-Nothing but `render` with `contact` reads `private.yml` (and `site_build`,
-only to check no page publishes it), `export` writes only a `.json` file
-inside the data folder, and `site_build` only `[site] out`.
 
 ## Rendering
 
@@ -537,6 +400,125 @@ highlight = "B22234"
   `<data>/templates/` before styles existed ignores `[style]` (and the fancy
   look fails on it): copy it again and redo your changes.
 
+## Website
+
+`vitae site build` makes a static website from the same data, in your
+`[style]` colours: a home page with your photo, current roles and
+interests, highlighted projects and the latest papers and news; pages for
+research (publications and talks), teaching, service, projects and news;
+and, with `[site] show = ["cv"]`, a CV page with the long CV and its PDFs.
+
+```bash
+vitae site init       # a home page introduction, site/static/, site/templates/, [site] in vitae.toml
+vitae site serve      # a preview at http://127.0.0.1:8080/, rebuilt and reloaded as you edit
+vitae site build      # the site, in <data>/out/site/ (--out or [site] out elsewhere; --no-pdf skips LaTeX)
+vitae site workflow   # publish it with GitHub Pages on every push
+```
+
+Upload the folder anywhere that serves files, or let the workflow publish
+it from your data folder's repository on GitHub. It stays yours to shape:
+pages of your own in `site/pages/` (Markdown or HTML, with front matter,
+each a template that can show your data), files in `site/static/` copied
+as they are, any theme file replaced from `site/templates/`, and `[site]`
+in `vitae.toml` for the title, address, photo, menu and footer links.
+
+Everything on the site comes from what `vitae export` would publish:
+nothing marked `site: false`, no publication or talk still to review, no
+service role's notes (unless `[site] service_notes = true`), and never
+`private.yml`; a build that would publish one of its values fails and
+writes nothing. A build replaces and removes only the files it wrote,
+so a `.git` or a `CNAME` of yours stays. Every link starts with `/`, so
+serve the site from the root of its domain (`https://ada.example.org/`,
+not a subfolder).
+
+[docs/website.md](docs/website.md) covers it all: pages and front matter,
+the lists a page can show, what templates see, changing the theme, the
+settings, previewing, and ways to publish. `samples/academic/site/` is an
+example.
+
+## MCP
+
+`vitae mcp` serves the data folder to an assistant over the Model Context
+Protocol on stdin and stdout. Install vitae (`cargo install --path .`), then
+register it, for instance with Claude Code:
+
+```bash
+claude mcp add vitae -- vitae mcp            # or: vitae --data ~/cv mcp
+```
+
+Its tools: `check`, `list_sections`, `describe_section` (an entry's fields),
+`query` (a section's entries, or every section's in a period or with some
+text), `get_entry`, `add_entry`, `update_entry`, `end_entry`,
+`create_section`, `add_paper_from_doi`, `pubs_import` (with `dry_run` to list
+new OpenAlex works first), `pubs_sync`, `render`, `render_options`,
+`export`, `site_pages` (the website's pages) and `site_build` (the website,
+into `[site] out`). `render` (always into `<data>/out/`) takes the same
+choices as the command (a period as `year`, or `from` and `to`; `sections`;
+`md`, whose text comes back with the file unless it has contact details),
+with the style as one object
+(`look`, `palette`, and any of the seven `colors`), and `render_options`
+lists every choice
+with each palette's colours. Changes go
+through the same validation as the CLI and fire the same hooks; a hook's
+output comes back in the tool's result, since stdout carries the protocol.
+Nothing but `render` with `contact` reads `private.yml` (and `site_build`,
+only to check no page publishes it), `export` writes only a `.json` file
+inside the data folder, and `site_build` only `[site] out`.
+
+## Advanced
+
+The CVs and the website cover most needs. For a setup of your own, vitae
+can also write its public data as JSON, for another site generator or a
+script, and run commands of yours after it changes or writes something.
+
+### Export to JSON
+
+`vitae export` prints your public data as JSON, the same data the website
+is made from, and `--to PATH` writes it to a file instead; `vitae schema
+export` prints its JSON Schema, for a reader to check against. It holds
+everything except `private.yml` (never read for it) and
+what you keep off the website: `site: false` on a course, a service role, a
+project or a user-defined section; publications and talks still marked
+`cvreview`; and service roles' `notes` (unless `[site] service_notes =
+true`). Publications and talks carry their citation as the CVs format it,
+both as styled spans and as plain text. The JSON starts with
+`"schema_version": 2`, raised on any change a reader could trip over (2
+when talks moved into the `.bib`: a talk has a `key` instead of an `id`, a
+`speakers` list, `location`, and `event_dates` instead of `when`, and no
+`quoted`). A
+position's `site_role: {title, org, url}` puts it in the website's list of
+roles (older files say `site:`; `vitae fmt` renames it).
+
+### Hooks
+
+`vitae.toml` can run commands after every change (`add`, `edit`, `end`,
+`fmt`, `section new`, `pubs import`, `pubs sync`), render, export to a
+file that changed, or site build that changed a file, for instance to keep a website's copy of the export
+current:
+
+```toml
+[[hooks]]
+on = ["change"]
+run = "vitae export --to ~/site/data/vitae.json && cd ~/site && git commit -qam 'Update CV data'"
+timeout = 120   # seconds; the default
+```
+
+A hook runs in the data folder with `VITAE_EVENT`, `VITAE_SECTION`,
+`VITAE_ID` (the entries changed, comma-separated: ids, or the citation keys
+of papers and talks, which may hold `/`, `.`, `:` and `+` but never `..`),
+`VITAE_DIR` and
+`VITAE_FILE` (what a render or an export wrote, or the folder a site build
+wrote) set. It fires once per
+command, however many entries changed, and its output goes to stderr. A
+hook that fails is reported, and the change stays made; one still running
+after its `timeout` (1 to 86400 seconds) is stopped, with anything it
+started. `--no-hooks` skips them, and they never fire from inside a hook, so
+a hook that runs `vitae` cannot loop. `vitae hooks run` exits with 3 when a
+hook fails. Render hooks fire only for a usual render: not with `--contact`
+(the file holds your private details), and not for a trial with its own
+form, style, period or sections (see Rendering), which a hook copying the
+file somewhere fixed would otherwise publish.
+
 ## Security
 
 vitae treats what an MCP client sends and what web services return as
@@ -559,13 +541,13 @@ guide: setting up, the checks every commit passes, the rules the code keeps,
 the promises tests guard, and how to make the usual changes (a field, a
 section, a setting, a command or MCP tool, a template).
 
-`scripts/api-docs.sh` builds the code documentation (every module, type
-and function, private ones too) into `docs/api/`; open
-`docs/api/vitae/index.html`. Its front page walks from a data folder to a
-rendered file. The pages are generated, so git ignores them. `CLAUDE.md`
-holds the same working agreement for coding assistants, with a map of the
-modules, and `docs/PLAN.md` the original plan with notes on what was
-built.
+`scripts/code-docs.sh` builds the code documentation (every module, type
+and function, private ones too) into `docs/code/`; open
+`docs/code/vitae/index.html`. Its front page walks from a data folder to a
+rendered file. The pages are generated, so git keeps only the folder's
+README. `CLAUDE.md` holds the same working agreement for coding
+assistants, with a map of the modules. [docs/](docs/README.md) lists every
+guide.
 
 ## License
 

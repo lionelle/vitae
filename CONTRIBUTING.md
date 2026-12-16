@@ -1,7 +1,8 @@
 # Working on vitae
 
-This is the guide for changing vitae's code. To *use* vitae, the README is
-enough. `CLAUDE.md` holds the same rules written for coding assistants,
+This is the guide for changing vitae's code. To *use* vitae, start with
+[docs/getting-started.md](docs/getting-started.md); the README is the
+reference. `CLAUDE.md` holds the same rules written for coding assistants,
 plus the author's own review step (`/check-rs`, a personal skill that is not
 in this repo) and the limits of the author's machine.
 
@@ -19,8 +20,8 @@ in this repo) and the limits of the author's machine.
    git doesn't keep a file's mode. `chmod 600 samples/*/private.yml`
    quiets it.
 
-2. Build the code docs with `scripts/api-docs.sh` and open
-   `docs/api/vitae/index.html`. Its front page (`src/lib.rs`) walks from a
+2. Build the code docs with `scripts/code-docs.sh` and open
+   `docs/code/vitae/index.html`. Its front page (`src/lib.rs`) walks from a
    data folder to a rendered file. Every item is documented, private ones
    too.
 3. Read the code in this order:
@@ -34,8 +35,9 @@ in this repo) and the limits of the author's machine.
      the above.
 4. Look things up here:
    - `CLAUDE.md`'s "Architecture" maps every module.
-   - `docs/site.md` explains the website.
-   - `docs/PLAN.md` is the design record: why things are the way they are.
+   - `docs/website.md` explains the website.
+   - "Why it is built this way", below, gives the reasons behind the
+     decisions you are most likely to question.
 
 ## Setting up
 
@@ -47,7 +49,8 @@ in this repo) and the limits of the author's machine.
 
   | Tool | Needed for |
   |---|---|
-  | TeX Live with `xelatex`, `latexmk` and `biber` (`.github/workflows/ci.yml` lists the Ubuntu packages) | Rendering PDFs; `tests/latex.rs` |
+  | TeX Live with `xelatex` and `latexmk` (`.github/workflows/ci.yml` lists the Ubuntu packages) | Rendering PDFs; `tests/latex.rs` |
+  | `biber` | `tests/latex.rs`, which runs it on the BibTeX vitae writes |
   | Libertinus fonts | The templates' first choice; without them they fall back to Latin Modern |
   | `pdftotext` (poppler-utils) | `tests/latex.rs`, which reads back where pages end |
   | `pandoc` | `tests/pandoc.rs` |
@@ -151,7 +154,8 @@ in `.cargo/config.toml`.
 - **Commits**: one logical change each, with the gate green. Never use
   `--no-verify`. Anything a user would notice gets a line under
   `[Unreleased]` in `CHANGELOG.md`. Docs change in the same commit as the
-  behaviour they describe: the README, `docs/site.md`, the command help in
+  behaviour they describe: the README, `docs/getting-started.md` and
+  `docs/website.md`, the command help in
   `src/cli/args.rs`, the MCP tool descriptions in `src/mcp/`, and
   `CLAUDE.md`'s map when a module is added or moved.
 
@@ -170,6 +174,64 @@ breaks.
 | A hand-kept `.bib` keeps its layout: an edit replaces only that entry's text | `model/bib/entry.rs`, `edit/papers.rs` | the `edit/papers` tests; `tests/latex.rs` runs biber on what vitae writes |
 | A site build replaces or removes only the files it wrote | `site/write.rs` (the `.vitae-site` manifest) | the site tests |
 | No MCP tool writes code that CI runs (the Pages workflow is CLI-only) | `site/workflow.rs` | — |
+
+## Why it is built this way
+
+vitae began as a plan to move one person's CV out of their website into a
+tool of its own; that plan's full text is in git history (`git show
+08fbda2:docs/PLAN.md`). These are the decisions from it, and from building it,
+that still shape the code.
+
+- **Citations are formatted in Rust, not by biber** (`cite.rs`; which
+  entries each CV keeps, and their numbering, is `render/view.rs`). That
+  keeps bold self-names, award marks, newest-first numbering and the short
+  CV's choices in vitae's hands, and the export and the website reuse the
+  same text. BibTeX's LaTeX (`{\"o}`, `--`) becomes Unicode once, on the
+  way in, and the TeX templates escape it on the way out, so nothing is
+  escaped twice.
+- **The `.bib` is edited as text.** An edit replaces only that entry's
+  `@type{key, …}` span and an add appends, so a hand-kept file keeps its
+  layout and still works in a paper's `\addbibresource`. Talks live there
+  too, marked `keywords = {talk}` as Zotero writes a presentation, so
+  LaTeX can split the same file with `[keyword=talk]`.
+- **YAML is rewritten in a canonical form.** serde cannot keep comments,
+  so instead of comments each file names its JSON Schema (generated with
+  schemars), which gives editors completion and also drives `vitae add`'s
+  questions and the MCP `describe_section` tool.
+- **What a CV shows is decided in one place**, `render/view.rs`, not in
+  the templates, so the TeX, HTML and Markdown forms always agree.
+- **Every change is locked, checked whole, then written atomically.** The
+  CLI and a running MCP server share the folder, so a lock file
+  serialises them, and a change after which `vitae check` would find an
+  error writes nothing.
+- **Hooks run in their own process group, with output in unnamed
+  temporary files.** A timeout then stops everything a hook started, and a
+  hook that leaves a program running (a PDF viewer) cannot hang vitae, as
+  it would holding a pipe open. `VITAE_HOOK` keeps a hook that runs
+  `vitae` from firing hooks again, and a command fires once however many
+  entries it changed.
+- **A file that might be published fires no hooks unless it is the usual
+  one.** A contact render and a trial render (another look, period or
+  sections) get names of their own, so a hook that copies the usual PDF
+  somewhere public never picks one up.
+- **The website is made only from `export::public`**, then checked for any
+  value of `private.yml`, so a template, a page of yours or a later change
+  cannot leak one without the build failing. It writes by a manifest, so it
+  never removes a file it did not write.
+- **Site PDFs are dated by the data** (`SOURCE_DATE_EPOCH` from the newest
+  data file), so unchanged data rebuilds identical files and a publishing
+  hook has nothing to push.
+- **The MCP server runs each tool on a blocking thread** of a
+  current-thread runtime, so pings and cancellations are still read while
+  LaTeX, the network or a hook runs. `main` must not lock stdout for the
+  whole run: the transport writes to it, and once deadlocked on that.
+- **OpenAlex is read by page number, not cursor.** Cursor paging needs an
+  API key; page numbers reach 10,000 works without one, and vitae stops
+  with an error past that rather than cutting the list silently.
+- **Exit codes:** 0 for success, 1 for a problem in the data or the
+  command, 2 for a usage error (clap's), and 3 when something outside
+  vitae failed (LaTeX, the network, a hook under `vitae hooks run`), so a
+  script can tell the cases apart.
 
 ## Recipes
 

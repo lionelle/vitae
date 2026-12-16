@@ -11,21 +11,27 @@ file — and:
 - renders long and short academic CVs and a one-page résumé: minijinja
   templates → `.tex` → `latexmk -xelatex`, or the TeX, one HTML page or
   Markdown;
-- exports a public JSON snapshot (never `private.yml`) for a website;
-- runs hooks from `vitae.toml` after every change, render, export and site
-  build;
-- serves an MCP server (`vitae mcp`, rmcp over stdio) for adding and querying.
+- builds a static website from the same public data (`vitae site`), with
+  the user's own pages, published with GitHub Pages or anywhere;
+- serves an MCP server (`vitae mcp`, rmcp over stdio) for adding and querying;
+- and, as advanced options, exports a public JSON snapshot (never
+  `private.yml`) and runs hooks from `vitae.toml` after every change,
+  render, export and site build.
 
-The design and build order are in `docs/PLAN.md`. `CONTRIBUTING.md` is the
-same agreement for people: setup, the gate, the promises tests guard, and
-recipes for the usual changes (a field, a section, a setting, a command or
-MCP tool, a template); keep the two in step. **The user's CV data never goes
+The user docs are the README (the reference), `docs/getting-started.md`
+and `docs/website.md` (`docs/README.md` lists them, with `docs/code/`, the
+generated code docs). They put the website ahead of hooks and the JSON
+export, which they treat as advanced; keep that order. `CONTRIBUTING.md`
+is the same agreement for people: setup, the gate, the promises tests
+guard, why it is built this way, and recipes for the usual changes (a
+field, a section, a setting, a command or MCP tool, a template); keep the
+two in step. **The user's CV data never goes
 in this repo**; test fixtures use made-up people.
 
 ## Workflow — non-negotiable
 
-1. **Run `/check-rs` between steps.** After each build step in `docs/PLAN.md`
-   (and each self-contained change inside one), run `/check-rs`, then commit.
+1. **Run `/check-rs` between steps.** After each self-contained change (each
+   step of a plan, when working from one), run `/check-rs`, then commit.
    Inside `/check-rs`, use the gate commands from rule 2 (the skill's bare
    `cargo test` is blocked by the memcap hook, and its clippy call is weaker),
    and run its three reviews as one agent (rule 2 under "Machine limits").
@@ -96,7 +102,7 @@ goes through the same validation and fires the same hooks.
 
 - `src/main.rs` — the binary: parse, run, print the error once, exit 1 or 3.
 - `src/lib.rs` — the module list and the crate's front page, which
-  `scripts/api-docs.sh` opens on; keep it in step when a module is added or
+  `scripts/code-docs.sh` opens on; keep it in step when a module is added or
   moved.
 - `src/cli.rs` (+ `cli/args.rs`, the clap definitions) — dispatch, printing
   and firing hooks; **no logic**.
@@ -218,7 +224,7 @@ memcap cargo test --all-features --test live -- --ignored    # the real doi.org/
 cargo lint                                       # clippy, -D warnings
 cargo fmt-check
 RUSTDOCFLAGS="-D warnings" cargo doc-private     # rustdoc, private items included
-scripts/api-docs.sh                              # the same, copied into docs/api/ (gitignored)
+scripts/code-docs.sh                             # the same, copied into docs/code/ (gitignored but its README)
 cargo audit                                      # RustSec advisories against Cargo.lock (CI runs it too)
 pre-commit run --all-files
 ```

@@ -3,7 +3,9 @@
 `vitae site build` turns your data folder into a static website: your CV's
 facts, your own pages, and your PDFs, in one place you can upload anywhere
 that serves files. This guide covers everything a site can do. The
-[README](../README.md#website) has the short version.
+[README](../README.md#website) has the short version, and
+[getting-started.md](getting-started.md) builds a first site from
+nothing.
 
 ## Quick start
 
@@ -261,8 +263,52 @@ nothing new changes nothing and fires no hook. A fresh clone, or an edit to
 
 ## Publishing
 
-`vitae site build` fires the `site` hook event when it changed a file, with
-`VITAE_FILE` set to the folder it wrote. Some ways to publish:
+`vitae site build` writes an ordinary folder of files, so any host that
+serves files can publish it: upload `out/site/` by hand, or let GitHub do
+it on every push.
+
+### GitHub Pages, from GitHub Actions
+
+When your data folder is a repository of its own on GitHub, `vitae site
+workflow` adds `.github/workflows/vitae-site.yml`, which builds the site
+on every push to the branch the repository is on (`main` when it has none
+yet; `--branch` for another) and publishes it. `vitae init` asks whether
+to add it (`vitae init --workflow` adds it without asking). Then, in the
+repository's Settings > Pages, set Source to "GitHub Actions" and re-run
+the workflow from the Actions tab. Every link starts with `/`, so the site
+must be served from a domain's root: name the repository
+`<you>.github.io`, or set a custom domain in Settings > Pages (a `CNAME`
+in `site/static/` is not enough for an Actions deploy).
+
+- **What it runs:** it installs the newest commit of vitae's repository
+  (built once per commit, runner image and architecture, and cached),
+  builds the site with `--no-hooks`, so a hook that publishes from your
+  machine does not run in CI, and deploys it. vitae's repository must be
+  public for CI to fetch it.
+- **Another branch:** GitHub lets only the default branch deploy to Pages
+  until you allow another under Settings > Environments > github-pages.
+- **PDFs stay local:** it builds with `--no-pdf`, so CI needs no TeX. With
+  the CV page on, the published CV page links no PDFs.
+- **Updates:** running `vitae site workflow` again refreshes the file
+  itself (vitae in CI is always the newest). A workflow of yours at that
+  path is never replaced, and deleting the file's first line makes it
+  yours.
+- **Privacy:** Pages from a private repository needs a paid plan. In a
+  public repository every file is public: keep `private.yml` out of it
+  (list it in `.gitignore`; the build does not need it), and know that
+  entries kept off the website (`site: false`, `cvreview`) are public
+  there too.
+- **Repository root:** the data folder must be the repository's root,
+  since GitHub runs only the root's `.github/workflows/`; vitae refuses to
+  write it into a data folder inside another repository. No MCP tool
+  writes a workflow: it runs code in CI, so only you add one.
+
+### From your own machine, with a hook (advanced)
+
+`vitae site build` fires the `site` hook event when it changed a file,
+with `VITAE_FILE` set to the folder it wrote (the README's Hooks section
+has the rest). A hook can publish from there, with the PDFs your machine's
+TeX builds:
 
 **A GitHub Pages repository** checked out as the output folder:
 
@@ -293,41 +339,6 @@ on = ["change"]
 run = "vitae site build && cd out/site && git add -A && (git diff --cached --quiet || git commit -qm 'Update site') && git push -q"
 timeout = 600   # LaTeX builds the PDFs
 ```
-
-**GitHub Pages, from GitHub Actions**, when your data folder is a
-repository of its own on GitHub: `vitae site workflow` adds
-`.github/workflows/vitae-site.yml`, which builds the site on every push to
-the branch the repository is on (`main` when it has none yet; `--branch`
-for another) and publishes it. `vitae init` asks whether to add it
-(`vitae init --workflow` adds it without asking). Then, in the repository's
-Settings > Pages, set Source to "GitHub Actions" and re-run the workflow
-from the Actions tab. Every link starts with `/`, so the site must be
-served from a domain's root: name the repository `<you>.github.io`, or set
-a custom domain in Settings > Pages (a `CNAME` in `site/static/` is not
-enough for an Actions deploy).
-
-- **What it runs:** it installs the newest commit of vitae's repository
-  (built once per commit, runner image and architecture, and cached),
-  builds the site with `--no-hooks`, so a hook that publishes from your
-  machine does not run in CI, and deploys it. vitae's repository must be
-  public for CI to fetch it.
-- **Another branch:** GitHub lets only the default branch deploy to Pages
-  until you allow another under Settings > Environments > github-pages.
-- **PDFs stay local:** it builds with `--no-pdf`, so CI needs no TeX. With
-  the CV page on, the published CV page links no PDFs.
-- **Updates:** running `vitae site workflow` again refreshes the file
-  itself (vitae in CI is always the newest). A workflow of yours at that
-  path is never replaced, and deleting the file's first line makes it
-  yours.
-- **Privacy:** Pages from a private repository needs a paid plan. In a
-  public repository every file is public: keep `private.yml` out of it
-  (list it in `.gitignore`; the build does not need it), and know that
-  entries kept off the website (`site: false`, `cvreview`) are public
-  there too.
-- **Repository root:** the data folder must be the repository's root,
-  since GitHub runs only the root's `.github/workflows/`; vitae refuses to
-  write it into a data folder inside another repository. No MCP tool
-  writes a workflow: it runs code in CI, so only you add one.
 
 ## From an assistant
 

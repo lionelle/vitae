@@ -66,8 +66,8 @@
 //!
 //! # These pages
 //!
-//! `scripts/api-docs.sh` builds them, private items included, into
-//! `docs/api/`.
+//! `scripts/code-docs.sh` builds them, private items included, into
+//! `docs/code/`.
 
 pub mod check;
 pub mod cite;

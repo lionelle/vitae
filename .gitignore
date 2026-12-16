@@ -19,5 +19,6 @@
 /samples/*/.schema/
 /samples/*/.vitae.lock
 
-# Code documentation, built by scripts/api-docs.sh
-/docs/api/
+# Code documentation, built by scripts/code-docs.sh (all but its README)
+/docs/code/*
+!/docs/code/README.md

@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Docs: `docs/getting-started.md` walks from installing vitae to a
+  rendered CV and a published website, then an assistant, with hooks and
+  the JSON export under Advanced; `docs/website.md` is the website's guide,
+  and `docs/README.md` lists every guide. The README puts the website
+  ahead of the export and hooks, now its Advanced section.
+
 - Talks in `publications.bib`: an entry whose `keywords` include `talk` is a
   talk, written as Zotero writes a presentation (`@unpublished`, `type`,
   `eventtitle`, `venue`; vitae adds `eventdates`), so LaTeX can split the
@@ -62,7 +68,7 @@ All notable changes to this project are documented here. The format follows
   (address, title, the built-in page it is or replaces, its file, its menu
   place), and `site_build` builds the site into `[site] out` (never a folder
   the client names, nor one that is or goes through a symbolic link) and
-  fires the `site` hooks. `docs/site.md` shows how to publish with GitHub Actions and
+  fires the `site` hooks. `docs/website.md` shows how to publish with GitHub Actions and
   Pages.
 - `vitae site serve [--port 8080] [--pdf]` previews the website while you
   edit: it builds into `out/site-preview/`, serves it on 127.0.0.1 only,
@@ -72,7 +78,7 @@ All notable changes to this project are documented here. The format follows
 - `vitae site init` starts a website without replacing anything: a home
   page introduction in `site/pages/index.md`, `site/static/`,
   `site/templates/`, and the commented `[site]` block in a `vitae.toml`
-  that has none. `docs/site.md` is the guide; `samples/academic` has a site
+  that has none. `docs/website.md` is the guide; `samples/academic` has a site
   with an introduction, a page of its own and a photo.
 - `vitae site build`: a static website of the CV, from the same data and in
   the `[style]` colours: home (photo, roles, interests, highlighted
@@ -139,9 +145,10 @@ All notable changes to this project are documented here. The format follows
   --list` shows every choice. The MCP `render` tool takes the same
   (`format`, `form`, and `style` with `look`, `palette` and `colors`), and
   a new `render_options` tool lists them.
-- Code documentation: `scripts/api-docs.sh` builds rustdoc, private items
-  included, into `docs/api/` (gitignored), with a front page that walks
-  from a data folder to a rendered file; test files say what they test.
+- Code documentation: `scripts/code-docs.sh` builds rustdoc, private items
+  included, into `docs/code/` (gitignored but for its README), with a front
+  page that walks from a data folder to a rendered file; test files say
+  what they test.
 - A render with contact details writes a file of its own (`…-contact.pdf`)
   and fires no render hooks, so a hook cannot publish it by mistake.
 - `vitae mcp`: an MCP server over stdio (rmcp) with tools to check, list,
