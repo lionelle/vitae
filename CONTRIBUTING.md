@@ -177,10 +177,8 @@ breaks.
 
 ## Why it is built this way
 
-vitae began as a plan to move one person's CV out of their website into a
-tool of its own; that plan's full text is in git history (`git show
-08fbda2:docs/PLAN.md`). These are the decisions from it, and from building it,
-that still shape the code.
+These are the decisions, made while planning and building vitae, that
+still shape the code.
 
 - **Citations are formatted in Rust, not by biber** (`cite.rs`; which
   entries each CV keeps, and their numbering, is `render/view.rs`). That
