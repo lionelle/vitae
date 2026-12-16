@@ -2,6 +2,11 @@
 
 This project was created because I always struggle at updating both my website and CV, tracking all the info, and finding where I put everything. Its goal is to keep a CV file base that can be used for multiple purposes. Will come back to it a bit later, but if you are interested, let me know.
 
+
+For an example of how Vitae is used, see Albert Lionelle's website: [lionelle.com](https://lionelle.com/).
+
+
+
 ---
 
 
