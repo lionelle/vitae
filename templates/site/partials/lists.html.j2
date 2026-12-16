@@ -32,13 +32,15 @@
 </ul>
 {%- endmacro %}
 {# Courses, each catalogue listing with its description, its school and
-   the terms it was taught, in the order the CV lists them (only the
-   terms: an offering's note, such as a class size, stays on the CV). #}
+   any terms it was taught (a course with no listing shows its CV code and
+   title), in the order the CV lists them (only the terms: an offering's
+   note, such as a class size, stays on the CV). The export leaves out an
+   empty list, hence `or []`. #}
 {% macro course_list(courses) -%}
 <ul class="courses">
 {% for course in courses %}
-{% set terms = course.offerings | map(attribute="term") | join(", ") %}
-{% for listing in course.courses %}
+{% set terms = (course.offerings or []) | map(attribute="term") | join(", ") %}
+{% for listing in course.courses or [] %}
   <li><h3>{{ listing.code }}: {{ listing.name }}</h3>
 {% if listing.description %}
     <p>{{ listing.description }}</p>

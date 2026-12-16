@@ -61,6 +61,27 @@ fn test_build_makes_the_built_in_pages_the_data_fills() {
 }
 
 #[test]
+fn test_build_teaching_page_lists_courses_missing_listings_or_terms() {
+    let (_dir, store, mut loaded) = crate::testing::loaded();
+    loaded.cv.teaching = serde_norway::from_str(
+        "- title: Data Structures\n  school: Example University\n\
+         - title: Algorithms\n  cv_code: CS 300\n  school: Example University\n  offerings:\n  - term: Fall 2025\n",
+    )
+    .unwrap();
+    let out = tempfile::tempdir().unwrap();
+    build(&store, &loaded, &OPTIONS, out.path()).unwrap();
+    let teaching = read(out.path(), "teaching/index.html");
+    let bare = "<li><h3>Data Structures</h3>\n    <p class=\"meta\">Example University</p></li>";
+    assert!(
+        teaching.contains(bare),
+        "a course with only a title and a school, as `vitae add course` makes one: {teaching}"
+    );
+    let taught = "<li><h3>CS 300: Algorithms</h3>\n    \
+                  <p class=\"meta\">Example University · Taught Fall 2025</p></li>";
+    assert!(teaching.contains(taught), "terms, no listing: {teaching}");
+}
+
+#[test]
 fn test_build_research_page_lists_talks_and_their_note() {
     let (_dir, store, mut loaded) = crate::testing::loaded();
     loaded.settings.cv.talks_note = Some("I also give seminars.".into());

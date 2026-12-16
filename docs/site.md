@@ -119,7 +119,9 @@ keeps it whole.
 
 A field that is empty is left out of the data, and printing or looping over
 a missing field is an error that names the page, so test an optional one
-first: `{% if data.profile.headline %}…{% endif %}`.
+first (`{% if data.profile.headline %}…{% endif %}`), or give a list a
+fallback, which keeps a loop's `{% else %}`: `{% for item in
+course.courses or [] %}`.
 
 A Markdown page may hold HTML of its own, since your pages are trusted, and
 that HTML is left as you wrote it. Its Markdown links and images must be web

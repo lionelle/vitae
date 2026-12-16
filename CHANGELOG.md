@@ -296,6 +296,9 @@ All notable changes to this project are documented here. The format follows
   break leaves two bullets or citations on each page, never one.
 - A printed address (a citation's DOI) no longer runs into the margin: one
   that does not fit at the end of a line moves to the next.
+- The website builds when a course has no catalogue listing or no terms
+  yet, as `vitae add course` makes one: the teaching page failed on the
+  missing list.
 
 ### Security
 
